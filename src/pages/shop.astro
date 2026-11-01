@@ -1,0 +1,422 @@
+---
+import { env } from 'cloudflare:workers';
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { availableSizes, getDb, listCategories, listProducts, SORTS, type Sort } from '../server/catalog';
+
+const PER_PAGE = 24;
+const PRICE_BANDS = [
+  { id: 'u3', label: 'Under Tk 3,000', max: 3000 },
+  { id: '3-5', label: 'Tk 3,000 to 5,000', min: 3000, max: 5000 },
+  { id: '5-8', label: 'Tk 5,000 to 8,000', min: 5000, max: 8000 },
+  { id: 'o8', label: 'Over Tk 8,000', min: 8000 },
+] as const;
+const SORT_LABELS: Record<Sort, string> = { new: 'Newest', 'price-asc': 'Price, low to high', 'price-desc': 'Price, high to low' };
+
+const params = Astro.url.searchParams;
+const category = params.get('category') ?? '';
+const size = params.get('size') ?? '';
+const priceId = params.get('price') ?? '';
+const band = PRICE_BANDS.find((b) => b.id === priceId);
+const inStock = params.get('instock') === '1';
+const sort = (SORTS as readonly string[]).includes(params.get('sort') ?? '') ? (params.get('sort') as Sort) : 'new';
+const q = params.get('q')?.trim().slice(0, 60) ?? '';
+const page = Math.max(1, Number(params.get('page')) || 1);
+
+const db = getDb(env.DB);
+const [categories, sizes, result] = await Promise.all([
+  listCategories(db),
+  availableSizes(db),
+  listProducts(db, {
+    q: q || undefined,
+    category: category || undefined,
+    size: size || undefined,
+    minMinor: band && 'min' in band ? band.min * 100 : undefined,
+    maxMinor: band && 'max' in band ? band.max * 100 : undefined,
+    inStockOnly: inStock,
+    sort,
+    page,
+    perPage: PER_PAGE,
+  }),
+]);
+const current = categories.find((c) => c.slug === category);
+const pages = Math.max(1, Math.ceil(result.total / PER_PAGE));
+const activeCount = [category, size, priceId, inStock ? '1' : ''].filter(Boolean).length;
+
+function link(changes: Record<string, string | null>) {
+  const next = new URLSearchParams(params);
+  next.delete('page');
+  for (const [k, v] of Object.entries(changes)) (v ? next.set(k, v) : next.delete(k));
+  const s = next.toString();
+  return s ? `/shop?${s}` : '/shop';
+}
+
+const title = q ? `Search: ${q}` : current ? current.name : 'All rings';
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
+---
+
+<Base
+  title={`${title} | Ring Hut BD`}
+  description={current?.description ?? 'Shop Turkish 925 sterling silver rings for men by stone, size and price. Cash on Delivery across Bangladesh.'}
+>
+  <div class="container shop">
+    <header class="shop__head">
+      <p class="label"><a href="/">Home</a> / Shop</p>
+      <h1 class="display display-md">{title}</h1>
+      {current?.description && <p class="muted">{current.description}</p>}
+    </header>
+
+    <div class="shop__bar">
+      <button class="button button--ghost shop__filter-btn" type="button" data-open="filters">
+        Filter{activeCount > 0 && ` (${activeCount})`}
+      </button>
+      <p class="muted shop__count">{result.total} {result.total === 1 ? 'ring' : 'rings'}</p>
+      <form class="shop__sort" method="get" action="/shop" data-autosubmit>
+        {[...params].filter(([k]) => k !== 'sort' && k !== 'page').map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+        <label for="sort">Sort</label>
+        <select id="sort" name="sort">
+          {SORTS.map((s) => <option value={s} selected={s === sort}>{SORT_LABELS[s]}</option>)}
+        </select>
+      </form>
+    </div>
+
+    <div class="shop__layout">
+      <dialog id="filters" class="drawer drawer--left filters" aria-label="Filters">
+        <div class="drawer__head">
+          <span class="display display-sm">Filter</span>
+          <button class="icon-btn" type="button" data-close aria-label="Close filters"><Icon name="close" /></button>
+        </div>
+        <form class="filters__form" method="get" action="/shop" data-autosubmit>
+          {q && <input type="hidden" name="q" value={q} />}
+          <input type="hidden" name="sort" value={sort} />
+
+          <fieldset>
+            <legend class="label">Stone</legend>
+            <label class="opt"><input type="radio" name="category" value="" checked={!category} /> All</label>
+            {
+              categories.map((c) => (
+                <label class="opt">
+                  <input type="radio" name="category" value={c.slug} checked={c.slug === category} /> {c.name}
+                </label>
+              ))
+            }
+          </fieldset>
+
+          <fieldset>
+            <legend class="label">Size in stock</legend>
+            <div class="sizes">
+              <label class="chip"><input type="radio" name="size" value="" checked={!size} /><span>Any</span></label>
+              {
+                sizes.map((s) => (
+                  <label class="chip">
+                    <input type="radio" name="size" value={s} checked={s === size} />
+                    <span>{s.replace('Free Size', 'Free')}</span>
+                  </label>
+                ))
+              }
+            </div>
+            <a class="filters__help" href="/size-guide">সাইজ জানেন না? সাইজ গাইড দেখুন</a>
+          </fieldset>
+
+          <fieldset>
+            <legend class="label">Price</legend>
+            <label class="opt"><input type="radio" name="price" value="" checked={!band} /> Any price</label>
+            {
+              PRICE_BANDS.map((b) => (
+                <label class="opt">
+                  <input type="radio" name="price" value={b.id} checked={b.id === priceId} /> {b.label}
+                </label>
+              ))
+            }
+          </fieldset>
+
+          <fieldset>
+            <legend class="visually-hidden">Availability</legend>
+            <label class="opt"><input type="checkbox" name="instock" value="1" checked={inStock} /> In stock only</label>
+          </fieldset>
+
+          <div class="filters__actions">
+            <button class="button button--block" type="submit">Show results</button>
+            {activeCount > 0 && <a class="filters__clear" href={q ? `/shop?q=${encodeURIComponent(q)}` : '/shop'}>Clear all</a>}
+          </div>
+        </form>
+      </dialog>
+
+      <section aria-label="Products">
+        {
+          activeCount > 0 && (
+            <ul class="active">
+              {current && <li><a href={link({ category: null })}>{current.name} <Icon name="close" size={14} /></a></li>}
+              {size && <li><a href={link({ size: null })}>Size {size} <Icon name="close" size={14} /></a></li>}
+              {band && <li><a href={link({ price: null })}>{band.label} <Icon name="close" size={14} /></a></li>}
+              {inStock && <li><a href={link({ instock: null })}>In stock <Icon name="close" size={14} /></a></li>}
+            </ul>
+          )
+        }
+
+        {
+          result.items.length ? (
+            <ul class="grid">
+              {result.items.map((p, i) => (
+                <li>
+                  <ProductCard product={p} eager={i < 4} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div class="empty">
+              <p>এই ফিল্টারে কোনো রিং পাওয়া যায়নি।</p>
+              <a class="button button--ghost" href="/shop">See all rings</a>
+            </div>
+          )
+        }
+
+        {
+          pages > 1 && (
+            <nav class="pager" aria-label="Pages">
+              {page > 1 && <a rel="prev" href={link({ page: String(page - 1) })}>Previous</a>}
+              <span class="muted">Page {page} of {pages}</span>
+              {page < pages && <a rel="next" href={link({ page: String(page + 1) })}>Next</a>}
+            </nav>
+          )
+        }
+      </section>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .shop {
+    padding-top: var(--space-6);
+  }
+  .shop__head {
+    display: grid;
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
+  }
+  .shop__head .muted {
+    max-width: 40rem;
+  }
+  .shop__bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-block: 1px solid var(--color-line);
+    margin-bottom: var(--space-5);
+  }
+  .shop__filter-btn {
+    min-height: 2.5rem;
+    padding-inline: var(--space-4);
+    font-size: 1.1rem;
+  }
+  .shop__count {
+    font-size: var(--text-sm);
+  }
+  .shop__sort {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .shop__sort label {
+    color: var(--color-text-muted);
+  }
+  select {
+    height: 2.5rem;
+    max-width: 11rem;
+    padding: 0 var(--space-2);
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    font: inherit;
+  }
+
+  .filters__form {
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-5);
+    overflow-y: auto;
+  }
+  fieldset {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    margin-bottom: var(--space-2);
+  }
+  .opt {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.25rem;
+    cursor: pointer;
+  }
+  input[type='radio'],
+  input[type='checkbox'] {
+    accent-color: var(--silver-100);
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  .sizes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .chip input {
+    position: absolute;
+    opacity: 0;
+  }
+  .chip span {
+    display: grid;
+    place-items: center;
+    min-width: 2.75rem;
+    height: 2.5rem;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-line);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .chip input:checked + span {
+    background: var(--silver-100);
+    color: var(--ink-950);
+    border-color: var(--silver-100);
+  }
+  .chip input:focus-visible + span {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .filters__help {
+    font-size: var(--text-sm);
+    color: var(--silver-300);
+    text-decoration: underline;
+  }
+  .filters__actions {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: center;
+    position: sticky;
+    bottom: 0;
+    padding-block: var(--space-3);
+    background: var(--color-surface);
+  }
+  .filters__clear {
+    font-size: var(--text-sm);
+    text-decoration: underline;
+  }
+
+  .active {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+  .active a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-line);
+    border-radius: 2rem;
+    font-size: var(--text-sm);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-5) var(--space-3);
+  }
+  @media (min-width: 48rem) {
+    .grid {
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--space-6) var(--space-4);
+    }
+  }
+  .empty {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+    padding-block: var(--space-7);
+  }
+  .pager {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-5);
+    margin-top: var(--space-7);
+  }
+  .pager a {
+    border-bottom: 1px solid var(--silver-500);
+    font-weight: 600;
+  }
+
+  /* Desktop: filters become a sidebar instead of a drawer. */
+  @media (min-width: 64rem) {
+    .shop__filter-btn {
+      display: none;
+    }
+    .shop__layout {
+      display: grid;
+      grid-template-columns: 15rem 1fr;
+      gap: var(--space-7);
+      align-items: start;
+    }
+    .filters {
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-4));
+      display: block;
+      width: auto;
+      height: auto;
+      max-height: calc(100dvh - var(--header-height) - var(--space-6));
+      overflow-y: auto;
+      scrollbar-width: thin;
+      background: none;
+      box-shadow: none;
+      inset: auto;
+      z-index: auto;
+    }
+    .filters .drawer__head {
+      display: none;
+    }
+    .filters__form {
+      padding: 0;
+    }
+    .filters__actions {
+      display: none;
+    }
+    .filters__actions:has(.filters__clear) {
+      display: grid;
+      background: none;
+    }
+    .filters__actions .button {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  // Filters work as plain GET forms; with JS, apply as soon as something changes
+  // (on desktop; the mobile drawer waits for "Show results").
+  const desktop = matchMedia('(min-width: 64rem)');
+  document.querySelectorAll<HTMLFormElement>('form[data-autosubmit]').forEach((form) => {
+    form.addEventListener('change', () => {
+      if (form.closest('dialog') && !desktop.matches) return;
+      form.requestSubmit();
+    });
+    // Keep URLs clean: leave out empty fields and the default sort.
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const params = new URLSearchParams();
+      for (const [k, v] of new FormData(form)) if (v && !(k === 'sort' && v === 'new')) params.set(k, String(v));
+      const qs = params.toString();
+      location.href = qs ? '/shop?' + qs : '/shop';
+    });
+  });
+</script>

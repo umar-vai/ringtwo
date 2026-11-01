@@ -235,7 +235,11 @@ export async function availableSizes(db: Db): Promise<string[]> {
     .from(s.variants)
     .innerJoin(s.products, eq(s.products.id, s.variants.productId))
     .where(and(eq(s.products.status, 'active'), sql`${s.variants.stock} > 0`, sql`${s.variants.ringSize} IS NOT NULL`));
-  return rows
-    .map((r) => r.size!)
-    .sort((a, b) => (Number(a) || 99) - (Number(b) || 99));
+  return rows.map((r) => r.size!).sort((a, b) => sizeRank(a) - sizeRank(b));
+}
+
+/** Turkish sizes first, then US sizes, then Free Size. */
+export function sizeRank(size: string): number {
+  if (size.startsWith('US ')) return 100 + Number(size.slice(3));
+  return Number(size) || 1000;
 }

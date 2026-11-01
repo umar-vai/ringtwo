@@ -1,19 +1,438 @@
 ---
 import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import ProductRail from '../../components/ProductRail.astro';
 import { formatBdt } from '../../domain/money';
-import { getDb, getProductBySlug } from '../../server/catalog';
+import { getDb, getProductBySlug, listProducts } from '../../server/catalog';
 
-const product = await getProductBySlug(getDb(env.DB), Astro.params.slug ?? '');
+const db = getDb(env.DB);
+const product = await getProductBySlug(db, Astro.params.slug ?? '');
 if (!product) return new Response('Not found', { status: 404 });
+
+const primary = product.categories[0];
+const related = primary
+  ? (await listProducts(db, { category: primary.slug, inStockOnly: true, perPage: 9 })).items.filter((p) => p.id !== product.id).slice(0, 8)
+  : [];
+
+const available = product.variants.filter((v) => v.inStock);
+const sized = product.variants.length > 1 || Boolean(product.variants[0]?.ringSize);
+// Preselect only when there is a single choice; otherwise make the shopper pick.
+const preselected = available.length === 1 ? available[0] : undefined;
+const onSale = product.compareAtMinor !== null && product.compareAtMinor > product.minPriceMinor;
+const priceLabel = product.minPriceMinor === product.maxPriceMinor ? formatBdt(product.minPriceMinor) : `From ${formatBdt(product.minPriceMinor)}`;
+const image = product.images[0];
+const url = new URL(`/product/${product.slug}`, Astro.site).href;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Product',
+  name: product.title,
+  description: product.description || `${product.title}, 925 sterling silver ring for men.`,
+  image: product.images.map((i) => new URL(`/img/${i.r2Key}`, Astro.site).href),
+  sku: product.variants[0]?.sku,
+  brand: { '@type': 'Brand', name: 'Ring Hut' },
+  material: '925 Sterling Silver',
+  offers: {
+    '@type': 'AggregateOffer',
+    priceCurrency: 'BDT',
+    lowPrice: product.minPriceMinor / 100,
+    highPrice: product.maxPriceMinor / 100,
+    offerCount: product.variants.length,
+    availability: product.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    url,
+  },
+};
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
 ---
 
-<Base title={`${product.title} | Ring Hut BD`} description={product.description}>
-  <a href="/">Back</a>
-  <h1>{product.title}</h1>
-  <p>{formatBdt(product.minPriceMinor)}</p>
-  <p>{product.categories.map((c) => c.name).join(', ')}</p>
-  <ul>
-    {product.variants.map((v) => <li>Size {v.ringSize}: {formatBdt(v.priceMinor)} {v.inStock ? '' : '(sold out)'}</li>)}
-  </ul>
+<Base
+  title={`${product.title} | Ring Hut BD`}
+  description={product.description.slice(0, 155) || `${product.title}. 925 sterling silver, Cash on Delivery across Bangladesh.`}
+  image={image ? `/img/${image.r2Key}` : undefined}
+>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <div class="container pdp">
+    <nav class="label crumbs" aria-label="Breadcrumb">
+      <a href="/">Home</a> / <a href="/shop">Shop</a>
+      {primary && <> / <a href={`/shop?category=${primary.slug}`}>{primary.name}</a></>}
+    </nav>
+
+    <div class="pdp__layout">
+      <product-gallery class="gallery">
+        <ul class="gallery__track" aria-label="Product photos">
+          {
+            product.images.length ? (
+              product.images.map((img, i) => (
+                <li>
+                  <img
+                    src={`/img/${img.r2Key}`}
+                    alt={i === 0 ? product.title : `${product.title}, photo ${i + 1}`}
+                    width={img.width}
+                    height={img.height}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    fetchpriority={i === 0 ? 'high' : undefined}
+                    decoding="async"
+                  />
+                </li>
+              ))
+            ) : (
+              <li class="gallery__empty">Photo coming soon</li>
+            )
+          }
+        </ul>
+        {
+          product.images.length > 1 && (
+            <div class="gallery__thumbs" role="group" aria-label="Choose photo">
+              {product.images.map((img, i) => (
+                <button type="button" data-index={i} aria-label={`Photo ${i + 1}`} aria-current={i === 0 ? 'true' : undefined}>
+                  <img src={`/img/${img.r2Key}`} alt="" width="80" height="100" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )
+        }
+      </product-gallery>
+
+      <div class="info">
+        <h1 class="info__title">{product.title}</h1>
+        <p class="info__price">
+          <span data-price-display>{preselected ? formatBdt(preselected.priceMinor) : priceLabel}</span>
+          {onSale && <s class="muted">{formatBdt(product.compareAtMinor!)}</s>}
+        </p>
+        <p class="muted info__material">925 sterling silver</p>
+
+        <buy-box
+          class="buy"
+          data-title={product.title}
+          data-slug={product.slug}
+          data-image={image?.r2Key ?? ''}
+          data-default-price={priceLabel}
+        >
+          {
+            sized && (
+              <fieldset class="buy__sizes">
+                <legend class="buy__legend">
+                  <span class="label">Size</span>
+                  <a href="/size-guide" class="buy__guide">
+                    <Icon name="ruler" size={16} /> Size guide
+                  </a>
+                </legend>
+                <div class="buy__grid">
+                  {product.variants.map((v) => (
+                    <label class="size-opt">
+                      <input
+                        type="radio"
+                        name="variant"
+                        value={v.id}
+                        data-size={v.ringSize}
+                        data-price={v.priceMinor}
+                        disabled={!v.inStock}
+                        checked={v.id === preselected?.id}
+                      />
+                      <span>{v.ringSize?.replace('Free Size', 'Free')}</span>
+                      {!v.inStock && <span class="visually-hidden">(sold out)</span>}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )
+          }
+          {!sized && product.variants[0] && <input type="hidden" name="variant" value={product.variants[0].id} data-price={product.variants[0].priceMinor} />}
+
+          <p class="buy__error" role="alert" hidden>আগে আপনার সাইজ বেছে নিন।</p>
+          {
+            product.inStock ? (
+              <button class="button button--block" type="button" data-add>
+                Add to cart
+              </button>
+            ) : (
+              <button class="button button--block" type="button" disabled>
+                Sold out
+              </button>
+            )
+          }
+          <p class="buy__help" lang="bn">সাইজ নিয়ে নিশ্চিত না? অর্ডারের আগে আমাদের মেসেজ দিন, আমরা মাপ বুঝিয়ে দেব।</p>
+        </buy-box>
+
+        <ul class="perks">
+          <li><Icon name="cash" size={20} /> Cash on Delivery, <span lang="bn">পণ্য হাতে পেয়ে টাকা দিন</span></li>
+          <li><Icon name="truck" size={20} /> Home delivery across Bangladesh</li>
+          <li><Icon name="shield" size={20} /> Real 925 sterling silver</li>
+        </ul>
+
+        {
+          product.description && (
+            <details class="more" open>
+              <summary>Details</summary>
+              <p>{product.description}</p>
+            </details>
+          )
+        }
+      </div>
+    </div>
+  </div>
+
+  <ProductRail id="related" title="You may also like" products={related} href={primary ? `/shop?category=${primary.slug}` : '/shop'} />
 </Base>
+
+<style>
+  .pdp {
+    padding-top: var(--space-4);
+  }
+  .crumbs {
+    margin-bottom: var(--space-4);
+  }
+  .crumbs a:hover {
+    color: var(--color-text);
+  }
+  .pdp__layout {
+    display: grid;
+    gap: var(--space-6);
+  }
+  @media (min-width: 64rem) {
+    .pdp__layout {
+      grid-template-columns: 1.2fr 1fr;
+      gap: var(--space-8);
+      align-items: start;
+    }
+    .info {
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-5));
+    }
+  }
+
+  /* Gallery: swipe on phones, thumbnails everywhere */
+  .gallery {
+    display: block;
+    margin-inline: calc(var(--gutter) * -1);
+  }
+  @media (min-width: 64rem) {
+    .gallery {
+      margin-inline: 0;
+    }
+  }
+  .gallery__track {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    background: var(--color-photo);
+  }
+  .gallery__track::-webkit-scrollbar {
+    display: none;
+  }
+  .gallery__track li {
+    scroll-snap-align: start;
+    aspect-ratio: 4 / 5;
+  }
+  .gallery__track img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .gallery__empty {
+    display: grid;
+    place-items: center;
+    color: var(--ink-700);
+  }
+  .gallery__thumbs {
+    display: flex;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--gutter) 0;
+    overflow-x: auto;
+  }
+  @media (min-width: 64rem) {
+    .gallery__thumbs {
+      padding-inline: 0;
+    }
+  }
+  .gallery__thumbs button {
+    flex: none;
+    width: 4rem;
+    opacity: 0.55;
+    border: 1px solid transparent;
+    transition: opacity var(--duration) var(--ease);
+  }
+  .gallery__thumbs button[aria-current='true'] {
+    opacity: 1;
+    border-color: var(--silver-300);
+  }
+  .gallery__thumbs img {
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+  }
+
+  .info {
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+  }
+  .info__title {
+    font-family: var(--font-display);
+    font-size: var(--display-sm);
+    font-weight: 500;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .info__price {
+    display: flex;
+    gap: var(--space-3);
+    align-items: baseline;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+  .info__material {
+    font-size: var(--text-sm);
+    margin-top: calc(var(--space-2) * -1);
+  }
+
+  .buy {
+    display: grid;
+    gap: var(--space-4);
+    padding-block: var(--space-4);
+    border-block: 1px solid var(--color-line);
+  }
+  .buy__sizes {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .buy__legend {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin-bottom: var(--space-3);
+  }
+  .buy__guide {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    text-decoration: underline;
+  }
+  .buy__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(3.25rem, 1fr));
+    gap: var(--space-2);
+  }
+  .size-opt input {
+    position: absolute;
+    opacity: 0;
+  }
+  .size-opt span:first-of-type {
+    display: grid;
+    place-items: center;
+    height: 3rem;
+    border: 1px solid var(--color-line);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .size-opt input:checked + span {
+    background: var(--silver-100);
+    border-color: var(--silver-100);
+    color: var(--ink-950);
+  }
+  .size-opt input:disabled + span {
+    color: var(--silver-600);
+    text-decoration: line-through;
+    cursor: not-allowed;
+  }
+  .size-opt input:focus-visible + span {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .buy__error {
+    color: var(--color-error);
+    font-size: var(--text-sm);
+  }
+  .buy .button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .buy__help {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  .perks {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--silver-300);
+  }
+  .perks li {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .more summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding-block: var(--space-2);
+  }
+  .more p {
+    color: var(--silver-300);
+    white-space: pre-line;
+  }
+</style>
+
+<script>
+  import { cart, formatBdt } from '../../client/cart';
+
+  class ProductGallery extends HTMLElement {
+    connectedCallback() {
+      const track = this.querySelector('ul')!;
+      const thumbs = [...this.querySelectorAll<HTMLButtonElement>('[data-index]')];
+      thumbs.forEach((t) =>
+        t.addEventListener('click', () => track.scrollTo({ left: Number(t.dataset.index) * track.clientWidth, behavior: 'smooth' })),
+      );
+      track.addEventListener(
+        'scroll',
+        () => {
+          const i = Math.round(track.scrollLeft / track.clientWidth);
+          thumbs.forEach((t, j) => (j === i ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current')));
+        },
+        { passive: true },
+      );
+    }
+  }
+  customElements.define('product-gallery', ProductGallery);
+
+  class BuyBox extends HTMLElement {
+    connectedCallback() {
+      const price = document.querySelector<HTMLElement>("[data-price-display]");
+      const error = this.querySelector<HTMLElement>('.buy__error')!;
+      this.addEventListener('change', (e) => {
+        const input = e.target as HTMLInputElement;
+        if (input.name !== 'variant') return;
+        if (price) price.textContent = formatBdt(Number(input.dataset.price));
+        error.hidden = true;
+      });
+      this.querySelector('[data-add]')?.addEventListener('click', () => {
+        const chosen = this.querySelector<HTMLInputElement>('input[name="variant"]:checked, input[type="hidden"][name="variant"]');
+        if (!chosen) {
+          error.hidden = false;
+          this.querySelector<HTMLInputElement>('input[name="variant"]:not(:disabled)')?.focus();
+          return;
+        }
+        cart.add({
+          variantId: chosen.value,
+          title: this.dataset.title!,
+          slug: this.dataset.slug!,
+          image: this.dataset.image || null,
+          size: chosen.dataset.size ?? null,
+          priceMinor: Number(chosen.dataset.price),
+        });
+        document.dispatchEvent(new CustomEvent('cart:added'));
+      });
+    }
+  }
+  customElements.define('buy-box', BuyBox);
+</script>

@@ -1,0 +1,57 @@
+---
+import Base from '../../layouts/Base.astro';
+import { formatBdt } from '../../domain/money';
+
+// Shows only what the checkout passed along. No order lookup here, so the
+// page cannot be used to read someone else's order.
+const ref = Astro.url.searchParams.get('ref') ?? '';
+const total = Number(Astro.url.searchParams.get('total'));
+const validRef = /^RH[0-9A-Z]{7}$/.test(ref);
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<Base title="Order placed | Ring Hut BD">
+  <meta slot="head" name="robots" content="noindex" />
+  <section class="container done">
+    {
+      validRef ? (
+        <>
+          <p class="label">Order placed</p>
+          <h1 class="display display-lg">Thank you.</h1>
+          <p class="done__ref">
+            Order number <strong>{ref}</strong>
+          </p>
+          {Number.isSafeInteger(total) && total > 0 && <p>Total to pay on delivery: <strong>{formatBdt(total)}</strong></p>}
+          <p lang="bn" class="done__bn">আপনার অর্ডার আমরা পেয়েছি। পণ্য হাতে পেয়ে টাকা দেবেন। কোনো প্রশ্ন থাকলে এই অর্ডার নম্বরটি উল্লেখ করুন।</p>
+          <a class="button button--ghost" href="/shop">Continue shopping</a>
+        </>
+      ) : (
+        <>
+          <h1 class="display display-md">Order not found</h1>
+          <a class="button" href="/shop">Shop rings</a>
+        </>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .done {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+    padding-block: var(--space-8);
+    max-width: 44rem;
+  }
+  .done__ref {
+    font-size: var(--text-lg);
+  }
+  .done__ref strong {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    letter-spacing: 0.06em;
+  }
+  .done__bn {
+    color: var(--silver-300);
+  }
+</style>

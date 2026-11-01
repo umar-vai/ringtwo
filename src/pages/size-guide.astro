@@ -1,0 +1,117 @@
+---
+import Base from '../layouts/Base.astro';
+
+// Turkish ring sizes follow the same rule as Italian/Spanish sizes:
+// inner circumference in mm minus 40. Diameter and US size are derived.
+const rows = Array.from({ length: 17 }, (_, i) => {
+  const size = 14 + i;
+  const circumference = size + 40;
+  const diameter = circumference / Math.PI;
+  const us = (diameter - 11.63) / 0.8128;
+  return { size, circumference, diameter: diameter.toFixed(1), us: (Math.round(us * 4) / 4).toString() };
+});
+Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=86400');
+---
+
+<Base title="Ring Size Guide | Ring Hut BD" description="Find your Turkish ring size at home. Size chart 14 to 30 with circumference, diameter and US size.">
+  <div class="container guide">
+    <p class="label"><a href="/">Home</a> / Size guide</p>
+    <h1 class="display display-lg">Find your size.</h1>
+
+    <section class="steps" lang="bn" aria-labelledby="how">
+      <h2 id="how" class="display display-sm">বাসায় মাপ নিন</h2>
+      <ol>
+        <li>একটা সুতা বা কাগজের সরু ফালি আঙুলের গোড়ায় পেঁচিয়ে নিন। খুব টাইট বা ঢিলা করবেন না।</li>
+        <li>যেখানে সুতার দুই মাথা মিলেছে, সেখানে কলম দিয়ে দাগ দিন।</li>
+        <li>স্কেল দিয়ে দাগ পর্যন্ত মাপুন, মিলিমিটারে। এটাই আপনার আঙুলের পরিধি।</li>
+        <li>নিচের চার্টে সবচেয়ে কাছের পরিধি খুঁজুন। দুই সাইজের মাঝে পড়লে বড়টা নিন।</li>
+      </ol>
+      <p class="muted">আপনার আগের কোনো রিং থাকলে তার ভেতরের ব্যাস (diameter) মেপেও সাইজ মেলাতে পারেন। নিশ্চিত না হলে অর্ডারের আগে আমাদের মেসেজ দিন।</p>
+    </section>
+
+    <section aria-labelledby="chart">
+      <h2 id="chart" class="display display-sm">Size chart</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Turkish size</th>
+              <th scope="col">Circumference</th>
+              <th scope="col">Diameter</th>
+              <th scope="col">US size (approx.)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              rows.map((r) => (
+                <tr>
+                  <th scope="row">{r.size}</th>
+                  <td>{r.circumference} mm</td>
+                  <td>{r.diameter} mm</td>
+                  <td>{r.us}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="muted note" lang="bn">
+        <strong>Free Size</strong> রিং খোলা মুখের, হাত দিয়ে একটু চাপ দিয়ে বেশিরভাগ আঙুলে মানিয়ে নেওয়া যায়।
+      </p>
+    </section>
+
+    <a class="button" href="/shop">Shop rings</a>
+  </div>
+</Base>
+
+<style>
+  .guide {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: start;
+    padding-top: var(--space-6);
+    max-width: 52rem;
+  }
+  .steps {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .steps ol {
+    display: grid;
+    gap: var(--space-2);
+    padding-left: 1.25rem;
+    color: var(--silver-200);
+  }
+  section h2 {
+    margin-bottom: var(--space-3);
+  }
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+  th,
+  td {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+    text-align: left;
+    white-space: nowrap;
+  }
+  thead th {
+    color: var(--color-text-muted);
+    font-weight: 600;
+  }
+  tbody th {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 500;
+  }
+  .note {
+    margin-top: var(--space-3);
+    font-size: var(--text-sm);
+  }
+</style>

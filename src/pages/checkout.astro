@@ -1,0 +1,386 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { DISTRICTS } from '../domain/bd';
+
+// Dhaka first (most orders), then alphabetical.
+const districts = Object.entries(DISTRICTS).sort(([a, x], [b, y]) => (a === 'BD-13' ? -1 : b === 'BD-13' ? 1 : x.localeCompare(y)));
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<Base title="Checkout | Ring Hut BD">
+  <meta slot="head" name="robots" content="noindex" />
+  <div class="container checkout">
+    <h1 class="display display-md">Checkout</h1>
+
+    <cod-checkout class="checkout__layout">
+      <div class="checkout__empty" data-empty hidden>
+        <p>আপনার কার্ট খালি।</p>
+        <a class="button" href="/shop">Shop rings</a>
+      </div>
+
+      <form class="form" data-form novalidate hidden>
+        <p class="form__cod">
+          <Icon name="cash" />
+          <span><strong>Cash on Delivery.</strong> <span lang="bn">এখন কোনো টাকা লাগবে না, পণ্য হাতে পেয়ে টাকা দিন।</span></span>
+        </p>
+
+        <div class="field">
+          <label for="name">আপনার নাম</label>
+          <input id="name" name="name" autocomplete="name" required maxlength="80" />
+          <p class="field__error" data-error="name"></p>
+        </div>
+
+        <div class="field">
+          <label for="phone">মোবাইল নম্বর</label>
+          <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required maxlength="20" />
+          <p class="field__error" data-error="phone"></p>
+        </div>
+
+        <div class="field">
+          <label for="districtCode">জেলা</label>
+          <select id="districtCode" name="districtCode" required>
+            <option value="">জেলা বেছে নিন</option>
+            {districts.map(([code, name]) => <option value={code}>{name}</option>)}
+          </select>
+          <p class="field__error" data-error="districtCode"></p>
+        </div>
+
+        <div class="field">
+          <label for="address">পূর্ণ ঠিকানা</label>
+          <textarea id="address" name="address" rows="3" autocomplete="street-address" placeholder="বাসা, রোড, এলাকা, থানা" required maxlength="300"></textarea>
+          <p class="field__error" data-error="address"></p>
+        </div>
+
+        <div class="field">
+          <label for="note">নোট (ঐচ্ছিক)</label>
+          <input id="note" name="note" maxlength="300" />
+          <p class="field__error" data-error="note"></p>
+        </div>
+
+        <p class="form__problem" data-problem role="alert" hidden></p>
+        <button class="button button--block" type="submit" data-submit>Place order</button>
+        <p class="muted form__fine">অর্ডার দিলে আমরা আপনার নাম, ফোন আর ঠিকানা শুধু ডেলিভারির জন্য ব্যবহার করব।</p>
+      </form>
+
+      <aside class="summary" data-summary hidden aria-label="Order summary">
+        <h2 class="label">Your order</h2>
+        <ul class="summary__lines" data-lines></ul>
+        <dl class="summary__totals">
+          <div><dt>Subtotal</dt><dd data-subtotal>…</dd></div>
+          <div><dt>Delivery</dt><dd data-shipping>জেলা বেছে নিন</dd></div>
+          <div class="summary__total"><dt>Total</dt><dd data-total>…</dd></div>
+        </dl>
+      </aside>
+    </cod-checkout>
+  </div>
+</Base>
+
+<style>
+  .checkout {
+    padding-top: var(--space-6);
+  }
+  .checkout h1 {
+    margin-bottom: var(--space-5);
+  }
+  .checkout__layout {
+    display: grid;
+    gap: var(--space-6);
+  }
+  @media (min-width: 64rem) {
+    .checkout__layout {
+      grid-template-columns: 1.3fr 1fr;
+      gap: var(--space-8);
+      align-items: start;
+    }
+    .summary {
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-5));
+    }
+  }
+  .checkout__empty {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+  }
+
+  .form {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .form__cod {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-4);
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-line);
+    font-size: var(--text-sm);
+  }
+  .field {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .field label {
+    font-weight: 600;
+    font-size: var(--text-sm);
+  }
+  .field input,
+  .field select,
+  .field textarea {
+    width: 100%;
+    min-height: 3rem;
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    /* 16px avoids iOS zoom on focus */
+    font-size: 1rem;
+  }
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus {
+    outline: none;
+    border-color: var(--silver-300);
+  }
+  .field [aria-invalid='true'] {
+    border-color: var(--color-error);
+  }
+  .field__error {
+    min-height: 0;
+    color: var(--color-error);
+    font-size: var(--text-sm);
+  }
+  .field__error:empty {
+    display: none;
+  }
+  .form__problem {
+    padding: var(--space-3);
+    border: 1px solid var(--color-error);
+    color: var(--color-error);
+    font-size: var(--text-sm);
+  }
+  .form .button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  .form__fine {
+    font-size: var(--text-xs);
+  }
+
+  .summary {
+    padding: var(--space-5);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+  }
+  .summary__lines {
+    margin-block: var(--space-3);
+  }
+  .summary__lines :global(li) {
+    display: grid;
+    grid-template-columns: 3.5rem 1fr auto;
+    gap: var(--space-3);
+    align-items: center;
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+    font-size: var(--text-sm);
+  }
+  .summary__lines :global(img) {
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+  }
+  .summary__lines :global(.bad) {
+    color: var(--color-error);
+  }
+  .summary__totals {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .summary__totals div {
+    display: flex;
+    justify-content: space-between;
+  }
+  .summary__totals dd {
+    margin: 0;
+  }
+  .summary__total {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-line);
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+</style>
+
+<script>
+  import { cart, formatBdt } from '../client/cart';
+
+  type Problem = { variantId: string; reason: 'unavailable' | 'insufficient_stock'; available: number };
+
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+  async function sha(text: string) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // One key per (cart + form) content. A retry or double click reuses it, so
+  // the server returns the same order instead of creating a second one.
+  async function idempotencyKey(body: string) {
+    const fingerprint = (await sha(body)).slice(0, 16);
+    const store = 'rh-checkout-key';
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(store) ?? 'null');
+      if (saved?.fingerprint === fingerprint) return saved.key as string;
+      const key = crypto.randomUUID().replace(/-/g, '');
+      sessionStorage.setItem(store, JSON.stringify({ fingerprint, key }));
+      return key;
+    } catch {
+      return crypto.randomUUID().replace(/-/g, '');
+    }
+  }
+
+  class CodCheckout extends HTMLElement {
+    form!: HTMLFormElement;
+    problems: Problem[] = [];
+
+    connectedCallback() {
+      this.form = this.querySelector('[data-form]')!;
+      if (!cart.items().length) {
+        this.querySelector<HTMLElement>('[data-empty]')!.hidden = false;
+        return;
+      }
+      this.form.hidden = false;
+      this.querySelector<HTMLElement>('[data-summary]')!.hidden = false;
+      this.renderLines();
+      this.quote();
+      this.form.elements.namedItem('districtCode')!.addEventListener('change', () => this.quote());
+      this.form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.submit();
+      });
+      const clear = (e: Event) => {
+        const el = e.target as HTMLInputElement;
+        el.removeAttribute('aria-invalid');
+        this.setError(el.name, '');
+      };
+      this.form.addEventListener('input', clear);
+      this.form.addEventListener('change', clear);
+    }
+
+    lines() {
+      return cart.items().map(({ variantId, quantity }) => ({ variantId, quantity }));
+    }
+
+    renderLines() {
+      const bad = new Map(this.problems.map((p) => [p.variantId, p]));
+      this.querySelector('[data-lines]')!.innerHTML = cart
+        .items()
+        .map((i) => {
+          const p = bad.get(i.variantId);
+          const note = p ? `<p class="bad">${p.available ? `মাত্র ${p.available}টি আছে` : 'স্টক শেষ'}</p>` : '';
+          return `<li>${i.image ? `<img src="/img/${esc(i.image)}" alt="" width="56" height="70">` : '<span></span>'}
+            <div><p>${esc(i.title)}</p><p class="muted">${i.size ? `Size ${esc(i.size)} · ` : ''}Qty ${i.quantity}</p>${note}</div>
+            <p>${formatBdt(i.priceMinor * i.quantity)}</p></li>`;
+        })
+        .join('');
+    }
+
+    async quote() {
+      const districtCode = (this.form.elements.namedItem('districtCode') as HTMLSelectElement).value;
+      const res = await fetch('/api/cart/quote', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ lines: this.lines(), districtCode }),
+      }).catch(() => null);
+      if (!res?.ok) return;
+      const data = await res.json();
+      const set = (k: string, v: string) => (this.querySelector(`[data-${k}]`)!.textContent = v);
+      if (data.problems) {
+        this.problems = data.problems;
+        this.renderLines();
+        this.showProblem('কিছু সাইজের স্টক শেষ বা কমে গেছে। কার্ট থেকে ঠিক করে আবার চেষ্টা করুন।');
+        return;
+      }
+      this.problems = [];
+      cart.reprice(new Map(data.quote.lines.map((l: { variantId: string; unitPriceMinor: number }) => [l.variantId, l.unitPriceMinor])));
+      this.renderLines();
+      set('subtotal', formatBdt(data.quote.subtotalMinor));
+      if (districtCode) {
+        set('shipping', formatBdt(data.quote.shippingMinor));
+        set('total', formatBdt(data.quote.totalMinor));
+      } else {
+        set('shipping', 'জেলা বেছে নিন');
+        set('total', formatBdt(data.quote.subtotalMinor) + ' + delivery');
+      }
+    }
+
+    setError(field: string, message: string) {
+      const el = this.querySelector(`[data-error="${field}"]`);
+      if (el) el.textContent = message;
+      const input = this.form.elements.namedItem(field) as HTMLElement | null;
+      if (message) input?.setAttribute('aria-invalid', 'true');
+    }
+
+    showProblem(message: string) {
+      const el = this.querySelector<HTMLElement>('[data-problem]')!;
+      el.textContent = message;
+      el.hidden = !message;
+    }
+
+    async submit() {
+      this.showProblem('');
+      const f = this.form;
+      const val = (name: string) => (f.elements.namedItem(name) as HTMLInputElement).value;
+      const body = JSON.stringify({
+        customer: {
+          name: val('name'),
+          phone: val('phone'),
+          districtCode: val('districtCode'),
+          address: val('address'),
+          note: val('note'),
+        },
+        lines: this.lines(),
+      });
+      const button = this.querySelector<HTMLButtonElement>('[data-submit]')!;
+      button.disabled = true;
+      button.textContent = 'Placing order…';
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'Idempotency-Key': await idempotencyKey(body) },
+          body,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          cart.clear();
+          sessionStorage.removeItem('rh-checkout-key');
+          location.href = `/order/confirmed?ref=${encodeURIComponent(data.reference)}&total=${data.totalMinor}`;
+          return;
+        }
+        if (data.error === 'invalid') {
+          for (const [field, message] of Object.entries(data.fields ?? {})) this.setError(field, String(message));
+          f.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        } else if (data.error === 'unavailable') {
+          this.problems = data.problems;
+          this.renderLines();
+          this.showProblem('কিছু সাইজের স্টক শেষ বা কমে গেছে। কার্ট থেকে ঠিক করে আবার চেষ্টা করুন।');
+        } else if (data.error === 'price_changed') {
+          await this.quote();
+          this.showProblem('একটি পণ্যের দাম বদলেছে। নতুন দাম দেখে আবার অর্ডার দিন।');
+        } else {
+          this.showProblem('অর্ডার দেওয়া যায়নি। একটু পরে আবার চেষ্টা করুন।');
+        }
+      } catch {
+        // Network failure: the same key is reused on retry, so no duplicate order.
+        this.showProblem('ইন্টারনেট সংযোগে সমস্যা। আবার "Place order" চাপুন, অর্ডার দুবার হবে না।');
+      }
+      button.disabled = false;
+      button.textContent = 'Place order';
+    }
+  }
+  customElements.define('cod-checkout', CodCheckout);
+</script>
