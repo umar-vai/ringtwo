@@ -1,0 +1,31 @@
+---
+import { env } from 'cloudflare:workers';
+import Base from '../layouts/Base.astro';
+import { formatBdt } from '../domain/money';
+import { getDb, listCategories, listProducts } from '../server/catalog';
+
+// Placeholder page proving the stack end to end. Replaced by the real
+// homepage once the design system lands.
+const db = getDb(env.DB);
+const [stones, { items, total }] = await Promise.all([listCategories(db, 'stone'), listProducts(db, { perPage: 12 })]);
+---
+
+<Base title="Ring Hut BD">
+  <h1>Ring Hut BD</h1>
+  <p>{total} active products (sample data)</p>
+  <h2>Shop by stone</h2>
+  <ul>{stones.map((c) => <li>{c.name}</li>)}</ul>
+  <h2>Products</h2>
+  <ul>
+    {
+      items.map((p) => (
+        <li>
+          <a href={`/product/${p.slug}`}>{p.title}</a> {formatBdt(p.minPriceMinor)}
+          {!p.inStock && ' (sold out)'}
+          <br />
+          <small>Sizes: {p.variants.filter((v) => v.inStock).map((v) => v.ringSize).join(', ') || 'none'}</small>
+        </li>
+      ))
+    }
+  </ul>
+</Base>

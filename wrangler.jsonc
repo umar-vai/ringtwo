@@ -1,0 +1,21 @@
+// Local development config. Remote database_id / bucket names are added
+// only when staging is set up (ask the owner before adding real IDs).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ringhut-bd",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-10-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "binding": "ASSETS", "directory": "./dist" },
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ringhut-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "db/migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-local" }],
+  "vars": { "SHOP_NAME": "Ring Hut BD" }
+}

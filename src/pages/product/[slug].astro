@@ -1,0 +1,19 @@
+---
+import { env } from 'cloudflare:workers';
+import Base from '../../layouts/Base.astro';
+import { formatBdt } from '../../domain/money';
+import { getDb, getProductBySlug } from '../../server/catalog';
+
+const product = await getProductBySlug(getDb(env.DB), Astro.params.slug ?? '');
+if (!product) return new Response('Not found', { status: 404 });
+---
+
+<Base title={`${product.title} | Ring Hut BD`} description={product.description}>
+  <a href="/">Back</a>
+  <h1>{product.title}</h1>
+  <p>{formatBdt(product.minPriceMinor)}</p>
+  <p>{product.categories.map((c) => c.name).join(', ')}</p>
+  <ul>
+    {product.variants.map((v) => <li>Size {v.ringSize}: {formatBdt(v.priceMinor)} {v.inStock ? '' : '(sold out)'}</li>)}
+  </ul>
+</Base>

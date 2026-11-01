@@ -1,0 +1,8 @@
+// Bindings for tests only. No main entry: tests import modules directly.
+// Date is capped at what the test runner's bundled workerd supports.
+{
+  "name": "ringhut-test",
+  "compatibility_date": "2026-08-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{ "binding": "DB", "database_name": "ringhut-test", "database_id": "test" }]
+}
