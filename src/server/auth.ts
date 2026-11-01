@@ -1,0 +1,63 @@
+// Staff sign-in is handled by Cloudflare Access in front of /admin. Access
+// adds a signed JWT to every request; we verify it here so the admin also
+// refuses requests that somehow bypass Access.
+//
+// Env: ACCESS_TEAM_DOMAIN (e.g. ringhut.cloudflareaccess.com), ACCESS_AUD
+// (the Access application audience tag), ADMIN_EMAILS (comma separated).
+// ADMIN_DEV_BYPASS=1 is only for local development (.dev.vars).
+
+export type AuthEnv = {
+  ACCESS_TEAM_DOMAIN?: string;
+  ACCESS_AUD?: string;
+  ADMIN_EMAILS?: string;
+  ADMIN_DEV_BYPASS?: string;
+};
+
+type Jwk = JsonWebKey & { kid: string };
+let jwksCache: { domain: string; keys: Jwk[]; at: number } | null = null;
+
+const b64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function keys(domain: string): Promise<Jwk[]> {
+  if (jwksCache && jwksCache.domain === domain && Date.now() - jwksCache.at < 3600_000) return jwksCache.keys;
+  const res = await fetch(`https://${domain}/cdn-cgi/access/certs`);
+  if (!res.ok) throw new Error('access_certs_unavailable');
+  const { keys } = (await res.json()) as { keys: Jwk[] };
+  jwksCache = { domain, keys, at: Date.now() };
+  return keys;
+}
+
+/** Returns the signed-in staff email, or null when the request is not allowed. */
+export async function staffEmail(request: Request, env: AuthEnv, hostname: string): Promise<string | null> {
+  if (env.ADMIN_DEV_BYPASS === '1' && (hostname === 'localhost' || hostname === '127.0.0.1')) return 'dev@localhost';
+  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return null;
+
+  const token = request.headers.get('Cf-Access-Jwt-Assertion');
+  if (!token) return null;
+  const [h, p, s] = token.split('.');
+  if (!h || !p || !s) return null;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(b64url(h))) as { kid: string; alg: string };
+    if (header.alg !== 'RS256') return null;
+    const jwk = (await keys(env.ACCESS_TEAM_DOMAIN)).find((k) => k.kid === header.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64url(s), new TextEncoder().encode(`${h}.${p}`));
+    if (!ok) return null;
+    const claims = JSON.parse(new TextDecoder().decode(b64url(p))) as { aud: string | string[]; exp: number; iss: string; email?: string };
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!aud.includes(env.ACCESS_AUD) || claims.exp * 1000 < Date.now() || claims.iss !== `https://${env.ACCESS_TEAM_DOMAIN}`) return null;
+    const email = claims.email?.toLowerCase();
+    if (!email) return null;
+    const allowed = (env.ADMIN_EMAILS ?? '').toLowerCase().split(',').map((e) => e.trim()).filter(Boolean);
+    return allowed.length === 0 || allowed.includes(email) ? email : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Blocks cross-site form posts to the admin. */
+export function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get('Origin');
+  return origin !== null && origin === new URL(request.url).origin;
+}

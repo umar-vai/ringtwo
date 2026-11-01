@@ -266,7 +266,7 @@ import Icon from './Icon.astro';
     line(i: CartItem) {
       const id = esc(i.variantId);
       return `<li>
-        <a href="/product/${esc(i.slug)}">${i.image ? `<img src="/img/${esc(i.image)}" alt="" width="80" height="100" loading="lazy">` : ''}</a>
+        <a href="/product/${esc(i.slug)}">${i.image ? `<img src="/img/${esc(i.image)}-400.webp" alt="" width="80" height="100" loading="lazy">` : ''}</a>
         <div>
           <a class="line-title" href="/product/${esc(i.slug)}">${esc(i.title)}</a>
           ${i.size ? `<p class="muted">Size ${esc(i.size)}</p>` : ''}
@@ -331,7 +331,7 @@ import Icon from './Icon.astro';
             ? items
                 .map(
                   (p: { slug: string; title: string; minPriceMinor: number; images: { key: string }[] }) =>
-                    `<li><a href="/product/${esc(p.slug)}">${p.images[0] ? `<img src="/img/${esc(p.images[0].key)}" alt="" width="200" height="250" loading="lazy">` : ''}<p>${esc(p.title)}</p><p class="muted">${formatBdt(p.minPriceMinor)}</p></a></li>`,
+                    `<li><a href="/product/${esc(p.slug)}">${p.images[0] ? `<img src="/img/${esc(p.images[0].key)}-400.webp" alt="" width="200" height="250" loading="lazy">` : ''}<p>${esc(p.title)}</p><p class="muted">${formatBdt(p.minPriceMinor)}</p></a></li>`,
                 )
                 .join('')
             : `<li class="muted">"${esc(q)}" এর সাথে মেলে এমন কিছু পাওয়া যায়নি।</li>`;

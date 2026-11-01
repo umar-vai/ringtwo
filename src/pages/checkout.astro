@@ -282,7 +282,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         .map((i) => {
           const p = bad.get(i.variantId);
           const note = p ? `<p class="bad">${p.available ? `মাত্র ${p.available}টি আছে` : 'স্টক শেষ'}</p>` : '';
-          return `<li>${i.image ? `<img src="/img/${esc(i.image)}" alt="" width="56" height="70">` : '<span></span>'}
+          return `<li>${i.image ? `<img src="/img/${esc(i.image)}-400.webp" alt="" width="56" height="70">` : '<span></span>'}
             <div><p>${esc(i.title)}</p><p class="muted">${i.size ? `Size ${esc(i.size)} · ` : ''}Qty ${i.quantity}</p>${note}</div>
             <p>${formatBdt(i.priceMinor * i.quantity)}</p></li>`;
         })

@@ -1,0 +1,29 @@
+// Private staging. Deploy: npx wrangler deploy --config wrangler.staging.jsonc
+// The whole site requires Cloudflare Access (STAGING_LOCK).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ringhut-staging",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-10-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "binding": "ASSETS", "directory": "./dist" },
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ringhut-staging",
+      "database_id": "dd1d8569-90a8-4a8e-9371-ef214a1b8e3e",
+      "migrations_dir": "db/migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-staging" }],
+  "vars": {
+    "SHOP_NAME": "Ring Hut BD (staging)",
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "ADMIN_EMAILS": "",
+    "STAGING_LOCK": "1"
+  }
+}

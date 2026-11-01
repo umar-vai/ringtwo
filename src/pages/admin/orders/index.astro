@@ -1,0 +1,49 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { formatBdt } from '../../../domain/money';
+import { DISTRICTS } from '../../../domain/bd';
+import { ORDER_STATUSES } from '../../../db/schema';
+import { listOrders } from '../../../server/admin';
+
+const raw = Astro.url.searchParams.get('status') ?? 'pending';
+const status = (ORDER_STATUSES as readonly string[]).includes(raw) ? (raw as (typeof ORDER_STATUSES)[number]) : '';
+const page = Math.max(1, Number(Astro.url.searchParams.get('page')) || 1);
+const { orders, counts } = await listOrders(env.DB, status, page);
+const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
+---
+
+<Admin title="Orders">
+  <h1>Orders</h1>
+  <nav class="tabs" aria-label="Filter by status">
+    {ORDER_STATUSES.map((s) => <a href={`?status=${s}`} aria-current={s === status ? 'true' : undefined}>{s} ({counts[s] ?? 0})</a>)}
+    <a href="?status=all" aria-current={status === '' ? 'true' : undefined}>all</a>
+  </nav>
+
+  {
+    orders.length ? (
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Order</th><th>Placed (Dhaka time)</th><th>District</th><th>Items</th><th>Total</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {orders.map((o) => (
+              <tr>
+                <td><a href={`/admin/orders/${o.reference}`}><strong>{o.reference}</strong></a></td>
+                <td>{dhaka(o.createdAt)}</td>
+                <td>{DISTRICTS[o.districtCode] ?? o.districtCode}</td>
+                <td>{o.items}</td>
+                <td>{formatBdt(o.totalMinor)}</td>
+                <td><span class="pill">{o.status}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : (
+      <p class="muted">No orders here.</p>
+    )
+  }
+  {orders.length === 30 && <a href={`?status=${status || 'all'}&page=${page + 1}`}>Next page</a>}
+</Admin>

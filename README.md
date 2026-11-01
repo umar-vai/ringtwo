@@ -29,6 +29,31 @@ On Windows PowerShell use `npm.cmd` / `npx.cmd` if script execution is disabled.
 | `npm run db:migrate:local` | Apply migrations to the local database |
 | `npm run db:reset:local` | Wipe local database and reload sample data |
 
+## Real catalogue
+
+`scripts/import-qa-catalog.mjs` reads the old QA catalogue (remote D1 and R2, read only), resizes every photo to 400/800/1200 px WebP and writes `local-data/import/` (git ignored), including `report.json` with sizes and stock that need a human decision.
+
+```bash
+node scripts/import-qa-catalog.mjs build
+node scripts/import-qa-catalog.mjs load --local
+node scripts/import-qa-catalog.mjs load --remote --config wrangler.staging.jsonc
+```
+
+## Admin
+
+`/admin` (orders, products, stock, delivery fees). Locally it opens without sign-in when `.dev.vars` has `ADMIN_DEV_BYPASS=1`. Elsewhere it requires Cloudflare Access: set `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ADMIN_EMAILS` in the wrangler config.
+
+## Staging
+
+`wrangler.staging.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.
+
+```bash
+npx wrangler d1 migrations apply DB --remote --config wrangler.staging.jsonc
+npm run build && npx wrangler deploy --config wrangler.staging.jsonc
+```
+
+Secrets per environment: `npx wrangler secret put CUSTOMER_DATA_KEY --config wrangler.staging.jsonc` (and `PHONE_HASH_SECRET`).
+
 ## Layout
 
 ```

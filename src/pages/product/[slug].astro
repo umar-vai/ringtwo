@@ -4,6 +4,7 @@ import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
 import ProductRail from '../../components/ProductRail.astro';
 import { formatBdt } from '../../domain/money';
+import { imgSrcset, imgUrl } from '../../lib/img';
 import { getDb, getProductBySlug, listProducts } from '../../server/catalog';
 
 const db = getDb(env.DB);
@@ -29,7 +30,7 @@ const jsonLd = {
   '@type': 'Product',
   name: product.title,
   description: product.description || `${product.title}, 925 sterling silver ring for men.`,
-  image: product.images.map((i) => new URL(`/img/${i.r2Key}`, Astro.site).href),
+  image: product.images.map((i) => new URL(imgUrl(i.r2Key, 1200), Astro.site).href),
   sku: product.variants[0]?.sku,
   brand: { '@type': 'Brand', name: 'Ring Hut' },
   material: '925 Sterling Silver',
@@ -50,7 +51,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
 <Base
   title={`${product.title} | Ring Hut BD`}
   description={product.description.slice(0, 155) || `${product.title}. 925 sterling silver, Cash on Delivery across Bangladesh.`}
-  image={image ? `/img/${image.r2Key}` : undefined}
+  image={image ? imgUrl(image.r2Key, 1200) : undefined}
 >
   <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
 
@@ -68,7 +69,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
               product.images.map((img, i) => (
                 <li>
                   <img
-                    src={`/img/${img.r2Key}`}
+                    src={imgUrl(img.r2Key, 800)}
+                    srcset={imgSrcset(img.r2Key)}
+                    sizes="(min-width: 64rem) 55vw, 100vw"
                     alt={i === 0 ? product.title : `${product.title}, photo ${i + 1}`}
                     width={img.width}
                     height={img.height}
@@ -88,7 +91,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
             <div class="gallery__thumbs" role="group" aria-label="Choose photo">
               {product.images.map((img, i) => (
                 <button type="button" data-index={i} aria-label={`Photo ${i + 1}`} aria-current={i === 0 ? 'true' : undefined}>
-                  <img src={`/img/${img.r2Key}`} alt="" width="80" height="100" loading="lazy" />
+                  <img src={imgUrl(img.r2Key, 400)} alt="" width="80" height="100" loading="lazy" />
                 </button>
               ))}
             </div>

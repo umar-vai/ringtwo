@@ -2,6 +2,7 @@
 import type { ProductCard } from '../server/catalog';
 import { formatBdt } from '../domain/money';
 import Icon from './Icon.astro';
+import { imgSrcset, imgUrl } from '../lib/img';
 
 interface Props {
   product: ProductCard;
@@ -21,7 +22,9 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
         first ? (
           <img
             class="card__img"
-            src={`/img/${first.key}`}
+            src={imgUrl(first.key, 400)}
+            srcset={imgSrcset(first.key, [400, 800])}
+            sizes="(min-width: 64rem) 22vw, (min-width: 48rem) 30vw, 45vw"
             alt=""
             width={first.width}
             height={first.height}
@@ -32,7 +35,7 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
           <span class="card__img card__img--empty">Photo coming soon</span>
         )
       }
-      {second && <img class="card__img card__img--alt" src={`/img/${second.key}`} alt="" width={second.width} height={second.height} loading="lazy" decoding="async" />}
+      {second && <img class="card__img card__img--alt" src={imgUrl(second.key, 400)} srcset={imgSrcset(second.key, [400, 800])} sizes="(min-width: 64rem) 22vw, (min-width: 48rem) 30vw, 45vw" alt="" width={second.width} height={second.height} loading="lazy" decoding="async" />}
     </a>
     {!p.inStock ? <span class="card__badge">Sold out</span> : onSale && <span class="card__badge card__badge--sale">Sale</span>}
 

@@ -1,0 +1,154 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { formatBdt } from '../../../domain/money';
+import { canTransition, type OrderStatus } from '../../../domain/order';
+import { ORDER_STATUSES } from '../../../db/schema';
+import { getOrder } from '../../../server/admin';
+import { transitionOrder } from '../../../server/orders';
+
+const reference = Astro.params.reference ?? '';
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const from = String(form.get('from')) as OrderStatus;
+  const to = String(form.get('to')) as OrderStatus;
+  const version = Number(form.get('version'));
+  const note = String(form.get('note') ?? '').trim().slice(0, 300) || null;
+  const order = await env.DB.prepare('SELECT id FROM orders WHERE reference = ?').bind(reference).first<{ id: string }>();
+  if (order && (ORDER_STATUSES as readonly string[]).includes(to)) {
+    const result = await transitionOrder(env.DB, order.id, from, to, version, Astro.locals.staff!, note);
+    if (result.status === 'ok') return Astro.redirect(`/admin/orders/${reference}?saved=1`, 303);
+    error = result.status === 'stale' ? 'Someone else changed this order. The page has been refreshed; check and try again.' : 'That status change is not allowed.';
+  }
+}
+
+const order = await getOrder(env.DB, reference, env.CUSTOMER_DATA_KEY);
+if (!order) return new Response('Order not found', { status: 404 });
+const next = ORDER_STATUSES.filter((s) => canTransition(order.status, s));
+const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
+const phoneLocal = order.customer?.phone.replace(/^\+88/, '');
+---
+
+<Admin title={`Order ${order.reference}`}>
+  <p><a href="/admin/orders">← Orders</a></p>
+  <h1>{order.reference} <span class="pill">{order.status}</span></h1>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+
+  <div class="grid">
+    <section>
+      <h2 class="label">Customer</h2>
+      {
+        order.customer ? (
+          <dl>
+            <dt>Name</dt><dd>{order.customer.name}</dd>
+            <dt>Phone</dt><dd><a href={`tel:${order.customer.phone}`}>{phoneLocal}</a></dd>
+            <dt>District</dt><dd>{order.district}</dd>
+            <dt>Address</dt><dd>{order.customer.address}</dd>
+            {order.customer.note && <><dt>Note</dt><dd>{order.customer.note}</dd></>}
+          </dl>
+        ) : (
+          <p class="pill pill--warn">Customer details cannot be decrypted with the current key.</p>
+        )
+      }
+    </section>
+
+    <section>
+      <h2 class="label">Update status</h2>
+      {
+        next.length ? (
+          <form method="post" class="status-form">
+            <input type="hidden" name="from" value={order.status} />
+            <input type="hidden" name="version" value={order.version} />
+            <input name="note" placeholder="Note (optional), e.g. courier tracking" maxlength="300" />
+            <div class="status-buttons">
+              {next.map((s) => (
+                <button class={s === 'cancelled' ? 'button button--ghost' : 'button'} name="to" value={s} type="submit">
+                  Mark {s}
+                </button>
+              ))}
+            </div>
+            {next.includes('cancelled') && <p class="muted">Cancelling before shipment puts the stock back automatically.</p>}
+          </form>
+        ) : (
+          <p class="muted">This order is closed.</p>
+        )
+      }
+    </section>
+  </div>
+
+  <section>
+    <h2 class="label">Items</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Item</th><th>Size</th><th>SKU</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
+        <tbody>
+          {
+            order.lines.map((l) => (
+              <tr>
+                <td>{l.slug ? <a href={`/product/${l.slug}`} target="_blank">{l.title}</a> : l.title}</td>
+                <td>{l.ringSize ?? 'n/a'}</td>
+                <td>{l.sku}</td>
+                <td>{l.quantity}</td>
+                <td>{formatBdt(l.unitPriceMinor)}</td>
+                <td>{formatBdt(l.lineTotalMinor)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+        <tfoot>
+          <tr><td colspan="5">Subtotal</td><td>{formatBdt(order.subtotalMinor)}</td></tr>
+          <tr><td colspan="5">Delivery ({order.zone})</td><td>{formatBdt(order.shippingMinor)}</td></tr>
+          <tr><td colspan="5"><strong>Collect on delivery</strong></td><td><strong>{formatBdt(order.totalMinor)}</strong></td></tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="label">History</h2>
+    <ul class="history">
+      {order.events.map((e) => <li><span class="muted">{dhaka(e.createdAt)}</span> {e.fromStatus ?? 'new'} → <strong>{e.toStatus}</strong> by {e.actor}{e.note && ` · ${e.note}`}</li>)}
+    </ul>
+  </section>
+</Admin>
+
+<style>
+  .grid {
+    display: grid;
+    gap: var(--space-5);
+  }
+  @media (min-width: 48rem) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  h2 {
+    margin-bottom: var(--space-2);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: 6rem 1fr;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+  }
+  dt {
+    color: var(--color-text-muted);
+  }
+  dd {
+    margin: 0;
+  }
+  .status-form {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .status-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .history li {
+    padding-block: var(--space-1);
+  }
+</style>

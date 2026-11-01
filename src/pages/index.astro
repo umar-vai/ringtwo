@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import ProductRail from '../components/ProductRail.astro';
+import { imgSrcset, imgUrl } from '../lib/img';
 import { bestsellers, getDb, listProducts, stoneTiles } from '../server/catalog';
 
 const db = getDb(env.DB);
@@ -19,13 +20,15 @@ const sizes = ['14', '16', '18', '20', '22', '24', '26', '28', '30'];
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
 
-<Base title="Ring Hut BD | Turkish 925 Silver Rings for Men" image={hero ? `/img/${hero.key}` : undefined}>
+<Base title="Ring Hut BD | Turkish 925 Silver Rings for Men" image={hero ? imgUrl(hero.key, 1200) : undefined}>
   <section class="hero">
     {
       hero && (
         <img
           class="hero__img"
-          src={`/img/${hero.key}`}
+          src={imgUrl(hero.key, 800)}
+          srcset={imgSrcset(hero.key)}
+          sizes="(min-width: 64rem) 50vw, 100vw"
           alt="Black onyx ring in 925 sterling silver"
           width={hero.width}
           height={hero.height}
@@ -67,7 +70,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
         stones.map((c) => (
           <li>
             <a class="stone" href={`/shop?category=${c.slug}`}>
-              {c.image && <img src={`/img/${c.image.key}`} alt="" width={c.image.width} height={c.image.height} loading="lazy" decoding="async" />}
+              {c.image && <img src={imgUrl(c.image.key, 400)} srcset={imgSrcset(c.image.key, [400, 800])} sizes="(min-width: 64rem) 25vw, 50vw" alt="" width={c.image.width} height={c.image.height} loading="lazy" decoding="async" />}
               <span class="stone__name display">{c.name}</span>
               <span class="stone__cta">
                 Shop <Icon name="arrow" size={16} />

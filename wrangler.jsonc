@@ -17,5 +17,13 @@
     }
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-local" }],
-  "vars": { "SHOP_NAME": "Ring Hut BD" }
+  "vars": {
+    "SHOP_NAME": "Ring Hut BD",
+    // Cloudflare Access for /admin. Filled in per environment.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "ADMIN_EMAILS": "",
+    // "1" on staging: whole site requires Cloudflare Access.
+    "STAGING_LOCK": "0"
+  }
 }

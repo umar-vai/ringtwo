@@ -1,0 +1,141 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { imgUrl } from '../../../lib/img';
+import { getProductAdmin, saveProduct } from '../../../server/admin';
+
+const id = Astro.params.id ?? '';
+let error = '';
+
+// Taka as typed by staff ("4990" or "4,990.50") to poisha.
+const toMinor = (v: FormDataEntryValue | null): number | null => {
+  const s = String(v ?? '').replace(/,/g, '').trim();
+  if (!s) return null;
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(s)) return NaN;
+  return Math.round(Number(s) * 100);
+};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const current = await getProductAdmin(env.DB, id);
+  if (current) {
+    const title = String(form.get('title') ?? '').trim();
+    const status = String(form.get('status'));
+    const edits = current.variants.map((v) => ({
+      id: v.id,
+      priceMinor: toMinor(form.get(`price_${v.id}`)),
+      compareAtMinor: toMinor(form.get(`compare_${v.id}`)),
+      stock: Number(form.get(`stock_${v.id}`)),
+      stockShown: Number(form.get(`shown_${v.id}`)),
+    }));
+    const bad = edits.find(
+      (e) =>
+        e.priceMinor === null || Number.isNaN(e.priceMinor) || Number.isNaN(e.compareAtMinor) ||
+        !Number.isInteger(e.stock) || e.stock < 0 || e.stock > 999 || !Number.isInteger(e.stockShown),
+    );
+    if (!title || !['draft', 'active', 'archived'].includes(status)) error = 'Title and status are required.';
+    else if (bad) error = 'Check prices (numbers in Taka) and stock (whole numbers, 0 or more).';
+    else {
+      try {
+        await saveProduct(
+          env.DB,
+          Astro.locals.staff!,
+          { id, title, description: String(form.get('description') ?? '').trim(), status, featured: form.get('featured') === 'on' },
+          edits.map((e) => ({ ...e, priceMinor: e.priceMinor!, compareAtMinor: e.compareAtMinor && e.compareAtMinor > e.priceMinor! ? e.compareAtMinor : null })),
+        );
+        return Astro.redirect(`/admin/products/${id}?saved=1`, 303);
+      } catch (e) {
+        // CHECK (stock >= 0): an order took the last pieces while editing.
+        error = String(e).includes('CHECK') ? 'Stock changed while you were editing (an order came in). Reload and try again.' : 'Could not save.';
+      }
+    }
+  }
+}
+
+const product = await getProductAdmin(env.DB, id);
+if (!product) return new Response('Product not found', { status: 404 });
+const taka = (minor: number | null) => (minor === null ? '' : String(minor / 100));
+---
+
+<Admin title={product.title}>
+  <p><a href="/admin/products">← Products</a> · <a href={`/product/${product.slug}`} target="_blank">View in shop</a></p>
+  <h1>{product.title}</h1>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+
+  <form method="post" class="edit">
+    <div class="photos">
+      {product.images.map((i) => <img src={imgUrl(i.key, 400)} alt="" width="80" height="100" loading="lazy" />)}
+    </div>
+
+    <label>Title <input name="title" value={product.title} required maxlength="200" /></label>
+    <label>Description <textarea name="description" rows="5">{product.description}</textarea></label>
+    <div class="row">
+      <label>Status
+        <select name="status">
+          {['active', 'draft', 'archived'].map((s) => <option value={s} selected={s === product.status}>{s}</option>)}
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" name="featured" checked={Boolean(product.featured)} /> Featured (shows in "Our picks")</label>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Size</th><th>Price (Tk)</th><th>Was (Tk, for sale)</th><th>Stock</th></tr></thead>
+        <tbody>
+          {
+            product.variants.map((v) => (
+              <tr>
+                <td><strong>{v.ringSize ?? 'One size'}</strong><br /><span class="muted">{v.sku}</span></td>
+                <td><input name={`price_${v.id}`} value={taka(v.priceMinor)} inputmode="decimal" required size="7" /></td>
+                <td><input name={`compare_${v.id}`} value={taka(v.compareAtMinor)} inputmode="decimal" size="7" /></td>
+                <td>
+                  <input name={`stock_${v.id}`} value={v.stock} type="number" min="0" max="999" required />
+                  <input type="hidden" name={`shown_${v.id}`} value={v.stock} />
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">Stock changes are logged with your email. If an order arrives while you edit, its sale is kept.</p>
+    <button class="button" type="submit">Save</button>
+  </form>
+</Admin>
+
+<style>
+  .edit {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .edit label {
+    display: grid;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-5);
+    align-items: end;
+  }
+  .edit .check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .photos {
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+  }
+  .photos img {
+    width: 5rem;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+  }
+  td input[type='number'] {
+    width: 5rem;
+  }
+</style>

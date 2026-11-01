@@ -3,3 +3,5 @@
 CUSTOMER_DATA_KEY=
 # Random string used to hash phone numbers for lookup.
 PHONE_HASH_SECRET=
+# Local only: lets you open /admin on localhost without Cloudflare Access.
+ADMIN_DEV_BYPASS=1

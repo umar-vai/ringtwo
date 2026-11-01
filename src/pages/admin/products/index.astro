@@ -1,0 +1,63 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { formatBdt } from '../../../domain/money';
+import { imgUrl } from '../../../lib/img';
+import { listProductsAdmin } from '../../../server/admin';
+
+const q = Astro.url.searchParams.get('q')?.trim().slice(0, 60) ?? '';
+const raw = Astro.url.searchParams.get('filter');
+const filter = raw === 'no-stock' || raw === 'draft' ? raw : 'all';
+const products = await listProductsAdmin(env.DB, { q, filter });
+---
+
+<Admin title="Products">
+  <h1>Products</h1>
+  <form class="search" method="get">
+    <input type="hidden" name="filter" value={filter} />
+    <input name="q" value={q} placeholder="Search title or slug" aria-label="Search products" />
+    <button class="button button--ghost" type="submit">Search</button>
+  </form>
+  <nav class="tabs" aria-label="Filter">
+    <a href={`?filter=all&q=${encodeURIComponent(q)}`} aria-current={filter === 'all' ? 'true' : undefined}>All</a>
+    <a href={`?filter=no-stock&q=${encodeURIComponent(q)}`} aria-current={filter === 'no-stock' ? 'true' : undefined}>Active, no stock</a>
+    <a href={`?filter=draft&q=${encodeURIComponent(q)}`} aria-current={filter === 'draft' ? 'true' : undefined}>Draft</a>
+  </nav>
+  <p class="muted">{products.length} products</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Product</th><th>Status</th><th>From</th><th>Sizes</th><th>Stock</th></tr></thead>
+      <tbody>
+        {
+          products.map((p) => (
+            <tr>
+              <td>{p.image && <img src={imgUrl(p.image, 400)} alt="" width="40" height="50" loading="lazy" />}</td>
+              <td><a href={`/admin/products/${p.id}`}>{p.title}</a>{p.featured ? ' ★' : ''}</td>
+              <td><span class={p.status === 'active' ? 'pill' : 'pill pill--warn'}>{p.status}</span></td>
+              <td>{formatBdt(p.minPriceMinor)}</td>
+              <td>{p.sizes}</td>
+              <td>{p.stock ? p.stock : <span class="pill pill--warn">0</span>}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>
+
+<style>
+  .search {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .search input {
+    flex: 1;
+    max-width: 24rem;
+  }
+  td img {
+    width: 2.5rem;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+  }
+</style>

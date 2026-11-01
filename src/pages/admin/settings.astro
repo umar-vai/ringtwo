@@ -1,0 +1,48 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { setShippingFee, shippingZones } from '../../server/admin';
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const zones = await shippingZones(env.DB);
+  const fees = zones.map((z) => ({ code: z.code, fee: Number(form.get(z.code)) }));
+  if (fees.some((f) => !Number.isInteger(f.fee) || f.fee < 0 || f.fee > 5000)) error = 'Fees must be whole Taka between 0 and 5000.';
+  else {
+    for (const f of fees) await setShippingFee(env.DB, f.code, f.fee * 100);
+    return Astro.redirect('/admin/settings?saved=1', 303);
+  }
+}
+const zones = await shippingZones(env.DB);
+---
+
+<Admin title="Settings">
+  <h1>Settings</h1>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+  <form method="post" class="fees">
+    <h2 class="label">Delivery fees (Tk)</h2>
+    {
+      zones.map((z) => (
+        <label>
+          {z.label}
+          <input name={z.code} type="number" min="0" max="5000" value={z.feeMinor / 100} required />
+        </label>
+      ))
+    }
+    <button class="button" type="submit">Save</button>
+  </form>
+</Admin>
+
+<style>
+  .fees {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 20rem;
+  }
+  .fees label {
+    display: grid;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+</style>

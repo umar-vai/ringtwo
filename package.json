@@ -10,7 +10,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check && tsc --noEmit",
-    "types": "wrangler types",
+    "types": "wrangler types --strict-vars=false",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
@@ -30,6 +30,7 @@
     "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@types/node": "^24.19.2",
     "drizzle-kit": "^0.31.11",
+    "sharp": "^0.34.5",
     "typescript": "~5.9.3",
     "vitest": "~4.1.12",
     "wrangler": "~4.150.0"
