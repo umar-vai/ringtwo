@@ -25,8 +25,8 @@ describe('bd', () => {
 
 describe('money', () => {
   it('formats poisha as Taka', () => {
-    expect(formatBdt(320000)).toBe('৳3,200');
-    expect(formatBdt(12345678)).toBe('৳1,23,456.78');
+    expect(formatBdt(320000)).toBe('Tk 3,200');
+    expect(formatBdt(12345678)).toBe('Tk 1,23,456.78');
   });
 });
 

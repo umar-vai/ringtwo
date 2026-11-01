@@ -1,0 +1,82 @@
+---
+const year = new Date().getFullYear();
+---
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div>
+      <p class="footer__logo">RING<span>HUT</span></p>
+      <p class="muted">Turkish style 925 sterling silver rings for men. Cash on Delivery across Bangladesh.</p>
+    </div>
+    <nav aria-label="Shop">
+      <p class="label">Shop</p>
+      <ul>
+        <li><a href="/shop">All rings</a></li>
+        <li><a href="/shop?category=aqeeq">Aqeeq</a></li>
+        <li><a href="/shop?category=black-onyx">Black Onyx</a></li>
+        <li><a href="/shop?category=zircon">Zircon</a></li>
+        <li><a href="/shop?category=thumb-band">Thumb & Band</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="Help">
+      <p class="label">Help</p>
+      <ul>
+        <li><a href="/size-guide">Size guide</a></li>
+        <li><a href="/delivery">Delivery & returns</a></li>
+        <li><a href="/contact">Contact</a></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="container footer__base muted">
+    <p>© {year} Ring Hut BD</p>
+    <p lang="bn">পণ্য হাতে পেয়ে টাকা দিন</p>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    margin-top: var(--section-gap);
+    border-top: 1px solid var(--color-line);
+    background: var(--color-surface);
+    font-size: var(--text-sm);
+  }
+  .footer__grid {
+    display: grid;
+    gap: var(--space-6);
+    padding-block: var(--space-7);
+  }
+  .footer__logo {
+    font-family: var(--font-display);
+    font-size: 2.25rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    margin-bottom: var(--space-3);
+  }
+  .footer__logo span {
+    color: var(--silver-500);
+    margin-left: 0.18em;
+  }
+  .footer .label {
+    margin-bottom: var(--space-3);
+  }
+  .footer li + li {
+    margin-top: var(--space-2);
+  }
+  .footer a:hover {
+    text-decoration: underline;
+  }
+  .footer__base {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--color-line);
+  }
+  @media (min-width: 48rem) {
+    .footer__grid {
+      grid-template-columns: 2fr 1fr 1fr;
+    }
+  }
+</style>

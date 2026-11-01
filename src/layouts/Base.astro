@@ -1,9 +1,20 @@
 ---
+import '../styles/base.css';
+import Header from '../components/Header.astro';
+import Drawers from '../components/Drawers.astro';
+import Footer from '../components/Footer.astro';
+
 interface Props {
   title: string;
   description?: string;
+  image?: string;
 }
-const { title, description = 'Turkish 925 sterling silver rings for men. Cash on Delivery across Bangladesh.' } = Astro.props;
+const {
+  title,
+  description = 'Turkish 925 sterling silver rings for men. Aqeeq, Black Onyx, Zircon. Cash on Delivery across Bangladesh.',
+  image,
+} = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
@@ -11,11 +22,24 @@ const { title, description = 'Turkish 925 sterling silver rings for men. Cash on
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a0a0b" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    {image && <meta property="og:image" content={new URL(image, Astro.site)} />}
+    <slot name="head" />
   </head>
   <body>
-    <slot />
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer />
+    <Drawers />
   </body>
 </html>

@@ -20,6 +20,8 @@ api.get('/api/products', async (c) => {
   const q = c.req.query();
   const sort = SORTS.includes(q.sort as Sort) ? (q.sort as Sort) : 'new';
   const result = await listProducts(getDb(c.env.DB), {
+    q: q.q?.trim().slice(0, 60) || undefined,
+    perPage: intParam(q.per),
     category: q.category?.slice(0, 80),
     size: q.size?.slice(0, 20),
     // Filters arrive in Taka; the database works in poisha.

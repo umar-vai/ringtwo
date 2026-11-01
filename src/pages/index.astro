@@ -1,31 +1,325 @@
 ---
 import { env } from 'cloudflare:workers';
 import Base from '../layouts/Base.astro';
-import { formatBdt } from '../domain/money';
-import { getDb, listCategories, listProducts } from '../server/catalog';
+import Icon from '../components/Icon.astro';
+import ProductRail from '../components/ProductRail.astro';
+import { bestsellers, getDb, listProducts, stoneTiles } from '../server/catalog';
 
-// Placeholder page proving the stack end to end. Replaced by the real
-// homepage once the design system lands.
 const db = getDb(env.DB);
-const [stones, { items, total }] = await Promise.all([listCategories(db, 'stone'), listProducts(db, { perPage: 12 })]);
+const [stones, newIn, best, heroPick] = await Promise.all([
+  stoneTiles(db),
+  listProducts(db, { perPage: 10, inStockOnly: true }),
+  bestsellers(db, 10),
+  listProducts(db, { category: 'black-onyx', featured: true, perPage: 1 }),
+]);
+const hero = heroPick.items[0]?.images[0] ?? newIn.items[0]?.images[0];
+
+const sizes = ['14', '16', '18', '20', '22', '24', '26', '28', '30'];
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
 
-<Base title="Ring Hut BD">
-  <h1>Ring Hut BD</h1>
-  <p>{total} active products (sample data)</p>
-  <h2>Shop by stone</h2>
-  <ul>{stones.map((c) => <li>{c.name}</li>)}</ul>
-  <h2>Products</h2>
-  <ul>
+<Base title="Ring Hut BD | Turkish 925 Silver Rings for Men" image={hero ? `/img/${hero.key}` : undefined}>
+  <section class="hero">
     {
-      items.map((p) => (
-        <li>
-          <a href={`/product/${p.slug}`}>{p.title}</a> {formatBdt(p.minPriceMinor)}
-          {!p.inStock && ' (sold out)'}
-          <br />
-          <small>Sizes: {p.variants.filter((v) => v.inStock).map((v) => v.ringSize).join(', ') || 'none'}</small>
-        </li>
-      ))
+      hero && (
+        <img
+          class="hero__img"
+          src={`/img/${hero.key}`}
+          alt="Black onyx ring in 925 sterling silver"
+          width={hero.width}
+          height={hero.height}
+          fetchpriority="high"
+          decoding="async"
+        />
+      )
     }
-  </ul>
+    <div class="hero__copy container">
+      <p class="label hero__kicker">Turkish 925 sterling silver</p>
+      <h1 class="display display-lg">Dark. Clean.<br />Unmissable.</h1>
+      <a class="button" href="/shop">Shop rings</a>
+    </div>
+  </section>
+
+  <section class="trust" aria-label="Why Ring Hut">
+    <ul class="container trust__list">
+      <li>
+        <Icon name="cash" />
+        <div><strong>Cash on Delivery</strong><span lang="bn">পণ্য হাতে পেয়ে টাকা দিন</span></div>
+      </li>
+      <li>
+        <Icon name="truck" />
+        <div><strong>Fast delivery</strong><span lang="bn">সারা বাংলাদেশে হোম ডেলিভারি</span></div>
+      </li>
+      <li>
+        <Icon name="shield" />
+        <div><strong>Real 925 silver</strong><span lang="bn">আসল স্টার্লিং সিলভার</span></div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="section container" aria-labelledby="stones-title">
+    <div class="section-head">
+      <h2 id="stones-title" class="display display-md">Choose the<br />stone first.</h2>
+    </div>
+    <ul class="stones">
+      {
+        stones.map((c) => (
+          <li>
+            <a class="stone" href={`/shop?category=${c.slug}`}>
+              {c.image && <img src={`/img/${c.image.key}`} alt="" width={c.image.width} height={c.image.height} loading="lazy" decoding="async" />}
+              <span class="stone__name display">{c.name}</span>
+              <span class="stone__cta">
+                Shop <Icon name="arrow" size={16} />
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <ProductRail id="new-in" title="New in" products={newIn.items} href="/shop?sort=new" />
+
+  <section class="statement">
+    <div class="container statement__inner">
+      <h2 class="display display-lg">Heritage<br />in silver.</h2>
+      <p>Ottoman and Seljuk patterns, cut stones and heavy bands. Every ring is solid 925 sterling silver, sized in Turkish sizes.</p>
+      <a class="button button--ghost" href="/shop">Explore the collection</a>
+    </div>
+  </section>
+
+  <ProductRail id="best" title={best.fromOrders ? 'Bestsellers' : 'Our picks'} products={best.items} href="/shop" />
+
+  <section class="section container size-help" aria-labelledby="size-title">
+    <div>
+      <p class="label">Size help</p>
+      <h2 id="size-title" class="display display-md">Find your size.</h2>
+      <p class="size-help__bn" lang="bn">
+        আমাদের রিং টার্কিশ সাইজে, ১৪ থেকে ৩০ পর্যন্ত, আর কিছু ডিজাইন Free Size। আঙুলের মাপ না জানলে সাইজ গাইড দেখুন, অথবা অর্ডারের আগে আমাদের মেসেজ দিন, আমরা মাপ বুঝিয়ে দেব।
+      </p>
+      <a class="button" href="/size-guide"><Icon name="ruler" size={18} /> Size guide</a>
+    </div>
+    <ol class="size-scale" aria-label="Turkish ring sizes 14 to 30, plus Free Size">
+      {sizes.map((s) => <li>{s}</li>)}
+      <li class="size-scale__free">Free</li>
+    </ol>
+  </section>
 </Base>
+
+<style>
+  .hero {
+    position: relative;
+    display: grid;
+    min-height: min(88svh, 52rem);
+    overflow: hidden;
+    background: var(--color-photo);
+  }
+  .hero__img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, var(--ink-950) 8%, rgb(10 10 11 / 0.55) 42%, transparent 70%);
+  }
+  .hero__copy {
+    position: relative;
+    z-index: 1;
+    align-self: end;
+    display: grid;
+    justify-items: start;
+    gap: var(--space-4);
+    padding-bottom: var(--space-7);
+  }
+  .hero__kicker {
+    color: var(--silver-300);
+  }
+  @media (min-width: 64rem) {
+    .hero {
+      grid-template-columns: 1fr 1fr;
+      min-height: 44rem;
+      background: var(--ink-950);
+    }
+    .hero__img {
+      position: relative;
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .hero::after {
+      background: linear-gradient(to right, var(--ink-950) 50%, transparent 62%);
+    }
+    .hero__copy {
+      grid-column: 1;
+      grid-row: 1;
+      align-self: center;
+      padding-left: max(var(--gutter), calc((100vw - var(--max-width)) / 2 + var(--gutter)));
+      max-width: none;
+    }
+  }
+
+  .trust {
+    border-block: 1px solid var(--color-line);
+  }
+  .trust__list {
+    display: grid;
+    gap: var(--space-4);
+    padding-block: var(--space-5);
+  }
+  .trust li {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    color: var(--silver-300);
+  }
+  .trust strong {
+    display: block;
+    color: var(--color-text);
+    font-weight: 600;
+  }
+  .trust span {
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 48rem) {
+    .trust__list {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .stones {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-3);
+  }
+  @media (min-width: 64rem) {
+    .stones {
+      grid-template-columns: repeat(4, 1fr);
+      gap: var(--space-4);
+    }
+  }
+  .stone {
+    position: relative;
+    display: block;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    background: var(--color-photo);
+  }
+  .stone img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform calc(var(--duration) * 3) var(--ease);
+  }
+  .stone::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgb(10 10 11 / 0.85), transparent 55%);
+  }
+  .stone:hover img {
+    transform: scale(1.05);
+  }
+  .stone__name,
+  .stone__cta {
+    position: absolute;
+    z-index: 1;
+    left: var(--space-3);
+  }
+  .stone__name {
+    bottom: 2.1rem;
+    font-size: var(--display-sm);
+  }
+  .stone__cta {
+    bottom: var(--space-3);
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--silver-200);
+  }
+
+  .statement {
+    background: var(--silver-100);
+    color: var(--ink-950);
+    padding-block: var(--space-8);
+  }
+  .statement__inner {
+    display: grid;
+    gap: var(--space-5);
+    justify-items: start;
+  }
+  .statement p {
+    max-width: 34rem;
+    color: var(--ink-700);
+    font-size: var(--text-lg);
+  }
+  .statement .button--ghost {
+    color: var(--ink-950);
+    border-color: var(--ink-950);
+  }
+  .statement .button--ghost:hover {
+    background: var(--ink-950);
+    color: var(--silver-50);
+  }
+  @media (min-width: 64rem) {
+    .statement__inner {
+      grid-template-columns: 1fr 1fr;
+      align-items: end;
+    }
+    .statement__inner h2 {
+      grid-row: span 2;
+    }
+  }
+
+  .size-help {
+    display: grid;
+    gap: var(--space-6);
+    padding-block: var(--space-7);
+    border-block: 1px solid var(--color-line);
+  }
+  .size-help > div {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+  }
+  .size-help__bn {
+    max-width: 36rem;
+    color: var(--silver-300);
+  }
+  .size-scale {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    align-self: center;
+  }
+  .size-scale li {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border: 1px solid var(--color-line);
+    border-radius: 50%;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    padding-top: 0.15em;
+    color: var(--silver-300);
+  }
+  .size-scale__free {
+    background: var(--silver-100);
+    color: var(--ink-950) !important;
+  }
+  @media (min-width: 64rem) {
+    .size-help {
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+    }
+  }
+</style>

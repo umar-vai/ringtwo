@@ -1,0 +1,343 @@
+---
+import Icon from './Icon.astro';
+---
+
+<dialog id="cart-drawer" class="drawer drawer--right" aria-label="Cart">
+  <div class="drawer__head">
+    <span class="display display-sm">Your cart</span>
+    <button class="icon-btn" type="button" data-close aria-label="Close cart"><Icon name="close" /></button>
+  </div>
+  <cart-drawer class="cart">
+    <ul class="cart__lines" data-lines></ul>
+    <div class="cart__empty" data-empty hidden>
+      <p>আপনার কার্ট এখন খালি।</p>
+      <a class="button button--ghost" href="/shop">Shop rings</a>
+    </div>
+    <div class="cart__foot" data-foot hidden>
+      <p class="cart__total"><span>Subtotal</span><strong data-subtotal></strong></p>
+      <p class="cart__note muted">ডেলিভারি চার্জ চেকআউটে যোগ হবে। পণ্য হাতে পেয়ে টাকা দিন।</p>
+      <p class="cart__problem" data-problem role="alert" hidden></p>
+      <a class="button button--block" href="/checkout">Checkout <Icon name="arrow" size={18} /></a>
+    </div>
+  </cart-drawer>
+</dialog>
+
+<dialog id="search-drawer" class="drawer drawer--top" aria-label="Search">
+  <search-drawer class="search container">
+    <form class="search__form" action="/shop" role="search">
+      <label class="visually-hidden" for="search-input">Search rings</label>
+      <Icon name="search" />
+      <input id="search-input" name="q" type="search" placeholder="Search rings, stones..." autocomplete="off" />
+      <button class="icon-btn" type="button" data-close aria-label="Close search"><Icon name="close" /></button>
+    </form>
+    <ul class="search__results" data-results aria-live="polite"></ul>
+  </search-drawer>
+</dialog>
+
+<style is:global>
+  .drawer {
+    position: fixed;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    max-width: 100vw;
+    max-height: 100dvh;
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-drawer);
+  }
+  .drawer[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer::backdrop {
+    background: rgb(0 0 0 / 0.65);
+  }
+  .drawer--left,
+  .drawer--right {
+    top: 0;
+    bottom: 0;
+    width: min(26rem, 92vw);
+    height: 100dvh;
+  }
+  .drawer--left {
+    left: 0;
+    right: auto;
+  }
+  .drawer--right {
+    right: 0;
+    left: auto;
+  }
+  .drawer--top {
+    top: 0;
+    width: 100vw;
+    max-height: 85dvh;
+  }
+  .drawer[open].drawer--left {
+    animation: slide-left var(--duration) var(--ease);
+  }
+  .drawer[open].drawer--right {
+    animation: slide-right var(--duration) var(--ease);
+  }
+  .drawer[open].drawer--top {
+    animation: slide-top var(--duration) var(--ease);
+  }
+  @keyframes slide-left {
+    from { transform: translateX(-100%); }
+  }
+  @keyframes slide-right {
+    from { transform: translateX(100%); }
+  }
+  @keyframes slide-top {
+    from { transform: translateY(-100%); }
+  }
+  .drawer__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+    border-bottom: 1px solid var(--color-line);
+  }
+  body:has(dialog[open]) {
+    overflow: hidden;
+  }
+</style>
+
+<style>
+  .cart {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  .cart__lines {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 var(--space-5);
+  }
+  .cart__lines :global(li) {
+    display: grid;
+    grid-template-columns: 5rem 1fr auto;
+    gap: var(--space-3);
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .cart__lines :global(img) {
+    width: 5rem;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+  }
+  .cart__lines :global(.line-title) {
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .cart__lines :global(.qty) {
+    display: inline-flex;
+    align-items: center;
+    margin-top: var(--space-2);
+    border: 1px solid var(--color-line);
+  }
+  .cart__lines :global(.qty button) {
+    width: 2.25rem;
+    height: 2.25rem;
+    display: grid;
+    place-items: center;
+  }
+  .cart__lines :global(.qty span) {
+    min-width: 1.75rem;
+    text-align: center;
+  }
+  .cart__lines :global(.remove) {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    text-decoration: underline;
+    margin-top: var(--space-2);
+  }
+  .cart__empty {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+    padding: var(--space-6) var(--space-5);
+  }
+  .cart__foot {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    border-top: 1px solid var(--color-line);
+  }
+  .cart__total {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--text-lg);
+  }
+  .cart__note {
+    font-size: var(--text-sm);
+  }
+  .cart__problem {
+    color: var(--color-error);
+    font-size: var(--text-sm);
+  }
+
+  .search {
+    padding-block: var(--space-3) var(--space-5);
+  }
+  .search__form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    border-bottom: 1px solid var(--silver-600);
+  }
+  .search__form input {
+    flex: 1;
+    min-width: 0;
+    height: 3.5rem;
+    background: none;
+    border: 0;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-lg);
+  }
+  .search__form input:focus {
+    outline: none;
+  }
+  .search__results {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: var(--space-4);
+    padding-top: var(--space-5);
+    overflow-y: auto;
+  }
+  .search__results :global(img) {
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+    margin-bottom: var(--space-2);
+  }
+  .search__results :global(p) {
+    font-size: var(--text-sm);
+  }
+</style>
+
+<script>
+  import { cart, formatBdt, type CartItem } from '../client/cart';
+
+  // Open/close any drawer: [data-open="id"] opens, [data-close] or a click on the backdrop closes.
+  document.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const opener = target.closest<HTMLElement>('[data-open]');
+    if (opener) {
+      (document.getElementById(opener.dataset.open!) as HTMLDialogElement | null)?.showModal();
+      return;
+    }
+    if (target.closest('[data-close]')) target.closest('dialog')?.close();
+    else if (target instanceof HTMLDialogElement) target.close();
+  });
+
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+  class CartDrawer extends HTMLElement {
+    connectedCallback() {
+      this.render();
+      document.addEventListener('cart:change', () => this.render());
+      document.addEventListener('cart:added', () => (this.closest('dialog') as HTMLDialogElement).showModal());
+      this.closest('dialog')!.addEventListener('toggle', (e) => {
+        if ((e as ToggleEvent).newState === 'open') this.refreshPrices();
+      });
+      this.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-variant]');
+        if (!btn) return;
+        const item = cart.items().find((i) => i.variantId === btn.dataset.variant);
+        if (!item) return;
+        if (btn.dataset.action === 'remove') cart.remove(item.variantId);
+        else cart.setQuantity(item.variantId, item.quantity + (btn.dataset.action === 'inc' ? 1 : -1));
+      });
+    }
+
+    render() {
+      const items = cart.items();
+      const q = (sel: string) => this.querySelector<HTMLElement>(sel)!;
+      q('[data-empty]').hidden = items.length > 0;
+      q('[data-foot]').hidden = items.length === 0;
+      q('[data-lines]').innerHTML = items.map((i) => this.line(i)).join('');
+      q('[data-subtotal]').textContent = formatBdt(items.reduce((n, i) => n + i.priceMinor * i.quantity, 0));
+    }
+
+    line(i: CartItem) {
+      const id = esc(i.variantId);
+      return `<li>
+        <a href="/product/${esc(i.slug)}">${i.image ? `<img src="/img/${esc(i.image)}" alt="" width="80" height="100" loading="lazy">` : ''}</a>
+        <div>
+          <a class="line-title" href="/product/${esc(i.slug)}">${esc(i.title)}</a>
+          ${i.size ? `<p class="muted">Size ${esc(i.size)}</p>` : ''}
+          <div class="qty">
+            <button type="button" data-variant="${id}" data-action="dec" aria-label="Decrease quantity">−</button>
+            <span>${i.quantity}</span>
+            <button type="button" data-variant="${id}" data-action="inc" aria-label="Increase quantity">+</button>
+          </div>
+        </div>
+        <div>
+          <p>${formatBdt(i.priceMinor * i.quantity)}</p>
+          <button class="remove" type="button" data-variant="${id}" data-action="remove">Remove</button>
+        </div>
+      </li>`;
+    }
+
+    // Prices and stock can change after an item was added; ask the server.
+    async refreshPrices() {
+      const items = cart.items();
+      const problem = this.querySelector<HTMLElement>('[data-problem]')!;
+      problem.hidden = true;
+      if (!items.length) return;
+      const res = await fetch('/api/cart/quote', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ lines: items.map(({ variantId, quantity }) => ({ variantId, quantity })) }),
+      }).catch(() => null);
+      if (!res?.ok) return;
+      const data = await res.json();
+      if (data.problems) {
+        problem.hidden = false;
+        problem.textContent = 'কিছু সাইজের স্টক শেষ বা কমে গেছে। পরিমাণ ঠিক করে নিন।';
+        return;
+      }
+      cart.reprice(
+        new Map(data.quote.lines.map((l: { variantId: string; unitPriceMinor: number }) => [l.variantId, l.unitPriceMinor])),
+      );
+    }
+  }
+  customElements.define('cart-drawer', CartDrawer);
+
+  class SearchDrawer extends HTMLElement {
+    timer = 0;
+    connectedCallback() {
+      const input = this.querySelector('input')!;
+      const results = this.querySelector<HTMLElement>('[data-results]')!;
+      this.closest('dialog')!.addEventListener('toggle', (e) => {
+        if ((e as ToggleEvent).newState === 'open') input.focus();
+      });
+      input.addEventListener('input', () => {
+        clearTimeout(this.timer);
+        const q = input.value.trim();
+        if (q.length < 2) {
+          results.innerHTML = '';
+          return;
+        }
+        this.timer = window.setTimeout(async () => {
+          const res = await fetch(`/api/products?q=${encodeURIComponent(q)}&per=8`).catch(() => null);
+          if (!res?.ok || input.value.trim() !== q) return;
+          const { items } = await res.json();
+          results.innerHTML = items.length
+            ? items
+                .map(
+                  (p: { slug: string; title: string; minPriceMinor: number; images: { key: string }[] }) =>
+                    `<li><a href="/product/${esc(p.slug)}">${p.images[0] ? `<img src="/img/${esc(p.images[0].key)}" alt="" width="200" height="250" loading="lazy">` : ''}<p>${esc(p.title)}</p><p class="muted">${formatBdt(p.minPriceMinor)}</p></a></li>`,
+                )
+                .join('')
+            : `<li class="muted">"${esc(q)}" এর সাথে মেলে এমন কিছু পাওয়া যায়নি।</li>`;
+        }, 250);
+      });
+    }
+  }
+  customElements.define('search-drawer', SearchDrawer);
+</script>

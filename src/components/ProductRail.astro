@@ -1,0 +1,125 @@
+---
+import type { ProductCard as Card } from '../server/catalog';
+import ProductCard from './ProductCard.astro';
+import Icon from './Icon.astro';
+
+interface Props {
+  title: string;
+  products: Card[];
+  href: string;
+  id: string;
+}
+const { title, products, href, id } = Astro.props;
+---
+
+{
+  products.length > 0 && (
+    <section class="section rail" aria-labelledby={id}>
+      <div class="container section-head">
+        <h2 id={id} class="rail__title">{title}</h2>
+        <div class="rail__controls">
+          <button class="rail__btn" type="button" data-dir="-1" aria-label="Previous">
+            <Icon name="arrow" size={18} />
+          </button>
+          <button class="rail__btn" type="button" data-dir="1" aria-label="Next">
+            <Icon name="arrow" size={18} />
+          </button>
+          <a href={href}>View all</a>
+        </div>
+      </div>
+      <product-rail>
+        <ul class="rail__track" role="list">
+          {products.map((p) => (
+            <li>
+              <ProductCard product={p} />
+            </li>
+          ))}
+        </ul>
+      </product-rail>
+    </section>
+  )
+}
+
+<style>
+  .rail__title {
+    font-family: var(--font-display);
+    font-size: var(--display-md);
+    font-weight: 500;
+    font-style: italic;
+    line-height: var(--leading-display);
+    text-transform: uppercase;
+  }
+  .rail__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .rail__btn {
+    display: none;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid var(--color-line);
+    border-radius: 50%;
+  }
+  .rail__btn[data-dir='-1'] :global(svg) {
+    transform: scaleX(-1);
+  }
+  .rail__btn:hover {
+    border-color: var(--silver-300);
+  }
+  .rail__controls a {
+    margin-left: var(--space-2);
+  }
+  @media (min-width: 64rem) {
+    .rail__btn {
+      display: grid;
+    }
+  }
+
+  .rail__track {
+    display: grid;
+    grid-auto-flow: column;
+    /* Two and a bit cards on phones, so it is obvious the row scrolls. */
+    grid-auto-columns: 44%;
+    gap: var(--space-3);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+    padding-inline: var(--gutter);
+    scrollbar-width: none;
+    max-width: var(--max-width);
+    margin-inline: auto;
+  }
+  .rail__track::-webkit-scrollbar {
+    display: none;
+  }
+  .rail__track > li {
+    scroll-snap-align: start;
+  }
+  @media (min-width: 48rem) {
+    .rail__track {
+      grid-auto-columns: 30%;
+      gap: var(--space-4);
+    }
+  }
+  @media (min-width: 64rem) {
+    .rail__track {
+      grid-auto-columns: calc((100% - 2 * var(--gutter) - 3 * var(--space-4)) / 4);
+    }
+  }
+</style>
+
+<script>
+  class ProductRail extends HTMLElement {
+    connectedCallback() {
+      const track = this.querySelector('ul')!;
+      this.closest('section')!.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-dir]');
+        if (btn) track.scrollBy({ left: Number(btn.dataset.dir) * track.clientWidth * 0.8, behavior: 'smooth' });
+      });
+    }
+  }
+  customElements.define('product-rail', ProductRail);
+</script>

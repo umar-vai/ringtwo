@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, like, lte, sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import * as s from '../db/schema';
 
@@ -9,6 +9,7 @@ export const SORTS = ['new', 'price-asc', 'price-desc'] as const;
 export type Sort = (typeof SORTS)[number];
 
 export type ProductFilters = {
+  q?: string; // title search
   category?: string; // category slug
   size?: string;
   minMinor?: number;
@@ -34,6 +35,16 @@ export type ProductCard = {
   variants: CardVariant[]; // for the size picker on the card
 };
 
+const cardColumns = {
+  id: s.products.id,
+  slug: s.products.slug,
+  title: s.products.title,
+  minPriceMinor: s.products.minPriceMinor,
+  maxPriceMinor: s.products.maxPriceMinor,
+  compareAtMinor: s.products.compareAtMinor,
+  inStock: s.products.inStock,
+};
+
 /**
  * One listing page costs four small indexed queries regardless of catalogue
  * size: the page of products, then images, variants and the total, each
@@ -44,6 +55,10 @@ export async function listProducts(db: Db, f: ProductFilters = {}): Promise<{ it
   const page = Math.max(f.page ?? 1, 1);
   const where: SQL[] = [eq(s.products.status, 'active')];
 
+  if (f.q) {
+    // Catalogue is a few hundred rows; a LIKE scan is fine and responses are cached.
+    where.push(like(s.products.title, '%' + f.q.replace(/[%_\\]/g, '') + '%'));
+  }
   if (f.category) {
     where.push(
       inArray(
@@ -82,15 +97,7 @@ export async function listProducts(db: Db, f: ProductFilters = {}): Promise<{ it
   const filter = and(...where);
   const [rows, [count]] = await Promise.all([
     db
-      .select({
-        id: s.products.id,
-        slug: s.products.slug,
-        title: s.products.title,
-        minPriceMinor: s.products.minPriceMinor,
-        maxPriceMinor: s.products.maxPriceMinor,
-        compareAtMinor: s.products.compareAtMinor,
-        inStock: s.products.inStock,
-      })
+      .select(cardColumns)
       .from(s.products)
       .where(filter)
       .orderBy(...order, asc(s.products.id))
@@ -162,6 +169,55 @@ export async function getProductBySlug(db: Db, slug: string) {
     categories: cats,
     variants: variants.map(({ stock, ...v }) => ({ ...v, inStock: stock > 0 })),
   };
+}
+
+/**
+ * Bestsellers from real orders in the last 90 days. With too few orders to
+ * rank (before launch), falls back to products marked featured, and says so,
+ * so the page never claims sales that did not happen.
+ */
+export async function bestsellers(db: Db, limit = 8): Promise<{ items: ProductCard[]; fromOrders: boolean }> {
+  const since = new Date(Date.now() - 90 * 86400000).toISOString();
+  const ranked = await db
+    .select({ id: s.products.id, sold: sql<number>`sum(${s.orderLines.quantity})` })
+    .from(s.orderLines)
+    .innerJoin(s.orders, eq(s.orders.id, s.orderLines.orderId))
+    .innerJoin(s.variants, eq(s.variants.id, s.orderLines.variantId))
+    .innerJoin(s.products, eq(s.products.id, s.variants.productId))
+    .where(and(gte(s.orders.createdAt, since), sql`${s.orders.status} NOT IN ('cancelled','returned')`, eq(s.products.status, 'active')))
+    .groupBy(s.products.id)
+    .orderBy(desc(sql`sum(${s.orderLines.quantity})`))
+    .limit(limit);
+  if (ranked.length >= 4) {
+    const rows = await db
+      .select(cardColumns)
+      .from(s.products)
+      .where(inArray(s.products.id, ranked.map((r) => r.id)));
+    const order = new Map(ranked.map((r, i) => [r.id, i]));
+    rows.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    return { items: await withCardDetails(db, rows), fromOrders: true };
+  }
+  const { items } = await listProducts(db, { featured: true, perPage: limit });
+  return { items, fromOrders: false };
+}
+
+/** Stone categories with one real product photo each, for the homepage tiles. */
+export async function stoneTiles(db: Db) {
+  const stones = await listCategories(db, 'stone');
+  return Promise.all(
+    stones.map(async (c) => {
+      if (c.imageKey) return { ...c, image: { key: c.imageKey, width: 800, height: 1000 } };
+      const [img] = await db
+        .select({ key: s.productImages.r2Key, width: s.productImages.width, height: s.productImages.height })
+        .from(s.productImages)
+        .innerJoin(s.productCategories, eq(s.productCategories.productId, s.productImages.productId))
+        .innerJoin(s.products, eq(s.products.id, s.productImages.productId))
+        .where(and(eq(s.productCategories.categoryId, c.id), eq(s.products.status, 'active'), eq(s.productImages.position, 0)))
+        .orderBy(desc(s.products.featured), desc(s.products.publishedAt))
+        .limit(1);
+      return { ...c, image: img ?? null };
+    }),
+  );
 }
 
 export async function listCategories(db: Db, kind?: 'stone' | 'collection') {
