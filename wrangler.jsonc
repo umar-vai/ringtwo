@@ -1,5 +1,5 @@
-// Local development config. Remote database_id / bucket names are added
-// only when staging is set up (ask the owner before adding real IDs).
+// Top level: local development. env.staging: private staging (new D1/R2,
+// not the old project's databases).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ringhut-bd",
@@ -25,5 +25,30 @@
     "ADMIN_EMAILS": "",
     // "1" on staging: whole site requires Cloudflare Access.
     "STAGING_LOCK": "0"
+  },
+  // Private staging: CLOUDFLARE_ENV=staging npm run build && npx wrangler deploy
+  // The whole site requires Cloudflare Access (STAGING_LOCK).
+  "env": {
+    "staging": {
+      "name": "ringhut-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ringhut-staging",
+          "database_id": "dd1d8569-90a8-4a8e-9371-ef214a1b8e3e",
+          "migrations_dir": "db/migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-staging" }],
+      "vars": {
+        "SHOP_NAME": "Ring Hut BD (staging)",
+        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_AUD": "",
+        "ADMIN_EMAILS": "",
+        "STAGING_LOCK": "1"
+      }
+    }
   }
 }

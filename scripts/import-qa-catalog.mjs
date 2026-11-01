@@ -3,7 +3,7 @@
 //
 //   node scripts/import-qa-catalog.mjs build        download, resize, write SQL + report
 //   node scripts/import-qa-catalog.mjs load --local  load into the local D1 / R2
-//   node scripts/import-qa-catalog.mjs load --remote --config wrangler.staging.jsonc
+//   node scripts/import-qa-catalog.mjs load --remote --env staging
 //
 // Rules:
 // - Only Woo "publish" products and variations. Private/trash sizes were not
@@ -195,8 +195,10 @@ async function build() {
 
 async function load(args) {
   const target = args.includes('--remote') ? '--remote' : '--local';
-  const config = args.includes('--config') ? ['--config', args[args.indexOf('--config') + 1]] : [];
-  const bucket = JSON.parse(readFileSync(config[1] ?? 'wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, '')).r2_buckets[0].bucket_name;
+  const envName = args.includes('--env') ? args[args.indexOf('--env') + 1] : null;
+  const config = envName ? ['--env', envName] : [];
+  const wranglerConfig = JSON.parse(readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+  const bucket = (envName ? wranglerConfig.env[envName] : wranglerConfig).r2_buckets[0].bucket_name;
   console.log(`Uploading photos to ${bucket} (${target})…`);
   await wrangler('r2', 'bulk', 'put', bucket, target, ...config, '--filename', `${OUT}/images.json`, '--content-type', 'image/webp', '--cache-control', 'public, max-age=31536000, immutable', '--concurrency', '16', '--force');
   console.log('Loading catalogue into D1…');
@@ -207,4 +209,4 @@ async function load(args) {
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === 'build') await build();
 else if (cmd === 'load') await load(rest);
-else console.log('Usage: node scripts/import-qa-catalog.mjs build | load --local | load --remote --config <file>');
+else console.log('Usage: node scripts/import-qa-catalog.mjs build | load --local | load --remote --env staging');

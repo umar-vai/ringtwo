@@ -36,7 +36,7 @@ On Windows PowerShell use `npm.cmd` / `npx.cmd` if script execution is disabled.
 ```bash
 node scripts/import-qa-catalog.mjs build
 node scripts/import-qa-catalog.mjs load --local
-node scripts/import-qa-catalog.mjs load --remote --config wrangler.staging.jsonc
+node scripts/import-qa-catalog.mjs load --remote --env staging
 ```
 
 ## Admin
@@ -45,14 +45,14 @@ node scripts/import-qa-catalog.mjs load --remote --config wrangler.staging.jsonc
 
 ## Staging
 
-`wrangler.staging.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.
+`env.staging` in `wrangler.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.
 
 ```bash
-npx wrangler d1 migrations apply DB --remote --config wrangler.staging.jsonc
-npm run build && npx wrangler deploy --config wrangler.staging.jsonc
+npx wrangler d1 migrations apply DB --remote --env staging
+CLOUDFLARE_ENV=staging npm run build && npx wrangler deploy
 ```
 
-Secrets per environment: `npx wrangler secret put CUSTOMER_DATA_KEY --config wrangler.staging.jsonc` (and `PHONE_HASH_SECRET`).
+Secrets per environment: `npx wrangler secret put CUSTOMER_DATA_KEY --env staging` (and `PHONE_HASH_SECRET`).
 
 ## Layout
 
