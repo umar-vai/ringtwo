@@ -15,11 +15,9 @@ async function seed() {
     db.prepare('DELETE FROM orders'),
     db.prepare('DELETE FROM variants'),
     db.prepare('DELETE FROM products'),
-    db.prepare('DELETE FROM shipping_zones'),
     db.prepare(
       `CREATE TRIGGER order_lines_no_delete BEFORE DELETE ON order_lines BEGIN SELECT RAISE(ABORT, 'order_lines_immutable'); END`,
     ),
-    db.prepare(`INSERT INTO shipping_zones VALUES ('inside-dhaka','Dhaka',7000,1),('outside-dhaka','Outside',13000,1)`),
     db.prepare(`INSERT INTO products (id, slug, title, status, in_stock) VALUES ('p1','ring','Ring','active',1)`),
     db.prepare(
       `INSERT INTO variants (id, product_id, sku, ring_size, price_minor, stock) VALUES

@@ -7,12 +7,6 @@ DELETE FROM product_images;
 DELETE FROM variants;
 DELETE FROM products;
 DELETE FROM categories;
-DELETE FROM shipping_zones;
-
--- Placeholder delivery fees, to be confirmed by the owner.
-INSERT INTO shipping_zones (code, label, fee_minor, active) VALUES
-  ('inside-dhaka', 'ঢাকার ভেতরে', 7000, 1),
-  ('outside-dhaka', 'ঢাকার বাইরে', 13000, 1);
 
 INSERT INTO categories (id, slug, name, kind, description, position) VALUES
   ('cat-aqeeq', 'aqeeq', 'Aqeeq', 'stone', 'Deep red and brown agate', 1),

@@ -15,6 +15,13 @@
       "when": 1793561230539,
       "tag": "0001_order_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1793565224453,
+      "tag": "0002_shipping_fees",
+      "breakpoints": true
     }
   ]
 }
