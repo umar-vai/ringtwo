@@ -1,6 +1,6 @@
 import { handle } from '@astrojs/cloudflare/handler';
 import { api } from './api';
-import { staffEmail } from './server/auth';
+import { accessEmail, notStaffResponse, staffEmail } from './server/auth';
 import { isLegacySpamPath } from './lib/legacy-paths';
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -33,10 +33,7 @@ export default {
     // A locked site (staging, or production before launch) needs a Cloudflare
     // Access sign-in from an allowed email on every path.
     if (locked && !(await staffEmail(request, env, url.hostname))) {
-      return new Response('Private site.', {
-        status: 403,
-        headers: { 'content-type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex', ...SECURITY_HEADERS },
-      });
+      return notStaffResponse(await accessEmail(request, env), SECURITY_HEADERS);
     }
 
     if (isLegacySpamPath(url.pathname)) {

@@ -394,3 +394,10 @@ export const legacyOrderLines = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.wooId, t.lineNo] }), index('legacy_order_lines_product_idx').on(t.productId)],
 );
+
+// Admin users added on /admin/team. Owners live in the ADMIN_EMAILS secret.
+export const staff = sqliteTable('staff', {
+  email: text('email').primaryKey(),
+  addedBy: text('added_by').notNull(),
+  createdAt: timestamp('created_at'),
+});

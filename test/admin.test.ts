@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { saveProduct } from '../src/server/admin';
 import { sameOrigin, staffEmail } from '../src/server/auth';
+import { addStaff, isStaffEmail, removeStaff } from '../src/server/staff';
 
 const db = env.DB;
 
@@ -67,5 +68,30 @@ describe('saveProduct', () => {
     await expect(save(0, 5)).rejects.toThrow();
     const v = await db.prepare("SELECT stock FROM variants WHERE id='va'").first<{ stock: number }>();
     expect(v!.stock).toBe(0);
+  });
+});
+
+describe('admin team', () => {
+  const team = { DB: db, ADMIN_EMAILS: 'Owner@Example.com' };
+  beforeEach(async () => {
+    await db.prepare('DELETE FROM staff').run();
+  });
+
+  it('lets owners and added staff in, and nobody when the list is empty', async () => {
+    expect(await isStaffEmail(team, 'owner@example.com')).toBe(true);
+    expect(await isStaffEmail(team, 'new@example.com')).toBe(false);
+    expect(await addStaff(team, ' New@Example.com ', 'owner@example.com')).toBe('added');
+    expect(await addStaff(team, 'new@example.com', 'owner@example.com')).toBe('exists');
+    expect(await addStaff(team, 'not an email', 'owner@example.com')).toBe('invalid');
+    expect(await isStaffEmail(team, 'new@example.com')).toBe(true);
+    expect(await isStaffEmail({ DB: db }, 'someone@example.com')).toBe(false);
+  });
+
+  it('never removes an owner or yourself', async () => {
+    await addStaff(team, 'a@example.com', 'owner@example.com');
+    expect(await removeStaff(team, 'owner@example.com', 'a@example.com')).toBe(false);
+    expect(await removeStaff(team, 'a@example.com', 'a@example.com')).toBe(false);
+    expect(await removeStaff(team, 'a@example.com', 'owner@example.com')).toBe(true);
+    expect(await isStaffEmail(team, 'a@example.com')).toBe(false);
   });
 });

@@ -1,0 +1,97 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { addStaff, listStaff, ownerEmails, removeStaff } from '../../server/staff';
+
+const me = Astro.locals.staff!;
+let error = '';
+let note = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const email = String(form.get('email') ?? '');
+  if (form.get('action') === 'add') {
+    const r = await addStaff(env, email, me);
+    if (r === 'invalid') error = 'That does not look like an email address.';
+    else if (r === 'exists') error = 'That email is already on the team.';
+    else note = `${email.trim().toLowerCase()} can now open the admin. They sign in with Google or an email code.`;
+  } else if (form.get('action') === 'remove') {
+    if (await removeStaff(env, email, me)) note = `${email} was removed. It can take up to a minute to take effect.`;
+    else error = 'That person cannot be removed here.';
+  }
+}
+const owners = ownerEmails(env);
+const team = await listStaff(env.DB);
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium' });
+---
+
+<Admin title="Team">
+  <h1>Team</h1>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+  {note && <p class="pill" role="status">{note}</p>}
+  <p class="muted">Everyone here can open the admin and change orders, products and settings. Add only people you trust.</p>
+
+  <form method="post" class="card add">
+    <input type="hidden" name="action" value="add" />
+    <label>
+      Add an admin by email
+      <input name="email" type="email" required maxlength="120" placeholder="name@gmail.com" autocomplete="off" />
+    </label>
+    <button class="button" type="submit">Add</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Email</th><th>Role</th><th>Added</th><th></th></tr></thead>
+      <tbody>
+        {
+          owners.map((e) => (
+            <tr>
+              <td>{e}</td>
+              <td><span class="pill">owner</span></td>
+              <td class="muted">set in Cloudflare</td>
+              <td></td>
+            </tr>
+          ))
+        }
+        {
+          team.map((t) => (
+            <tr>
+              <td>{t.email}</td>
+              <td>admin</td>
+              <td class="muted">{day(t.createdAt)} by {t.addedBy}</td>
+              <td>
+                {t.email !== me && (
+                  <form method="post">
+                    <input type="hidden" name="action" value="remove" />
+                    <input type="hidden" name="email" value={t.email} />
+                    <button class="button button--ghost" type="submit">Remove</button>
+                  </form>
+                )}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>
+
+<style>
+  .card {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 30rem;
+    margin-block: var(--space-4);
+    padding: var(--space-5);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .card label {
+    display: grid;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+  .add .button {
+    justify-self: start;
+  }
+</style>
