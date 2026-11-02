@@ -2,10 +2,13 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
 import { setShippingFee, shippingZones } from '../../server/admin';
-import { connectTelegram, sendTelegram, telegramStatus } from '../../server/notify';
+import { chooseTelegramChat, findTelegramChats, sendTelegram, telegramStatus, type TelegramChat } from '../../server/notify';
 
 let error = '';
 let note = '';
+let found: TelegramChat[] | null = null;
+const tokenProblem = (reason: 'no_token' | 'bad_token') =>
+  reason === 'no_token' ? 'The bot token is not set yet. See the steps below.' : 'Telegram did not accept the bot token. Set it again.';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? 'fees');
@@ -17,16 +20,19 @@ if (Astro.request.method === 'POST') {
       for (const f of fees) await setShippingFee(env.DB, f.code, f.fee * 100);
       return Astro.redirect('/admin/settings?saved=1', 303);
     }
-  } else if (action === 'telegram-connect') {
-    const r = await connectTelegram(env, env.DB);
-    if (r.ok) note = `Connected to ${r.name}. A confirmation message was sent there.`;
-    else
-      error =
-        r.reason === 'no_token'
-          ? 'The bot token is not set yet. See the steps below.'
-          : r.reason === 'bad_token'
-            ? 'Telegram did not accept the bot token. Set it again.'
-            : 'No message found. Open your bot in Telegram, send it any message (e.g. hi), then press Connect again.';
+  } else if (action === 'telegram-find') {
+    const r = await findTelegramChats(env);
+    if (!r.ok) error = tokenProblem(r.reason);
+    else if (!r.chats.length) error = 'No chats found. Add the bot to your group (or message it), then press Find chats again.';
+    else found = r.chats;
+  } else if (action === 'telegram-choose') {
+    // Re-check against Telegram so only a chat the bot really is in can be saved.
+    const r = await findTelegramChats(env);
+    const chat = r.ok ? r.chats.find((c) => c.id === String(form.get('chat'))) : undefined;
+    if (!r.ok) error = tokenProblem(r.reason);
+    else if (!chat) error = 'That chat was not found any more. Press Find chats again.';
+    else if (await chooseTelegramChat(env, env.DB, chat)) note = `Alerts now go to "${chat.name}". A confirmation message was sent there.`;
+    else error = `Saved "${chat.name}", but Telegram refused the message. In a group, make sure the bot is still a member and can send messages.`;
   } else if (action === 'telegram-test') {
     note = (await sendTelegram(env, env.DB, '🔔 Ring Hut: test alert. Order alerts are working.'))
       ? 'Test message sent.'
@@ -61,9 +67,9 @@ const [zones, tg] = await Promise.all([shippingZones(env.DB), telegramStatus(env
       Status:
       {
         tg.chatId ? (
-          <span class="pill">connected</span>
+          <span class="pill">sending to {tg.chatName ? `"${tg.chatName}"` : 'a chat'}</span>
         ) : tg.hasToken ? (
-          <span class="pill pill--warn">bot set, chat not connected</span>
+          <span class="pill pill--warn">bot set, no chat chosen</span>
         ) : (
           <span class="pill pill--warn">not set up</span>
         )
@@ -71,17 +77,33 @@ const [zones, tg] = await Promise.all([shippingZones(env.DB), telegramStatus(env
     </p>
     <p class="muted">Alerts show the order number, rings, sizes, total and district, with a link here. Customer name, phone and address stay in the admin.</p>
     <form method="post" class="row">
-      <button class="button" name="action" value="telegram-connect" type="submit">Connect Telegram</button>
+      <button class="button" name="action" value="telegram-find" type="submit">Find chats</button>
       <button class="button button--ghost" name="action" value="telegram-test" type="submit" disabled={!tg.chatId}>Send test</button>
     </form>
+    {
+      found && (
+        <form method="post" class="chats">
+          <input type="hidden" name="action" value="telegram-choose" />
+          <p class="label">Where should order alerts go?</p>
+          {found.map((c, i) => (
+            <label class="check">
+              <input type="radio" name="chat" value={c.id} checked={i === 0} required />
+              {c.name} <span class="muted">({c.type === 'private' ? 'private chat' : c.type})</span>
+            </label>
+          ))}
+          <button class="button" type="submit">Use this chat</button>
+        </form>
+      )
+    }
     <details>
       <summary>How to set it up</summary>
       <ol>
         <li>In Telegram, open <strong>@BotFather</strong>, send <code>/newbot</code>, choose a name. BotFather gives you a token.</li>
         <li>On your computer, in the project folder, run <code>npx.cmd wrangler secret put TELEGRAM_BOT_TOKEN --env production</code> and paste the token when asked.</li>
-        <li>Open your new bot in Telegram and send it any message, e.g. <em>hi</em>.</li>
-        <li>Come back here and press <strong>Connect Telegram</strong>.</li>
+        <li>For a team group: add the bot to the group. For yourself only: open the bot and send it any message.</li>
+        <li>Come back here, press <strong>Find chats</strong>, pick the group and press <strong>Use this chat</strong>.</li>
       </ol>
+      <p class="muted">If the group does not appear, type <code>/start</code> in the group and press Find chats again. Telegram only shows chats from the last 24 hours.</p>
     </details>
   </section>
 </Admin>
@@ -104,6 +126,18 @@ const [zones, tg] = await Promise.all([shippingZones(env.DB), telegramStatus(env
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+  .chats {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px dashed var(--color-line);
+  }
+  .card .check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 400;
   }
   details summary {
     cursor: pointer;

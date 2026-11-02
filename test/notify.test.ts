@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connectTelegram, getSetting, notifyNewOrder } from '../src/server/notify';
+import { chooseTelegramChat, findTelegramChats, getSetting, notifyNewOrder, sendTelegram } from '../src/server/notify';
 import { createOrder } from '../src/server/orders';
 
 const db = env.DB;
@@ -19,17 +19,53 @@ function mockTelegram(updates: unknown[] = []) {
 afterEach(() => vi.restoreAllMocks());
 
 describe('telegram alerts', () => {
-  it('connects to the chat that last messaged the bot', async () => {
-    const sent = mockTelegram([{ message: { chat: { id: 111, first_name: 'Old' } } }, { message: { chat: { id: 222, first_name: 'Umar' } } }]);
-    expect(await connectTelegram(tgEnv, db)).toEqual({ ok: true, name: 'Umar' });
-    expect(await getSetting(db, 'telegram_chat_id')).toBe('222');
-    expect(sent[0]!.body.chat_id).toBe(222);
+  it('lists groups the bot was added to, even with no messages, groups first', async () => {
+    mockTelegram([
+      { message: { chat: { id: 111, type: 'private', first_name: 'Umar' } } },
+      { my_chat_member: { chat: { id: -500, type: 'group', title: 'Ring Hut Team' }, new_chat_member: { status: 'member' } } },
+      { my_chat_member: { chat: { id: -600, type: 'group', title: 'Old Group' }, new_chat_member: { status: 'left' } } },
+    ]);
+    const r = await findTelegramChats(tgEnv);
+    expect(r).toEqual({
+      ok: true,
+      chats: [
+        { id: '-500', name: 'Ring Hut Team', type: 'group' },
+        { id: '111', name: 'Umar', type: 'private' },
+      ],
+    });
   });
 
-  it('explains what is missing', async () => {
-    expect(await connectTelegram({}, db)).toEqual({ ok: false, reason: 'no_token' });
-    mockTelegram([]);
-    expect(await connectTelegram(tgEnv, db)).toEqual({ ok: false, reason: 'no_message' });
+  it('lists an upgraded group under its new supergroup id', async () => {
+    mockTelegram([
+      { message: { chat: { id: -500, type: 'group', title: 'Team' } } },
+      { message: { chat: { id: -500, type: 'group', title: 'Team' }, migrate_to_chat_id: -100500 } },
+    ]);
+    const r = await findTelegramChats(tgEnv);
+    expect(r.ok && r.chats).toEqual([{ id: '-100500', name: 'Team', type: 'supergroup' }]);
+  });
+
+  it('saves the chosen chat and follows a later group upgrade when sending', async () => {
+    const sent = mockTelegram();
+    expect(await chooseTelegramChat(tgEnv, db, { id: '-500', name: 'Ring Hut Team', type: 'group' })).toBe(true);
+    expect(await getSetting(db, 'telegram_chat_id')).toBe('-500');
+    expect(sent.at(-1)!.body.chat_id).toBe('-500');
+
+    vi.restoreAllMocks();
+    const calls: unknown[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      const body = JSON.parse(String(init!.body));
+      calls.push(body.chat_id);
+      return body.chat_id === '-500'
+        ? Response.json({ ok: false, description: 'group upgraded', parameters: { migrate_to_chat_id: -100500 } })
+        : Response.json({ ok: true });
+    });
+    expect(await sendTelegram(tgEnv, db, 'hello')).toBe(true);
+    expect(calls).toEqual(['-500', -100500]);
+    expect(await getSetting(db, 'telegram_chat_id')).toBe('-100500');
+  });
+
+  it('explains a missing token', async () => {
+    expect(await findTelegramChats({})).toEqual({ ok: false, reason: 'no_token' });
   });
 
   it('sends order details without customer name, phone or address', async () => {
