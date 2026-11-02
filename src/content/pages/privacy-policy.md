@@ -1,0 +1,50 @@
+---
+title: Privacy Policy
+description: How Ring Hut collects, uses and protects your information when you shop at ringhutbd.com.
+updated: 2 November 2026
+---
+
+Welcome to Ringhut (ringhutbd.com). We respect your privacy and are committed to protecting your personal data. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you visit our website or make a purchase from our store.
+
+## 1. Information We Collect
+
+- **Order details:** When you place an order, we collect your name, mobile number, district and delivery address, and any note you add. Orders are paid by Cash on Delivery, so we do not collect card or mobile banking details on this website.
+- **No accounts:** You can order without creating an account, so we do not store usernames or passwords for customers.
+- **Technical data:** Like any website, our hosting provider processes your IP address and browser type to deliver pages and keep the site secure.
+
+## 2. How We Use Your Information
+
+- **Order Fulfillment:** To confirm and deliver your order within Dhaka and beyond, and to contact you about it.
+- **Customer Support:** To respond to your inquiries, handle returns and size exchanges, and provide necessary assistance.
+- **Site Improvement:** To troubleshoot technical issues and improve the shopping experience.
+
+## 3. How We Share Your Information
+
+We do not sell, rent, or trade your personal information. We only share what is necessary to operate our business:
+
+- **Courier services:** Your name, phone number and address are shared with the courier that delivers your ring.
+- **Legal Compliance:** We may disclose your information if required to do so by law, or to protect the rights and safety of Ringhut, our customers, or others.
+
+## 4. Cookies and Browser Storage
+
+Your shopping cart is saved in your own browser so it is still there when you come back. We do not use advertising or tracking cookies.
+
+## 5. Data Security
+
+Your name, phone number and address are stored encrypted, and only authorised Ringhut staff can view them to process your order.
+
+## 6. Data Retention
+
+We retain your personal information only for as long as necessary to fulfill your order, handle returns, comply with our legal obligations and resolve disputes.
+
+## 7. Your Data Rights
+
+You have the right to request access to the personal data we hold about you, request corrections to inaccurate data, or request the deletion of your personal information from our systems. To exercise these rights, please contact us using the information below.
+
+## 8. Contact Us
+
+If you have any questions, concerns, or requests regarding this Privacy Policy or how we handle your data, please reach out to us:
+
+- **Email:** support@ringhutbd.com
+- **Location:** Dhaka, Bangladesh
+- **Website:** [ringhutbd.com/contact](/contact)

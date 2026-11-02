@@ -1,0 +1,95 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { CONTACT } from '../lib/shop';
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=86400');
+---
+
+<Base title="Contact | Ring Hut BD" description="Call or email Ring Hut for sizes, orders and returns.">
+  <div class="container contact">
+    <p class="label"><a href="/">Home</a> / Contact</p>
+    <h1 class="display display-lg">Talk to us.</h1>
+    <p lang="bn" class="contact__lead">সাইজ, ডিজাইন বা অর্ডার নিয়ে যেকোনো প্রশ্নে ফোন করুন বা ইমেইল করুন। অর্ডার নম্বর থাকলে সাথে জানাবেন।</p>
+
+    <ul class="contact__list">
+      {
+        CONTACT.phones.map((p) => (
+          <li>
+            <Icon name="phone" />
+            <a href={`tel:${p.tel}`}>{p.display}</a>
+          </li>
+        ))
+      }
+      <li>
+        <Icon name="mail" />
+        <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
+      </li>
+      <li>
+        <Icon name="pin" />
+        <span>{CONTACT.city}</span>
+      </li>
+    </ul>
+
+    <section class="faq" aria-labelledby="faq">
+      <h2 id="faq" class="display display-sm">Questions</h2>
+      <details>
+        <summary>Will I receive the same product that I see in the picture?</summary>
+        <p>Yes.</p>
+      </details>
+      <details>
+        <summary lang="bn">কীভাবে টাকা দেব?</summary>
+        <p lang="bn">ক্যাশ অন ডেলিভারি। পণ্য হাতে পেয়ে ডেলিভারি ম্যানকে টাকা দিন।</p>
+      </details>
+      <details>
+        <summary lang="bn">সাইজ না মিললে কী করব?</summary>
+        <p lang="bn">ডেলিভারির ৭ দিনের মধ্যে একবার সাইজ বদলানো যায়, রিং না পরে থাকলে। বিস্তারিত <a href="/returns">রিটার্ন পলিসিতে</a>।</p>
+      </details>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .contact {
+    display: grid;
+    gap: var(--space-5);
+    padding-top: var(--space-6);
+    max-width: 46rem;
+  }
+  .contact__lead {
+    color: var(--silver-300);
+  }
+  .contact__list {
+    display: grid;
+    gap: var(--space-3);
+    font-size: var(--text-lg);
+  }
+  .contact__list li {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+  }
+  .contact__list a {
+    border-bottom: 1px solid var(--silver-600);
+  }
+  .faq {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+  }
+  .faq details {
+    border-bottom: 1px solid var(--color-line);
+    padding-block: var(--space-3);
+  }
+  .faq summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .faq p {
+    margin-top: var(--space-2);
+    color: var(--silver-300);
+  }
+  .faq a {
+    text-decoration: underline;
+  }
+</style>

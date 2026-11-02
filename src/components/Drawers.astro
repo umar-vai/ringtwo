@@ -227,7 +227,12 @@ import Icon from './Icon.astro';
     const target = e.target as HTMLElement;
     const opener = target.closest<HTMLElement>('[data-open]');
     if (opener) {
-      (document.getElementById(opener.dataset.open!) as HTMLDialogElement | null)?.showModal();
+      const dialog = document.getElementById(opener.dataset.open!) as HTMLDialogElement | null;
+      if (dialog) {
+        // Links with data-open still work as plain links without JS.
+        e.preventDefault();
+        dialog.showModal();
+      }
       return;
     }
     if (target.closest('[data-close]')) target.closest('dialog')?.close();

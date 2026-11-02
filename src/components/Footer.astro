@@ -1,4 +1,5 @@
 ---
+import { CONTACT } from '../lib/shop';
 const year = new Date().getFullYear();
 ---
 
@@ -7,6 +8,10 @@ const year = new Date().getFullYear();
     <div>
       <p class="footer__logo">RING<span>HUT</span></p>
       <p class="muted">Turkish style 925 sterling silver rings for men. Cash on Delivery across Bangladesh.</p>
+      <p class="footer__contact">
+        {CONTACT.phones.map((p) => <a href={`tel:${p.tel}`}>{p.display}</a>)}
+        <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
+      </p>
     </div>
     <nav aria-label="Shop">
       <p class="label">Shop</p>
@@ -21,9 +26,12 @@ const year = new Date().getFullYear();
     <nav aria-label="Help">
       <p class="label">Help</p>
       <ul>
-        <li><a href="/size-guide">Size guide</a></li>
-        <li><a href="/delivery">Delivery & returns</a></li>
+        <li><a href="/size-guide">Size chart</a></li>
+        <li><a href="/delivery">Delivery</a></li>
+        <li><a href="/returns">Returns & exchanges</a></li>
         <li><a href="/contact">Contact</a></li>
+        <li><a href="/about">About us</a></li>
+        <li><a href="/privacy-policy">Privacy policy</a></li>
       </ul>
     </nav>
   </div>
@@ -56,6 +64,11 @@ const year = new Date().getFullYear();
   .footer__logo span {
     color: var(--silver-500);
     margin-left: 0.18em;
+  }
+  .footer__contact {
+    display: grid;
+    gap: var(--space-1);
+    margin-top: var(--space-3);
   }
   .footer .label {
     margin-bottom: var(--space-3);

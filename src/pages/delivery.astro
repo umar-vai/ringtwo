@@ -1,0 +1,69 @@
+---
+import { env } from 'cloudflare:workers';
+import Base from '../layouts/Base.astro';
+import { formatBdt } from '../domain/money';
+import { shippingZones } from '../server/admin';
+
+const zones = (await shippingZones(env.DB)).filter((z) => z.active);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<Base title="Delivery | Ring Hut BD" description="Cash on Delivery across Bangladesh. Delivery charges inside and outside Dhaka.">
+  <div class="container delivery">
+    <p class="label"><a href="/">Home</a> / Delivery</p>
+    <h1 class="display display-lg">Delivery.</h1>
+
+    <section>
+      <h2 class="display display-sm">Cash on Delivery</h2>
+      <p lang="bn">অর্ডার দিতে কোনো অগ্রিম টাকা লাগে না। পণ্য হাতে পেয়ে ডেলিভারি ম্যানকে টাকা দিন।</p>
+    </section>
+
+    <section>
+      <h2 class="display display-sm">Delivery charge</h2>
+      <table>
+        <tbody>
+          {zones.map((z) => <tr><th scope="row">{z.label}</th><td>{formatBdt(z.feeMinor)}</td></tr>)}
+        </tbody>
+      </table>
+      <p class="muted" lang="bn">চেকআউটে জেলা বেছে নিলে চার্জ নিজে থেকেই যোগ হয়।</p>
+    </section>
+
+    <section>
+      <h2 class="display display-sm">Returns & size exchange</h2>
+      <p lang="bn">ডেলিভারির ৭ দিনের মধ্যে রিটার্ন বা একবার সাইজ বদলানো যায়। শর্তগুলো <a href="/returns">রিটার্ন পলিসিতে</a> দেখুন।</p>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .delivery {
+    display: grid;
+    gap: var(--space-6);
+    padding-top: var(--space-6);
+    max-width: 46rem;
+  }
+  section {
+    display: grid;
+    gap: var(--space-3);
+  }
+  section p {
+    color: var(--silver-300);
+  }
+  table {
+    border-collapse: collapse;
+    width: min(100%, 24rem);
+  }
+  th,
+  td {
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-line);
+    text-align: left;
+  }
+  td {
+    text-align: right;
+    font-weight: 600;
+  }
+  a {
+    text-decoration: underline;
+  }
+</style>

@@ -1,0 +1,56 @@
+---
+import { getEntry, render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+
+const entry = await getEntry('pages', Astro.params.page ?? '');
+if (!entry) return new Response('Not found', { status: 404 });
+const { Content } = await render(entry);
+Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=86400');
+---
+
+<Base title={`${entry.data.title} | Ring Hut BD`} description={entry.data.description}>
+  <article class="container prose">
+    <p class="label"><a href="/">Home</a> / {entry.data.title}</p>
+    <h1 class="display display-md">{entry.data.title}</h1>
+    {entry.data.updated && <p class="muted">Last updated: {entry.data.updated}</p>}
+    <Content />
+  </article>
+</Base>
+
+<style>
+  .prose {
+    max-width: 46rem;
+    padding-top: var(--space-6);
+    color: var(--silver-200);
+  }
+  .prose h1 {
+    margin: var(--space-3) 0 var(--space-2);
+    color: var(--color-text);
+  }
+  .prose :global(h2) {
+    margin: var(--space-6) 0 var(--space-2);
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    line-height: 1;
+    color: var(--color-text);
+  }
+  .prose :global(p) {
+    margin-block: var(--space-3);
+  }
+  .prose :global(ul),
+  .prose :global(ol) {
+    display: grid;
+    gap: var(--space-2);
+    margin-block: var(--space-3);
+    padding-left: 1.25rem;
+    list-style: disc;
+  }
+  .prose :global(strong) {
+    color: var(--color-text);
+  }
+  .prose :global(a) {
+    text-decoration: underline;
+  }
+</style>

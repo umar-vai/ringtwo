@@ -3,49 +3,27 @@ import { env } from 'cloudflare:workers';
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import ProductRail from '../components/ProductRail.astro';
+import HeroSlider from '../components/HeroSlider.astro';
 import { imgSrcset, imgUrl } from '../lib/img';
 import { bestsellers, getDb, listProducts, stoneTiles } from '../server/catalog';
 
 const db = getDb(env.DB);
-const [stones, newIn, best, heroPick] = await Promise.all([
+const [stones, newIn, best] = await Promise.all([
   stoneTiles(db),
   listProducts(db, { perPage: 10, inStockOnly: true }),
   bestsellers(db, 10),
-  listProducts(db, { category: 'black-onyx', featured: true, perPage: 1 }),
 ]);
-const hero = heroPick.items[0]?.images[0] ?? newIn.items[0]?.images[0];
 
-const sizes = ['14', '16', '18', '20', '22', '24', '26', '28', '30'];
+const sizes = ['16', '18', '20', '22', '24', '26', '28', '30'];
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
 
-<Base title="Ring Hut BD | Turkish 925 Silver Rings for Men" image={hero ? imgUrl(hero.key, 1200) : undefined}>
-  <section class="hero">
-    {
-      hero && (
-        <img
-          class="hero__img"
-          src={imgUrl(hero.key, 800)}
-          srcset={imgSrcset(hero.key)}
-          sizes="(min-width: 64rem) 50vw, 100vw"
-          alt="Black onyx ring in 925 sterling silver"
-          width={hero.width}
-          height={hero.height}
-          fetchpriority="high"
-          decoding="async"
-        />
-      )
-    }
-    <div class="hero__copy container">
-      <p class="label hero__kicker">Turkish 925 sterling silver</p>
-      <h1 class="display display-lg">Dark. Clean.<br />Unmissable.</h1>
-      <a class="button" href="/shop">Shop rings</a>
-    </div>
-  </section>
+<Base title="Ring Hut BD | Turkish 925 Silver Rings for Men" image="/hero/seljuk-1600.webp">
+  <HeroSlider />
 
   <section class="trust" aria-label="Why Ring Hut">
-    <ul class="container trust__list">
+    <ul class="container trust__list" data-reveal>
       <li>
         <Icon name="cash" />
         <div><strong>Cash on Delivery</strong><span lang="bn">পণ্য হাতে পেয়ে টাকা দিন</span></div>
@@ -63,9 +41,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 
   <section class="section container" aria-labelledby="stones-title">
     <div class="section-head">
-      <h2 id="stones-title" class="display display-md">Choose the<br />stone first.</h2>
+      <h2 id="stones-title" class="display display-md" data-reveal>Choose the<br />stone first.</h2>
     </div>
-    <ul class="stones">
+    <ul class="stones" data-reveal-stagger>
       {
         stones.map((c) => (
           <li>
@@ -85,7 +63,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   <ProductRail id="new-in" title="New in" products={newIn.items} href="/shop?sort=new" />
 
   <section class="statement">
-    <div class="container statement__inner">
+    <div class="container statement__inner" data-reveal>
       <h2 class="display display-lg">Heritage<br />in silver.</h2>
       <p>Ottoman and Seljuk patterns, cut stones and heavy bands. Every ring is solid 925 sterling silver, sized in Turkish sizes.</p>
       <a class="button button--ghost" href="/shop">Explore the collection</a>
@@ -94,16 +72,16 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 
   <ProductRail id="best" title={best.fromOrders ? 'Bestsellers' : 'Our picks'} products={best.items} href="/shop" />
 
-  <section class="section container size-help" aria-labelledby="size-title">
+  <section class="section container size-help" aria-labelledby="size-title" data-reveal>
     <div>
       <p class="label">Size help</p>
       <h2 id="size-title" class="display display-md">Find your size.</h2>
       <p class="size-help__bn" lang="bn">
-        আমাদের রিং টার্কিশ সাইজে, ১৪ থেকে ৩০ পর্যন্ত, আর কিছু ডিজাইন Free Size। আঙুলের মাপ না জানলে সাইজ গাইড দেখুন, অথবা অর্ডারের আগে আমাদের মেসেজ দিন, আমরা মাপ বুঝিয়ে দেব।
+        আমাদের রিং টার্কিশ সাইজে, ১৬ থেকে ৩০ পর্যন্ত, আর কিছু ডিজাইন Free Size। আঙুলের মাপ না জানলে সাইজ গাইড দেখুন, অথবা অর্ডারের আগে আমাদের মেসেজ দিন, আমরা মাপ বুঝিয়ে দেব।
       </p>
       <a class="button" href="/size-guide"><Icon name="ruler" size={18} /> Size guide</a>
     </div>
-    <ol class="size-scale" aria-label="Turkish ring sizes 14 to 30, plus Free Size">
+    <ol class="size-scale" aria-label="Turkish ring sizes 16 to 30, plus Free Size">
       {sizes.map((s) => <li>{s}</li>)}
       <li class="size-scale__free">Free</li>
     </ol>
@@ -111,61 +89,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 </Base>
 
 <style>
-  .hero {
-    position: relative;
-    display: grid;
-    min-height: min(88svh, 52rem);
-    overflow: hidden;
-    background: var(--color-photo);
-  }
-  .hero__img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .hero::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, var(--ink-950) 8%, rgb(10 10 11 / 0.55) 42%, transparent 70%);
-  }
-  .hero__copy {
-    position: relative;
-    z-index: 1;
-    align-self: end;
-    display: grid;
-    justify-items: start;
-    gap: var(--space-4);
-    padding-bottom: var(--space-7);
-  }
-  .hero__kicker {
-    color: var(--silver-300);
-  }
-  @media (min-width: 64rem) {
-    .hero {
-      grid-template-columns: 1fr 1fr;
-      min-height: 44rem;
-      background: var(--ink-950);
-    }
-    .hero__img {
-      position: relative;
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .hero::after {
-      background: linear-gradient(to right, var(--ink-950) 50%, transparent 62%);
-    }
-    .hero__copy {
-      grid-column: 1;
-      grid-row: 1;
-      align-self: center;
-      padding-left: max(var(--gutter), calc((100vw - var(--max-width)) / 2 + var(--gutter)));
-      max-width: none;
-    }
-  }
-
   .trust {
     border-block: 1px solid var(--color-line);
   }

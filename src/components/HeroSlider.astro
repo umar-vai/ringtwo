@@ -1,0 +1,363 @@
+---
+// Homepage hero: the brand's banner photos with one line and one button each.
+const slides = [
+  { image: 'seljuk', title: ['Seljuk', 'legacy.'], href: '/shop?category=seljuk-legacy', alt: 'Archer ring with Seljuk pattern in 925 silver' },
+  { image: 'zircon', title: ['Zircon', 'edge.'], href: '/shop?category=zircon', alt: 'Zircon ring in 925 silver' },
+  { image: 'heritage', title: ['Heritage', 'in silver.'], href: '/shop', alt: 'Turkish heritage ring in 925 silver' },
+  { image: 'character', title: ['Built with', 'character.'], href: '/shop', alt: 'Heavy 925 silver ring' },
+  { image: 'dark', title: ['Dark. Clean.', 'Unmissable.'], href: '/shop?category=black-onyx', alt: 'Black onyx ring in 925 silver' },
+];
+---
+
+<hero-slider class="hero" aria-roledescription="carousel" aria-label="Featured collections">
+  <div class="hero__track">
+    {
+      slides.map((s, i) => (
+        <article
+          class="slide"
+          aria-roledescription="slide"
+          aria-label={`${i + 1} of ${slides.length}`}
+          data-active={i === 0 ? '' : undefined}
+          aria-hidden={i === 0 ? undefined : 'true'}
+        >
+          <div class="slide__media">
+            <img
+              src={`/hero/${s.image}-800.webp`}
+              srcset={`/hero/${s.image}-800.webp 800w, /hero/${s.image}-1600.webp 1600w`}
+              sizes="100vw"
+              alt={s.alt}
+              width="1600"
+              height="1200"
+              loading={i === 0 ? 'eager' : 'lazy'}
+              fetchpriority={i === 0 ? 'high' : undefined}
+              decoding="async"
+            />
+          </div>
+          <div class="slide__copy container">
+            <p class="label slide__kicker">Turkish 925 sterling silver</p>
+            {i === 0 ? (
+              <h1 class="display display-lg slide__title">
+                <span class="line"><span>{s.title[0]}</span></span>
+                <span class="line line--accent"><span>{s.title[1]}</span></span>
+              </h1>
+            ) : (
+              <h2 class="display display-lg slide__title">
+                <span class="line"><span>{s.title[0]}</span></span>
+                <span class="line line--accent"><span>{s.title[1]}</span></span>
+              </h2>
+            )}
+            <a class="button slide__cta" href={s.href} tabindex={i === 0 ? undefined : -1}>Shop rings</a>
+          </div>
+        </article>
+      ))
+    }
+  </div>
+
+  <div class="hero__controls container">
+    <div class="hero__dots" role="group" aria-label="Choose slide">
+      {
+        slides.map((s, i) => (
+          <button type="button" class="dot" data-go={i} aria-label={`Show ${s.title.join(' ')}`} aria-current={i === 0 ? 'true' : undefined}>
+            <span class="dot__fill" />
+          </button>
+        ))
+      }
+    </div>
+    <button type="button" class="hero__pause" data-pause aria-label="Pause slideshow">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"></path></svg>
+    </button>
+  </div>
+</hero-slider>
+
+<style>
+  .hero {
+    --slide-time: 6s;
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background: var(--ink-950);
+  }
+  .hero__track {
+    display: grid;
+  }
+  .slide {
+    grid-area: 1 / 1;
+    display: grid;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 900ms var(--ease),
+      visibility 0s linear 900ms;
+  }
+  .slide[data-active] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 900ms var(--ease);
+    z-index: 1;
+  }
+
+  /* Phones: full photo on top, words on the dark area below it. */
+  .slide__media {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+  }
+  .slide__media::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, var(--ink-950), transparent 35%);
+  }
+  .slide__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(1.08);
+    transition: transform calc(var(--slide-time) + 1.5s) linear;
+  }
+  .slide[data-active] .slide__media img {
+    transform: scale(1);
+  }
+  .slide__copy {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-items: start;
+    gap: var(--space-4);
+    margin-top: calc(var(--space-7) * -1);
+    padding-bottom: var(--space-8);
+  }
+  .slide__kicker {
+    color: var(--silver-300);
+  }
+
+  /* Headline lines rise into place one after the other. */
+  .line {
+    display: block;
+    overflow: hidden;
+    padding-top: 0.06em;
+  }
+  .line > span {
+    display: inline-block;
+    transform: translateY(105%);
+    transition: transform 900ms var(--ease);
+  }
+  .line--accent > span {
+    background: linear-gradient(100deg, var(--silver-50) 10%, var(--silver-500) 50%, var(--silver-50) 90%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .slide[data-active] .line > span {
+    transform: none;
+    transition-delay: 250ms;
+  }
+  .slide[data-active] .line--accent > span {
+    transition-delay: 400ms;
+    animation: shine 3.5s var(--ease) 1.2s 1 both;
+  }
+  @keyframes shine {
+    from { background-position: 100% 0; }
+    to { background-position: -100% 0; }
+  }
+  .slide__kicker,
+  .slide__cta {
+    opacity: 0;
+    transform: translateY(12px);
+    transition:
+      opacity 700ms var(--ease),
+      transform 700ms var(--ease);
+  }
+  .slide[data-active] .slide__kicker {
+    opacity: 1;
+    transform: none;
+    transition-delay: 150ms;
+  }
+  .slide[data-active] .slide__cta {
+    opacity: 1;
+    transform: none;
+    transition-delay: 650ms;
+  }
+
+  .hero__controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: var(--space-5);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .hero__dots {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .dot {
+    width: 2.25rem;
+    height: 1.5rem;
+    display: grid;
+    align-items: center;
+  }
+  .dot::before,
+  .dot__fill {
+    grid-area: 1 / 1;
+    height: 2px;
+    background: var(--ink-700);
+  }
+  .dot::before {
+    content: '';
+  }
+  .dot__fill {
+    background: var(--silver-100);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .dot[aria-current='true'] .dot__fill {
+    animation: fill var(--slide-time) linear forwards;
+  }
+  .hero[data-paused] .dot[aria-current='true'] .dot__fill {
+    animation-play-state: paused;
+  }
+  @keyframes fill {
+    to { transform: scaleX(1); }
+  }
+  .hero__pause {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--ink-700);
+    border-radius: 50%;
+    color: var(--silver-300);
+  }
+
+  /* Desktop: photo fills the width, words sit over its dark side. */
+  @media (min-width: 64rem) {
+    .slide__media {
+      aspect-ratio: auto;
+      height: min(86svh, 54rem);
+    }
+    .slide__media::after {
+      background:
+        linear-gradient(to right, rgb(10 10 11 / 0.85), transparent 55%),
+        linear-gradient(to top, var(--ink-950), transparent 30%);
+    }
+    .slide__copy {
+      position: absolute;
+      inset: auto 0 0 0;
+      margin: 0 auto;
+      padding-bottom: var(--space-9);
+    }
+    .hero__controls {
+      bottom: var(--space-6);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide,
+    .slide__media img,
+    .line > span,
+    .slide__kicker,
+    .slide__cta {
+      transition: none !important;
+      transform: none !important;
+      animation: none !important;
+    }
+    .dot__fill {
+      animation: none !important;
+    }
+    .dot[aria-current='true'] .dot__fill {
+      transform: scaleX(1);
+    }
+    .hero__pause {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  class HeroSlider extends HTMLElement {
+    index = 0;
+    timer = 0;
+    paused = false;
+    slides: HTMLElement[] = [];
+    dots: HTMLButtonElement[] = [];
+
+    connectedCallback() {
+      this.slides = [...this.querySelectorAll<HTMLElement>('.slide')];
+      this.dots = [...this.querySelectorAll<HTMLButtonElement>('[data-go]')];
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      this.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement;
+        const dot = target.closest<HTMLButtonElement>('[data-go]');
+        if (dot) this.go(Number(dot.dataset.go));
+        if (target.closest('[data-pause]')) this.setPaused(!this.paused, true);
+      });
+
+      // Swipe on touch screens.
+      let startX = 0;
+      this.addEventListener('touchstart', (e) => (startX = e.touches[0]!.clientX), { passive: true });
+      this.addEventListener('touchend', (e) => {
+        const dx = e.changedTouches[0]!.clientX - startX;
+        if (Math.abs(dx) > 50) this.go(this.index + (dx < 0 ? 1 : -1));
+      });
+
+      // Pause while the pointer or keyboard focus is inside, or the tab is hidden.
+      this.addEventListener('mouseenter', () => this.hold(true));
+      this.addEventListener('mouseleave', () => this.hold(false));
+      this.addEventListener('focusin', () => this.hold(true));
+      this.addEventListener('focusout', () => this.hold(false));
+      document.addEventListener('visibilitychange', () => this.hold(document.hidden));
+
+      if (reduce) this.setPaused(true, false);
+      else this.schedule();
+    }
+
+    holding = false;
+    hold(on: boolean) {
+      this.holding = on;
+      this.toggleAttribute('data-paused', on || this.paused);
+      if (on) clearTimeout(this.timer);
+      else this.schedule();
+    }
+
+    setPaused(on: boolean, user: boolean) {
+      this.paused = on;
+      this.toggleAttribute('data-paused', on);
+      const btn = this.querySelector<HTMLButtonElement>('[data-pause]');
+      btn?.setAttribute('aria-label', on ? 'Play slideshow' : 'Pause slideshow');
+      if (on) clearTimeout(this.timer);
+      else if (user) this.schedule();
+    }
+
+    schedule() {
+      clearTimeout(this.timer);
+      if (this.paused || this.holding) return;
+      this.timer = window.setTimeout(() => this.go(this.index + 1), 6000);
+    }
+
+    go(next: number) {
+      const n = this.slides.length;
+      this.index = ((next % n) + n) % n;
+      this.slides.forEach((s, i) => {
+        const on = i === this.index;
+        s.toggleAttribute('data-active', on);
+        s.toggleAttribute('aria-hidden', !on);
+        s.querySelector('a')?.setAttribute('tabindex', on ? '0' : '-1');
+      });
+      this.dots.forEach((d, i) => {
+        // Restart the progress bar animation on the new dot.
+        d.removeAttribute('aria-current');
+        if (i === this.index) {
+          void d.offsetWidth;
+          d.setAttribute('aria-current', 'true');
+        }
+      });
+      this.schedule();
+    }
+  }
+  customElements.define('hero-slider', HeroSlider);
+</script>

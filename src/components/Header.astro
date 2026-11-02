@@ -9,10 +9,18 @@ const nav = [
   { href: '/shop?category=thumb-band', label: 'Thumb & Band' },
   { href: '/size-guide', label: 'Size guide' },
 ];
+const messages = ['ক্যাশ অন ডেলিভারি', 'সারা বাংলাদেশে হোম ডেলিভারি', 'আসল ৯২৫ স্টার্লিং সিলভার', '৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ'];
 ---
 
-<div class="announce">
-  <p>ক্যাশ অন ডেলিভারি <span aria-hidden="true">·</span> সারা বাংলাদেশে হোম ডেলিভারি</p>
+<div class="announce" lang="bn">
+  <p class="visually-hidden">{messages.join('. ')}</p>
+  <div class="announce__track" aria-hidden="true">
+    {[0, 1].map(() => (
+      <ul>
+        {messages.map((m) => <li>{m}</li>)}
+      </ul>
+    ))}
+  </div>
 </div>
 
 <header class="header">
@@ -58,12 +66,45 @@ const nav = [
 
 <style>
   .announce {
+    overflow: hidden;
     background: var(--silver-100);
     color: var(--ink-950);
-    text-align: center;
     font-size: var(--text-xs);
     font-weight: 600;
-    padding: var(--space-2) var(--gutter);
+    padding-block: var(--space-2);
+  }
+  .announce__track {
+    display: flex;
+    width: max-content;
+    animation: marquee 32s linear infinite;
+  }
+  .announce:hover .announce__track {
+    animation-play-state: paused;
+  }
+  .announce ul {
+    display: flex;
+  }
+  .announce li {
+    padding-inline: var(--space-6);
+    white-space: nowrap;
+  }
+  .announce li::before {
+    content: '✦';
+    margin-right: var(--space-6);
+    color: var(--silver-500);
+  }
+  @keyframes marquee {
+    to { transform: translateX(-50%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .announce__track {
+      animation: none;
+      width: auto;
+      justify-content: center;
+    }
+    .announce ul + ul {
+      display: none;
+    }
   }
 
   .header {

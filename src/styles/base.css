@@ -188,3 +188,25 @@ ul {
   white-space: nowrap;
   border-bottom: 1px solid var(--silver-600);
 }
+
+/* Scroll-in animation. Only hidden when JS is running (html.js), so content
+   is always visible without JS and for people who prefer reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html.js [data-reveal],
+  html.js [data-reveal-stagger] > * {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 800ms var(--ease),
+      transform 800ms var(--ease);
+  }
+  html.js [data-reveal].is-visible,
+  html.js [data-reveal-stagger].is-visible > * {
+    opacity: 1;
+    transform: none;
+  }
+  html.js [data-reveal-stagger].is-visible > *:nth-child(2) { transition-delay: 80ms; }
+  html.js [data-reveal-stagger].is-visible > *:nth-child(3) { transition-delay: 160ms; }
+  html.js [data-reveal-stagger].is-visible > *:nth-child(4) { transition-delay: 240ms; }
+  html.js [data-reveal-stagger].is-visible > *:nth-child(n + 5) { transition-delay: 320ms; }
+}

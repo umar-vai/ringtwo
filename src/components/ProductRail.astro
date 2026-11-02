@@ -15,7 +15,7 @@ const { title, products, href, id } = Astro.props;
 {
   products.length > 0 && (
     <section class="section rail" aria-labelledby={id}>
-      <div class="container section-head">
+      <div class="container section-head" data-reveal>
         <h2 id={id} class="rail__title">{title}</h2>
         <div class="rail__controls">
           <button class="rail__btn" type="button" data-dir="-1" aria-label="Previous">
@@ -28,7 +28,7 @@ const { title, products, href, id } = Astro.props;
         </div>
       </div>
       <product-rail>
-        <ul class="rail__track" role="list">
+        <ul class="rail__track" role="list" data-reveal-stagger>
           {products.map((p) => (
             <li>
               <ProductCard product={p} />

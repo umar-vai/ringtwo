@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
 import ProductRail from '../../components/ProductRail.astro';
+import SizeGuide from '../../components/SizeGuide.astro';
 import { formatBdt } from '../../domain/money';
 import { imgSrcset, imgUrl } from '../../lib/img';
 import { getDb, getProductBySlug, listProducts } from '../../server/catalog';
@@ -119,7 +120,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
               <fieldset class="buy__sizes">
                 <legend class="buy__legend">
                   <span class="label">Size</span>
-                  <a href="/size-guide" class="buy__guide">
+                  <a href="/size-guide" class="buy__guide" data-open="size-guide-dialog">
                     <Icon name="ruler" size={16} /> Size guide
                   </a>
                 </legend>
@@ -177,6 +178,16 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
       </div>
     </div>
   </div>
+
+  <dialog id="size-guide-dialog" class="drawer drawer--right size-dialog" aria-label="Size chart">
+    <div class="drawer__head">
+      <span class="display display-sm">Size chart</span>
+      <button class="icon-btn" type="button" data-close aria-label="Close size chart"><Icon name="close" /></button>
+    </div>
+    <div class="size-dialog__body">
+      <SizeGuide />
+    </div>
+  </dialog>
 
   <ProductRail id="related" title="You may also like" products={related} href={primary ? `/shop?category=${primary.slug}` : '/shop'} />
 </Base>
@@ -375,6 +386,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     gap: var(--space-2);
     align-items: center;
   }
+  .size-dialog {
+    width: min(34rem, 100vw);
+  }
+  .size-dialog__body {
+    padding: var(--space-5);
+    overflow-y: auto;
+  }
   .more summary {
     cursor: pointer;
     font-weight: 600;
@@ -438,4 +456,14 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     }
   }
   customElements.define('buy-box', BuyBox);
+
+  // Highlight the chosen size in the size chart popup.
+  document.getElementById('size-guide-dialog')?.addEventListener('toggle', (e) => {
+    if ((e as ToggleEvent).newState !== 'open') return;
+    const size = document.querySelector<HTMLInputElement>('input[name="variant"]:checked')?.dataset.size;
+    document.querySelectorAll('#size-guide-dialog tbody tr').forEach((row) => {
+      const match = size && row.querySelector('th')?.textContent?.trim() === size;
+      match ? row.setAttribute('aria-current', 'true') : row.removeAttribute('aria-current');
+    });
+  });
 </script>
