@@ -90,7 +90,7 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
   <div class="card__info">
     <h3 class="card__title"><a href={`/product/${p.slug}`}>{p.title}</a></h3>
     <p class="card__price">
-      <span>{price}</span>
+      <span class="price">{price}</span>
       {onSale && <s class="muted">{formatBdt(p.compareAtMinor!)}</s>}
     </p>
     {p.inStock && <button class="card__buy" type="button" data-buy aria-label={`Buy ${p.title} now`}>Buy now</button>}
@@ -281,6 +281,7 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
 
 <script>
   import { cart } from '../client/cart';
+  import { celebrate } from '../client/celebrate';
 
   class QuickAdd extends HTMLElement {
     connectedCallback() {
@@ -301,7 +302,7 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
         ?.addEventListener('click', (e) => {
           e.preventDefault();
           if (panel) openPanel(true, 'buy');
-          else if (toggle?.dataset.variant) cart.buyNow(this.item(toggle));
+          else if (toggle?.dataset.variant) cart.buyNow(this.item(toggle), e.currentTarget as Element);
         });
       this.addEventListener('click', (e) => {
         const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
@@ -312,10 +313,10 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
           return;
         }
         if (!btn.dataset.variant) return;
-        if (mode === 'buy') return cart.buyNow(this.item(btn));
+        if (mode === 'buy') return cart.buyNow(this.item(btn), btn);
         cart.add(this.item(btn));
         openPanel(false);
-        document.dispatchEvent(new CustomEvent('cart:added'));
+        celebrate(btn).then(() => document.dispatchEvent(new CustomEvent('cart:added')));
       });
     }
     item(btn: HTMLButtonElement) {

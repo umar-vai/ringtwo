@@ -8,8 +8,10 @@ interface Props {
   products: Card[];
   href: string;
   id: string;
+  /** Glides along by itself like a train; it can still be dragged or swiped. */
+  moving?: boolean;
 }
-const { title, products, href, id } = Astro.props;
+const { title, products, href, id, moving = false } = Astro.props;
 ---
 
 {
@@ -27,7 +29,7 @@ const { title, products, href, id } = Astro.props;
           <a href={href}>View all</a>
         </div>
       </div>
-      <product-rail>
+      <product-rail data-moving={moving ? '' : undefined}>
         <ul class="rail__track" role="list" data-reveal-stagger>
           {products.map((p) => (
             <li>
@@ -98,6 +100,18 @@ const { title, products, href, id } = Astro.props;
   .rail__track > li {
     scroll-snap-align: start;
   }
+  /* A moving rail glides freely, so it does not snap card by card. */
+  [data-moving] .rail__track {
+    scroll-snap-type: none;
+    cursor: grab;
+  }
+  [data-moving] .rail__track[data-dragging] {
+    cursor: grabbing;
+    user-select: none;
+  }
+  [data-moving] .rail__track[data-dragging] :global(a) {
+    pointer-events: none;
+  }
   @media (min-width: 48rem) {
     .rail__track {
       grid-auto-columns: 30%;
@@ -117,8 +131,91 @@ const { title, products, href, id } = Astro.props;
       const track = this.querySelector('ul')!;
       this.closest('section')!.addEventListener('click', (e) => {
         const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-dir]');
-        if (btn) track.scrollBy({ left: Number(btn.dataset.dir) * track.clientWidth * 0.8, behavior: 'smooth' });
+        if (btn) {
+          this.pauseFor(4000);
+          track.scrollBy({ left: Number(btn.dataset.dir) * track.clientWidth * 0.8, behavior: 'smooth' });
+        }
       });
+      if (this.hasAttribute('data-moving')) this.move(track);
+    }
+
+    resumeAt = 0;
+    pauseFor(ms: number) {
+      this.resumeAt = performance.now() + ms;
+    }
+
+    move(track: HTMLElement) {
+      // A second copy of the cards follows the first, so the train never runs out.
+      const originals = [...track.children];
+      if (originals.length < 3) return;
+      for (const li of originals) {
+        const copy = li.cloneNode(true) as HTMLElement;
+        // Clickable with a mouse, but skipped by screen readers and the Tab key.
+        copy.setAttribute('aria-hidden', 'true');
+        copy.querySelectorAll('a, button').forEach((el) => el.setAttribute('tabindex', '-1'));
+        track.appendChild(copy);
+      }
+      const loop = () => track.scrollWidth / 2;
+
+      // Drag with the mouse; touch screens keep their own swipe.
+      let startX = 0;
+      let startLeft = 0;
+      let moved = false;
+      let down = false;
+      track.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        down = true;
+        moved = false;
+        startX = e.clientX;
+        startLeft = track.scrollLeft;
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!down) return;
+        const dx = e.clientX - startX;
+        if (Math.abs(dx) > 5) {
+          moved = true;
+          track.setAttribute('data-dragging', '');
+        }
+        if (moved) track.scrollLeft = startLeft - dx;
+      });
+      window.addEventListener('pointerup', () => {
+        if (!down) return;
+        down = false;
+        this.pauseFor(2500);
+        // Let the click that ends a drag fall through without opening a card.
+        setTimeout(() => track.removeAttribute('data-dragging'), 0);
+      });
+      track.addEventListener('dragstart', (e) => e.preventDefault());
+      track.addEventListener('touchstart', () => this.pauseFor(4000), { passive: true });
+      track.addEventListener('wheel', () => this.pauseFor(3000), { passive: true });
+
+      // Glide only while on screen and not while a card has focus (a size panel is
+      // open); slow to a crawl under the mouse so a card is easy to click. Never
+      // moves for reduced motion.
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      let visible = false;
+      let hovered = false;
+      new IntersectionObserver(([entry]) => (visible = entry!.isIntersecting)).observe(track);
+      track.addEventListener('mouseenter', () => (hovered = true));
+      track.addEventListener('mouseleave', () => (hovered = false));
+      let carry = 0;
+      let last = performance.now();
+      const step = (now: number) => {
+        const dt = Math.min(now - last, 64);
+        last = now;
+        if (visible && !down && !track.contains(document.activeElement) && now > this.resumeAt) {
+          carry += dt * (hovered ? 0.008 : 0.035); // pixels per millisecond
+          const whole = Math.floor(carry);
+          if (whole) {
+            carry -= whole;
+            track.scrollLeft += whole;
+          }
+        }
+        if (track.scrollLeft >= loop()) track.scrollLeft -= loop();
+        if (track.scrollLeft <= 0 && (down || now <= this.resumeAt)) track.scrollLeft += loop();
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
     }
   }
   customElements.define('product-rail', ProductRail);

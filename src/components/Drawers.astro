@@ -8,6 +8,7 @@ import Icon from './Icon.astro';
     <button class="icon-btn" type="button" data-close aria-label="Close cart"><Icon name="close" /></button>
   </div>
   <cart-drawer class="cart">
+    <p class="cart__yay" data-yay lang="bn" hidden>🎉 দারুণ পছন্দ! রিংটা আপনার কার্টে যোগ হয়েছে।</p>
     <ul class="cart__lines" data-lines></ul>
     <div class="cart__empty" data-empty hidden>
       <p>আপনার কার্ট এখন খালি।</p>
@@ -104,6 +105,25 @@ import Icon from './Icon.astro';
 </style>
 
 <style>
+  .cart__yay {
+    padding: var(--space-3) var(--space-4);
+    background: var(--gradient-gold);
+    color: var(--ink-950);
+    font-weight: 600;
+    font-size: var(--text-sm);
+    animation: yay-in 500ms var(--ease) both;
+  }
+  @keyframes yay-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cart__yay {
+      animation: none;
+    }
+  }
   .cart {
     display: flex;
     flex-direction: column;
@@ -245,7 +265,13 @@ import Icon from './Icon.astro';
     connectedCallback() {
       this.render();
       document.addEventListener('cart:change', () => this.render());
-      document.addEventListener('cart:added', () => (this.closest('dialog') as HTMLDialogElement).showModal());
+      const yay = this.querySelector<HTMLElement>('[data-yay]')!;
+      document.addEventListener('cart:added', () => {
+        yay.hidden = false;
+        (this.closest('dialog') as HTMLDialogElement).showModal();
+      });
+      // The cheer is only for the moment a ring was just added.
+      this.closest('dialog')!.addEventListener('close', () => (yay.hidden = true));
       this.closest('dialog')!.addEventListener('toggle', (e) => {
         if ((e as ToggleEvent).newState === 'open') this.refreshPrices();
       });

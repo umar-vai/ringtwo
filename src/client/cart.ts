@@ -1,5 +1,6 @@
 // Browser cart. Stores only what the drawer needs to draw itself; prices shown
 // at checkout always come from the server (/api/cart/quote).
+import { celebrate } from './celebrate';
 import { taka, track } from './track';
 
 export type CartItem = {
@@ -55,8 +56,9 @@ export const cart = {
     write(items);
   },
   /** Buy now: puts the ring in the cart (once, not again on a second tap) and opens checkout. */
-  buyNow(item: Omit<CartItem, 'quantity'>) {
+  async buyNow(item: Omit<CartItem, 'quantity'>, from?: Element) {
     if (!this.items().some((i) => i.variantId === item.variantId)) this.add(item);
+    if (from) await celebrate(from, 550);
     location.href = '/checkout';
   },
   setQuantity(variantId: string, quantity: number) {

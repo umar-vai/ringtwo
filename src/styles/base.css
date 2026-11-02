@@ -185,6 +185,46 @@ ul {
   width: 100%;
 }
 
+/* Prices: gold text with a band of light that keeps sweeping across it. */
+.price {
+  background: linear-gradient(100deg, var(--gold-400) 0%, var(--gold-200) 30%, #fffaf0 45%, var(--gold-200) 55%, var(--gold-400) 80%, var(--gold-300) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: price-shine 3.2s linear infinite;
+  font-variant-numeric: tabular-nums;
+}
+@keyframes price-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+/* The big price on a product page also gets a soft pulsing glow. */
+.price--hero {
+  position: relative;
+  text-shadow: none;
+  filter: drop-shadow(0 0 0 rgb(226 192 124 / 0));
+  animation:
+    price-shine 3.2s linear infinite,
+    price-glow 2.4s ease-in-out infinite;
+}
+@keyframes price-glow {
+  50% {
+    filter: drop-shadow(0 0 10px rgb(226 192 124 / 0.55));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .price,
+  .price--hero {
+    animation: none;
+    background-position: 30% 0;
+  }
+}
+
 .section-head {
   display: flex;
   align-items: end;

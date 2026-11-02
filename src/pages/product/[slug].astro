@@ -110,7 +110,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
       <div class="info">
         <h1 class="info__title">{product.title}</h1>
         <p class="info__price">
-          <span data-price-display>{preselected ? formatBdt(preselected.priceMinor) : priceLabel}</span>
+          <span class="price price--hero" data-price-display>{preselected ? formatBdt(preselected.priceMinor) : priceLabel}</span>
           {onSale && <s class="muted">{formatBdt(product.compareAtMinor!)}</s>}
         </p>
         <p class="muted info__material">925 sterling silver</p>
@@ -219,8 +219,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     gap: var(--space-6);
   }
   @media (min-width: 64rem) {
+    /* The photo column is capped so the thumbnails stay in view. */
     .pdp__layout {
-      grid-template-columns: 1.2fr 1fr;
+      grid-template-columns: minmax(0, 30rem) minmax(0, 34rem);
+      justify-content: center;
       gap: var(--space-8);
       align-items: start;
     }
@@ -310,8 +312,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     display: flex;
     gap: var(--space-3);
     align-items: baseline;
-    font-size: 1.5rem;
-    font-weight: 600;
+    font-size: 2rem;
+    font-weight: 700;
   }
   .info__material {
     font-size: var(--text-sm);
@@ -426,6 +428,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
 
 <script>
   import { cart, formatBdt } from '../../client/cart';
+  import { celebrate } from '../../client/celebrate';
   import { taka, track } from '../../client/track';
 
   class ProductGallery extends HTMLElement {
@@ -473,15 +476,16 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
           priceMinor: Number(chosen.dataset.price),
         };
       };
-      this.querySelector('[data-add]')?.addEventListener('click', () => {
+      this.querySelector('[data-add]')?.addEventListener('click', async (e) => {
         const item = chosenItem();
         if (!item) return;
         cart.add(item);
+        await celebrate(e.currentTarget as Element);
         document.dispatchEvent(new CustomEvent('cart:added'));
       });
-      this.querySelector('[data-buy]')?.addEventListener('click', () => {
+      this.querySelector('[data-buy]')?.addEventListener('click', (e) => {
         const item = chosenItem();
-        if (item) cart.buyNow(item);
+        if (item) cart.buyNow(item, e.currentTarget as Element);
       });
     }
   }

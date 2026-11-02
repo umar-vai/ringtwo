@@ -4,7 +4,7 @@ import { formatBdt } from '../domain/money';
 import { imgSrcset, imgUrl } from '../lib/img';
 
 // Five rings, one at a time: a big photo, a large rank number and one button.
-// Turns by itself, swipes on phones, pauses on hover and for reduced motion.
+// Turns by itself, swipes on phones, pauses for keyboard focus and reduced motion.
 interface Props {
   title: string;
   heading: string;
@@ -39,7 +39,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
                   <span class="spot__rank" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                   <h3 class="spot__name">{p.title}</h3>
                   <p class="spot__price">
-                    {formatBdt(p.minPriceMinor)}
+                    <span class="price">{formatBdt(p.minPriceMinor)}</span>
                     {p.compareAtMinor && p.compareAtMinor > p.minPriceMinor && (
                       <>
                         <s class="spot__was">{formatBdt(p.compareAtMinor)}</s>
@@ -266,8 +266,11 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     .spot--flip .spot__media {
       order: 2;
     }
+    /* A framed photo, not a full-height one. */
     .spot__media {
-      max-height: 70svh;
+      max-height: none;
+      width: min(100%, 24rem);
+      justify-self: center;
     }
     .spot__slide {
       grid-template-columns: minmax(0, 0.9fr) 1fr;
@@ -333,8 +336,6 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
         on ? clearTimeout(this.timer) : schedule();
       };
       thumbs.forEach((t) => t.addEventListener('click', () => go(Number(t.dataset.go))));
-      this.addEventListener('mouseenter', () => hold(true));
-      this.addEventListener('mouseleave', () => hold(false));
       this.addEventListener('focusin', () => hold(true));
       this.addEventListener('focusout', () => hold(false));
       let x = 0;
