@@ -25,6 +25,8 @@
   "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
   "vars": {
     "SHOP_NAME": "Ring Hut BD",
+    // Where links in Telegram order alerts point.
+    "ADMIN_ORIGIN": "http://localhost:4321",
     // Cloudflare Access for /admin. Filled in per environment.
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",
@@ -50,6 +52,7 @@
       "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }],
       "vars": {
         "SHOP_NAME": "Ring Hut BD (staging)",
+        "ADMIN_ORIGIN": "https://preview.ringhutbd.com",
         "ACCESS_TEAM_DOMAIN": "teamfahad-commerce.cloudflareaccess.com",
         // workers.dev app, and the app that already guards preview./admin.ringhutbd.com
         "ACCESS_AUD": "7bdd122d9cf932890201c94f93290af5f69db5660426e607f0ce0cf08494eea5,bd5537fe70073326a7cf574acc48be1b1f39db010172fa7862fbbc6feebe081a",
@@ -76,6 +79,7 @@
       "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }],
       "vars": {
         "SHOP_NAME": "Ring Hut BD",
+        "ADMIN_ORIGIN": "https://admin.ringhutbd.com",
         "ACCESS_TEAM_DOMAIN": "teamfahad-commerce.cloudflareaccess.com",
         "ACCESS_AUD": "bd5537fe70073326a7cf574acc48be1b1f39db010172fa7862fbbc6feebe081a",
         // Turned off at launch, with the owner's go-ahead.

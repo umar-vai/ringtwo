@@ -5,3 +5,5 @@ CUSTOMER_DATA_KEY=
 PHONE_HASH_SECRET=
 # Local only: lets you open /admin on localhost without Cloudflare Access.
 ADMIN_DEV_BYPASS=1
+# Optional: Telegram bot token for new-order alerts (from @BotFather).
+TELEGRAM_BOT_TOKEN=

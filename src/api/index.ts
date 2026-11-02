@@ -4,6 +4,7 @@ import { COUPON_MESSAGES, normalizeCouponCode } from '../domain/coupon';
 import { parseCartLines } from '../domain/order';
 import { zoneForDistrict, isDistrictCode } from '../domain/bd';
 import { availableSizes, getDb, getProductBySlug, listCategories, listProducts, SORTS, type Sort } from '../server/catalog';
+import { notifyNewOrder } from '../server/notify';
 import { createOrder, isIdempotencyKey, quoteForCheckout } from '../server/orders';
 
 export const api = new Hono<{ Bindings: Env }>();
@@ -82,8 +83,11 @@ api.post('/api/orders', async (c) => {
   const result = await createOrder(c.env.DB, c.env, parsed.value, key);
   switch (result.status) {
     case 'created':
+      // Alert the shop in the background; checkout does not wait for Telegram.
+      c.executionCtx.waitUntil(notifyNewOrder(c.env, c.env.DB, result.orderId));
+      return c.json({ reference: result.reference, totalMinor: result.totalMinor }, 201);
     case 'replayed':
-      return c.json({ reference: result.reference, totalMinor: result.totalMinor }, result.status === 'created' ? 201 : 200);
+      return c.json({ reference: result.reference, totalMinor: result.totalMinor }, 200);
     case 'unavailable':
       return c.json({ error: 'unavailable', problems: result.problems }, 409);
     case 'price_changed':

@@ -244,6 +244,13 @@ export const shippingZones = sqliteTable('shipping_zones', {
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
 });
 
+// Small key/value store for shop settings set from the admin (e.g. Telegram chat).
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updated_at'),
+});
+
 export const coupons = sqliteTable(
   'coupons',
   {

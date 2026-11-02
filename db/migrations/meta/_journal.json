@@ -43,6 +43,13 @@
       "when": 1793594933378,
       "tag": "0005_coupon_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1793609092021,
+      "tag": "0006_settings",
+      "breakpoints": true
     }
   ]
 }
