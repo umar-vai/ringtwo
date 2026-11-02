@@ -11,14 +11,14 @@ export async function listOrders(db: D1Database, status: OrderStatus | '' = '', 
   const binds = status ? [status] : [];
   const { results } = await db
     .prepare(
-      `SELECT id, reference, status, total_minor AS totalMinor, district_code AS districtCode, created_at AS createdAt,
-              (SELECT SUM(quantity) FROM order_lines l WHERE l.order_id = orders.id) AS items
-       FROM orders ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      `SELECT id, reference, status, source, total_minor AS totalMinor, district_code AS districtCode, created_at AS createdAt,
+              (SELECT SUM(quantity) FROM all_order_lines l WHERE l.order_id = o.id) AS items
+       FROM all_orders o ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
     )
     .bind(...binds, per, (page - 1) * per)
-    .all<{ id: string; reference: string; status: OrderStatus; totalMinor: number; districtCode: DistrictCode; createdAt: string; items: number }>();
+    .all<{ id: string; reference: string; status: OrderStatus; source: string; totalMinor: number; districtCode: DistrictCode; createdAt: string; items: number }>();
   const counts = await db
-    .prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status')
+    .prepare('SELECT status, COUNT(*) AS n FROM all_orders GROUP BY status')
     .all<{ status: OrderStatus; n: number }>();
   return { orders: results, counts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])) as Record<string, number> };
 }
@@ -29,7 +29,7 @@ export async function getOrder(db: D1Database, reference: string, customerKey: s
       `SELECT id, reference, status, version, source, subtotal_minor AS subtotalMinor, shipping_minor AS shippingMinor,
               discount_minor AS discountMinor, total_minor AS totalMinor, shipping_zone AS zone, district_code AS districtCode,
               customer_cipher AS cipher, coupon_code AS couponCode, created_at AS createdAt
-       FROM orders WHERE reference = ?`,
+       FROM all_orders WHERE reference = ?`,
     )
     .bind(reference)
     .first<{
@@ -43,7 +43,7 @@ export async function getOrder(db: D1Database, reference: string, customerKey: s
       .prepare(
         `SELECT l.line_no AS lineNo, l.sku, l.title, l.ring_size AS ringSize, l.quantity, l.unit_price_minor AS unitPriceMinor,
                 l.line_total_minor AS lineTotalMinor, p.slug
-         FROM order_lines l LEFT JOIN variants v ON v.id = l.variant_id LEFT JOIN products p ON p.id = v.product_id
+         FROM all_order_lines l LEFT JOIN products p ON p.id = l.product_id
          WHERE l.order_id = ? ORDER BY l.line_no`,
       )
       .bind(order.id)
@@ -60,7 +60,7 @@ export async function getOrder(db: D1Database, reference: string, customerKey: s
     // Shown as "cannot decrypt" rather than failing the whole page.
   }
   const { cipher: _, ...rest } = order;
-  return { ...rest, district: DISTRICTS[order.districtCode], customer, lines: lines.results, events: events.results };
+  return { ...rest, oldSite: order.source === 'old site', district: DISTRICTS[order.districtCode] ?? '', customer, lines: lines.results, events: events.results };
 }
 
 export async function listProductsAdmin(db: D1Database, opts: { q?: string; filter?: 'all' | 'no-stock' | 'draft'; category?: string } = {}) {
@@ -315,10 +315,11 @@ export async function deleteCategory(db: D1Database, id: string) {
 
 /** Finds orders by reference, or by phone number through its HMAC. */
 export async function findOrders(db: D1Database, query: string, phoneHash: string | null) {
-  const ref = query.trim().toUpperCase();
+  // Old site order numbers can be typed as "1234", "#1234" or "WC1234".
+  const ref = query.trim().toUpperCase().replace(/^#/, '').replace(/^(\d+)$/, 'WC$1');
   const { results } = await db
     .prepare(
-      `SELECT reference, status, total_minor AS totalMinor, created_at AS createdAt FROM orders
+      `SELECT reference, status, total_minor AS totalMinor, created_at AS createdAt FROM all_orders
        WHERE reference = ? OR (? IS NOT NULL AND phone_hash = ?) ORDER BY created_at DESC LIMIT 50`,
     )
     .bind(ref, phoneHash, phoneHash)

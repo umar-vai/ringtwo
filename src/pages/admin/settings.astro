@@ -1,6 +1,7 @@
 ---
 import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
+import LegacyImport from '../../components/admin/LegacyImport.astro';
 import { setShippingFee, shippingZones } from '../../server/admin';
 import { buildStatusEmail, mailFrom, type MailEnv } from '../../server/mail';
 import { ANALYTICS_FIELDS, getAnalytics, saveAnalyticsField, type AnalyticsKey } from '../../server/site-settings';
@@ -114,6 +115,10 @@ const [zones, tg, analytics] = await Promise.all([shippingZones(env.DB), telegra
     </p>
     <button class="button button--ghost" type="submit">Send a test email to me</button>
   </form>
+
+  <section class="card">
+    <LegacyImport />
+  </section>
 
   <section class="card">
     <h2 class="label">New order alerts on Telegram</h2>

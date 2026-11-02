@@ -48,7 +48,7 @@ const mailNote = {
 
 <Admin title={`Order ${order.reference}`}>
   <p><a href="/admin/orders">← Orders</a></p>
-  <h1>{order.reference} <span class="pill">{order.status}</span>{order.source !== 'website' && <span class="pill">via {order.source}</span>}</h1>
+  <h1>{order.reference} <span class="pill">{order.status}</span>{order.source !== 'website' && <span class="pill">{order.oldSite ? 'from the old site' : `via ${order.source}`}</span>}</h1>
   {error && <p class="pill pill--warn" role="alert">{error}</p>}
   {mailNote && <p class="pill" role="status">{mailNote}</p>}
 
@@ -60,7 +60,7 @@ const mailNote = {
           <dl>
             <dt>Name</dt><dd>{order.customer.name}</dd>
             <dt>Phone</dt><dd><a href={`tel:${order.customer.phone}`}>{phoneLocal}</a></dd>
-            <dt>District</dt><dd>{order.district}</dd>
+            {order.district && <><dt>District</dt><dd>{order.district}</dd></>}
             <dt>Address</dt><dd>{order.customer.address}</dd>
             {order.customer.email && <><dt>Email</dt><dd><a href={`mailto:${order.customer.email}`}>{order.customer.email}</a></dd></>}
             {order.customer.note && <><dt>Note</dt><dd>{order.customer.note}</dd></>}
@@ -74,7 +74,9 @@ const mailNote = {
     <section>
       <h2 class="label">Update status</h2>
       {
-        next.length ? (
+        order.oldSite ? (
+          <p class="muted">This order came from the old WordPress shop. It is kept as history; its status cannot be changed here.</p>
+        ) : next.length ? (
           <form method="post" class="status-form">
             <input type="hidden" name="from" value={order.status} />
             <input type="hidden" name="version" value={order.version} />
@@ -118,7 +120,7 @@ const mailNote = {
               <tr>
                 <td>{l.slug ? <a href={`/product/${l.slug}`} target="_blank">{l.title}</a> : l.title}</td>
                 <td>{l.ringSize ?? 'n/a'}</td>
-                <td>{l.sku}</td>
+                <td>{l.sku || 'n/a'}</td>
                 <td>{l.quantity}</td>
                 <td>{formatBdt(l.unitPriceMinor)}</td>
                 <td>{formatBdt(l.lineTotalMinor)}</td>
@@ -129,7 +131,7 @@ const mailNote = {
         <tfoot>
           <tr><td colspan="5">Subtotal</td><td>{formatBdt(order.subtotalMinor)}</td></tr>
           {order.discountMinor > 0 && <tr><td colspan="5">Discount (coupon {order.couponCode})</td><td>− {formatBdt(order.discountMinor)}</td></tr>}
-          <tr><td colspan="5">Delivery ({order.zone})</td><td>{formatBdt(order.shippingMinor)}</td></tr>
+          <tr><td colspan="5">Delivery{order.zone && ` (${order.zone})`}</td><td>{formatBdt(order.shippingMinor)}</td></tr>
           <tr><td colspan="5"><strong>Collect on delivery</strong></td><td><strong>{formatBdt(order.totalMinor)}</strong></td></tr>
         </tfoot>
       </table>

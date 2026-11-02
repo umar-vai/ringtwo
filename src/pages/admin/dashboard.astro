@@ -6,7 +6,7 @@ import ColumnChart from '../../components/admin/ColumnChart.astro';
 import { formatBdt } from '../../domain/money';
 import { dashboard, growth } from '../../server/dashboard';
 
-const RANGES = [7, 30, 90] as const;
+const RANGES = [7, 30, 90, 365, 730] as const;
 const days = RANGES.includes(Number(Astro.url.searchParams.get('days')) as 7) ? Number(Astro.url.searchParams.get('days')) : 30;
 const d = await dashboard(env.DB, days);
 
@@ -16,6 +16,7 @@ const compact = (minor: number) => {
   return tk >= 100000 ? `${(tk / 100000).toFixed(tk >= 1000000 ? 0 : 1)}L` : tk >= 1000 ? `${Math.round(tk / 100) / 10}K` : String(Math.round(tk));
 };
 const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const shortMonth = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 
 const aov = d.now.booked ? d.now.revenue / d.now.booked : 0;
 const aovBefore = d.before.booked ? d.before.revenue / d.before.booked : 0;
@@ -39,7 +40,7 @@ const toDo = ['pending', 'confirmed', 'packed', 'shipped'].map((s) => ({ s, n: d
   <div class="head">
     <h1>Dashboard</h1>
     <nav class="tabs" aria-label="Period">
-      {RANGES.map((r) => <a href={`?days=${r}`} aria-current={r === days ? 'true' : undefined}>Last {r} days</a>)}
+      {RANGES.map((r) => <a href={`?days=${r}`} aria-current={r === days ? 'true' : undefined}>{r === 365 ? 'Last year' : r === 730 ? 'Last 2 years' : `Last ${r} days`}</a>)}
     </nav>
   </div>
 
@@ -78,15 +79,15 @@ const toDo = ['pending', 'confirmed', 'packed', 'shipped'].map((s) => ({ s, n: d
 
   <section class="panel">
     <ColumnChart
-      title="Sales per day (Tk)"
-      points={d.series.map((p) => ({ label: shortDay(p.day), value: p.revenue, display: formatBdt(p.revenue) }))}
+      title={d.bucket === 'month' ? 'Sales per month (Tk)' : 'Sales per day (Tk)'}
+      points={d.series.map((p) => ({ label: d.bucket === 'month' ? shortMonth(p.day) : shortDay(p.day), value: p.revenue, display: formatBdt(p.revenue) }))}
       tick={(v) => compact(v)}
     />
   </section>
   <section class="panel">
     <ColumnChart
-      title="Orders per day"
-      points={d.series.map((p) => ({ label: shortDay(p.day), value: p.orders, display: `${p.orders} orders${p.cancelled ? `, ${p.cancelled} cancelled` : ''}` }))}
+      title={d.bucket === 'month' ? 'Orders per month' : 'Orders per day'}
+      points={d.series.map((p) => ({ label: d.bucket === 'month' ? shortMonth(p.day) : shortDay(p.day), value: p.orders, display: `${p.orders} orders${p.cancelled ? `, ${p.cancelled} cancelled` : ''}` }))}
       tick={(v) => String(v)}
     />
   </section>

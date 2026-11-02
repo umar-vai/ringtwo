@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createOrder } from '../src/server/orders';
+import { findOrders, getOrder, listOrders } from '../src/server/admin';
+import { customers } from '../src/server/dashboard';
 import { importLegacyOrders } from '../src/server/legacy-import';
 import { openCustomer } from '../src/domain/crypto';
 import {
@@ -137,7 +139,7 @@ describe('old order import', () => {
       total: '3270.00',
       shipping_total: '70.00',
       date_created_gmt: '2025-03-01T10:00:00',
-      billing: { first_name: 'Sample', last_name: 'Buyer', phone: '01712345678', email: 'Buyer@Example.com', state: 'BD-13', address_1: 'Road 1' },
+      billing: { first_name: 'Sample', last_name: 'Buyer', phone: '01812345678', email: 'Buyer@Example.com', state: 'BD-13', address_1: 'Road 1' },
       line_items: [{ product_id: 555, name: 'Old ring', quantity: 1, total: '3200.00', meta_data: [{ key: 'pa_size', display_value: '21' }] }],
     };
     expect(await importLegacyOrders(db, env, [order, { id: 902, status: 'checkout-draft' }])).toEqual({ imported: 1, skipped: 1 });
@@ -145,8 +147,19 @@ describe('old order import', () => {
     const row = await db.prepare('SELECT * FROM legacy_orders').first<Record<string, string | number>>();
     expect(row).toMatchObject({ woo_id: 901, total_minor: 327000, shipping_minor: 7000, district_code: 'BD-13', created_at: '2025-03-01T10:00:00Z' });
     expect(row!.email_hash).toBe(await emailHash(env, 'buyer@example.com'));
-    expect((await openCustomer(String(row!.customer_cipher), 'legacy:901', env.CUSTOMER_DATA_KEY)).phone).toBe('+8801712345678');
+    expect((await openCustomer(String(row!.customer_cipher), 'legacy:901', env.CUSTOMER_DATA_KEY)).phone).toBe('+8801812345678');
     const lines = await db.prepare('SELECT product_id, ring_size FROM legacy_order_lines').all();
     expect(lines.results).toEqual([{ product_id: 'p1', ring_size: '21' }]);
+
+    // Old orders show up with this shop's orders, read through the same views.
+    const list = await listOrders(db, 'delivered');
+    expect(list.orders.map((o) => [o.reference, o.source, o.items])).toEqual([['WC901', 'old site', 1]]);
+    const detail = (await getOrder(db, 'WC901', env.CUSTOMER_DATA_KEY))!;
+    expect(detail).toMatchObject({ oldSite: true, subtotalMinor: 320000, totalMinor: 327000 });
+    expect(detail.customer?.name).toBe('Sample Buyer');
+    expect(detail.lines[0]).toMatchObject({ title: 'Old ring', slug: 'ring', unitPriceMinor: 320000 });
+    expect((await findOrders(db, '#901', null)).map((o) => o.reference)).toEqual(['WC901']);
+    const people = await customers(db, env.CUSTOMER_DATA_KEY);
+    expect(people.find((c) => c.lastReference === 'WC901')).toMatchObject({ name: 'Sample Buyer', booked: 1, spent: 327000 });
   });
 });

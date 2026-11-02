@@ -78,6 +78,13 @@
       "when": 1793629909868,
       "tag": "0010_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1793646418825,
+      "tag": "0011_all_orders_view",
+      "breakpoints": true
     }
   ]
 }

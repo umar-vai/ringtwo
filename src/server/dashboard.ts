@@ -44,18 +44,18 @@ async function kpis(db: D1Database, r: Range): Promise<Kpis> {
               SUM(o.status = 'cancelled') AS cancelled,
               SUM(o.status = 'returned') AS returned,
               COUNT(DISTINCT CASE WHEN ${BOOKED} THEN o.phone_hash END) AS customers
-       FROM orders o WHERE o.created_at >= ? AND o.created_at < ?`,
+       FROM all_orders o WHERE o.created_at >= ? AND o.created_at < ?`,
     )
     .bind(r.from, r.to)
     .first<Omit<Kpis, 'items' | 'repeatCustomers'>>();
   const extra = await db
     .prepare(
       `SELECT
-         (SELECT COALESCE(SUM(l.quantity), 0) FROM order_lines l JOIN orders o ON o.id = l.order_id
+         (SELECT COALESCE(SUM(l.quantity), 0) FROM all_order_lines l JOIN all_orders o ON o.id = l.order_id
             WHERE ${BOOKED} AND o.created_at >= ?1 AND o.created_at < ?2) AS items,
-         (SELECT COUNT(DISTINCT o.phone_hash) FROM orders o
+         (SELECT COUNT(DISTINCT o.phone_hash) FROM all_orders o
             WHERE ${BOOKED} AND o.created_at >= ?1 AND o.created_at < ?2
-              AND EXISTS (SELECT 1 FROM orders p WHERE p.phone_hash = o.phone_hash AND p.created_at < o.created_at
+              AND EXISTS (SELECT 1 FROM all_orders p WHERE p.phone_hash = o.phone_hash AND p.created_at < o.created_at
                           AND p.status NOT IN ('cancelled','returned'))) AS repeatCustomers`,
     )
     .bind(r.from, r.to)
@@ -79,15 +79,15 @@ export async function dashboard(db: D1Database, days: number) {
         `SELECT date(o.created_at, ${DHAKA}) AS day, COUNT(*) AS orders,
                 COALESCE(SUM(CASE WHEN ${BOOKED} THEN o.total_minor END), 0) AS revenue,
                 SUM(o.status = 'cancelled') AS cancelled
-         FROM orders o WHERE o.created_at >= ? AND o.created_at < ? GROUP BY day`,
+         FROM all_orders o WHERE o.created_at >= ? AND o.created_at < ? GROUP BY day`,
       )
       .bind(...b)
       .all<{ day: string; orders: number; revenue: number; cancelled: number }>(),
-    db.prepare('SELECT o.status, COUNT(*) AS n FROM orders o WHERE o.created_at >= ? AND o.created_at < ? GROUP BY o.status').bind(...b).all<{ status: string; n: number }>(),
+    db.prepare('SELECT o.status, COUNT(*) AS n FROM all_orders o WHERE o.created_at >= ? AND o.created_at < ? GROUP BY o.status').bind(...b).all<{ status: string; n: number }>(),
     db
       .prepare(
         `SELECT l.title, SUM(l.quantity) AS qty, SUM(l.line_total_minor) AS revenue
-         FROM order_lines l JOIN orders o ON o.id = l.order_id
+         FROM all_order_lines l JOIN all_orders o ON o.id = l.order_id
          WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
          GROUP BY l.title ORDER BY qty DESC, revenue DESC LIMIT 8`,
       )
@@ -96,7 +96,7 @@ export async function dashboard(db: D1Database, days: number) {
     db
       .prepare(
         `SELECT COALESCE(l.ring_size, 'One size') AS size, SUM(l.quantity) AS qty
-         FROM order_lines l JOIN orders o ON o.id = l.order_id
+         FROM all_order_lines l JOIN all_orders o ON o.id = l.order_id
          WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
          GROUP BY size ORDER BY qty DESC LIMIT 10`,
       )
@@ -105,7 +105,7 @@ export async function dashboard(db: D1Database, days: number) {
     db
       .prepare(
         `SELECT o.district_code AS code, COUNT(*) AS orders, SUM(o.total_minor) AS revenue
-         FROM orders o WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
+         FROM all_orders o WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
          GROUP BY code ORDER BY orders DESC LIMIT 8`,
       )
       .bind(...b)
@@ -113,14 +113,14 @@ export async function dashboard(db: D1Database, days: number) {
     db
       .prepare(
         `SELECT o.source, COUNT(*) AS orders, SUM(o.total_minor) AS revenue
-         FROM orders o WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ? GROUP BY o.source ORDER BY orders DESC`,
+         FROM all_orders o WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ? GROUP BY o.source ORDER BY orders DESC`,
       )
       .bind(...b)
       .all<{ source: string; orders: number; revenue: number }>(),
     db
       .prepare(
         `SELECT o.coupon_code AS code, COUNT(*) AS orders, SUM(o.discount_minor) AS discount
-         FROM orders o WHERE o.coupon_code IS NOT NULL AND ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
+         FROM all_orders o WHERE o.coupon_code IS NOT NULL AND ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
          GROUP BY code ORDER BY orders DESC LIMIT 8`,
       )
       .bind(...b)
@@ -140,7 +140,12 @@ export async function dashboard(db: D1Database, days: number) {
     days,
     now,
     before,
-    series: dayList.map((day) => ({ day, orders: byDay.get(day)?.orders ?? 0, revenue: byDay.get(day)?.revenue ?? 0, cancelled: byDay.get(day)?.cancelled ?? 0 })),
+    // Up to 90 days the charts show days; longer ranges add the days up per month ("2025-03").
+    bucket: days > 90 ? ('month' as const) : ('day' as const),
+    series: bucketSeries(
+      dayList.map((day) => ({ day, orders: byDay.get(day)?.orders ?? 0, revenue: byDay.get(day)?.revenue ?? 0, cancelled: byDay.get(day)?.cancelled ?? 0 })),
+      days > 90,
+    ),
     statuses: Object.fromEntries(statuses.results.map((s) => [s.status, s.n])) as Record<string, number>,
     topProducts: topProducts.results,
     sizes: sizes.results,
@@ -150,6 +155,21 @@ export async function dashboard(db: D1Database, days: number) {
     todo: Object.fromEntries(todo.results.map((t) => [t.status, t.n])) as Record<string, number>,
     stock: { soldOut: stock?.soldOut ?? 0, lastOne: stock?.lastOne ?? 0 },
   };
+}
+
+type Point = { day: string; orders: number; revenue: number; cancelled: number };
+
+function bucketSeries(points: Point[], monthly: boolean): Point[] {
+  if (!monthly) return points;
+  const months = new Map<string, Point>();
+  for (const p of points) {
+    const m = months.get(p.day.slice(0, 7)) ?? { day: p.day.slice(0, 7), orders: 0, revenue: 0, cancelled: 0 };
+    m.orders += p.orders;
+    m.revenue += p.revenue;
+    m.cancelled += p.cancelled;
+    months.set(m.day, m);
+  }
+  return [...months.values()];
 }
 
 /** Percent change, or null when there is nothing to compare with. */
@@ -189,15 +209,15 @@ export async function customers(
               COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','returned') THEN o.total_minor END), 0) AS spent,
               SUM(o.status = 'cancelled') AS cancelled,
               MIN(o.created_at) AS firstOrder, MAX(o.created_at) AS lastOrder,
-              (SELECT x.id FROM orders x WHERE x.phone_hash = o.phone_hash ORDER BY x.created_at DESC LIMIT 1) AS lastId
-       FROM orders o ${opts.phoneHash ? 'WHERE o.phone_hash = ?' : ''}
+              (SELECT x.id FROM all_orders x WHERE x.phone_hash = o.phone_hash ORDER BY x.created_at DESC LIMIT 1) AS lastId
+       FROM all_orders o ${opts.phoneHash ? 'WHERE o.phone_hash = ?' : ''}
        GROUP BY o.phone_hash ORDER BY ${order} LIMIT ?`,
     )
     .bind(...(opts.phoneHash ? [opts.phoneHash] : []), opts.limit ?? 100)
     .all<Omit<CustomerRow, 'name' | 'phone' | 'district' | 'lastReference'> & { lastId: string }>();
   if (!results.length) return [];
   const lastOrders = await db.batch<{ reference: string; cipher: string; district: DistrictCode }>(
-    results.map((r) => db.prepare('SELECT reference, customer_cipher AS cipher, district_code AS district FROM orders WHERE id = ?').bind(r.lastId)),
+    results.map((r) => db.prepare('SELECT reference, customer_cipher AS cipher, district_code AS district FROM all_orders WHERE id = ?').bind(r.lastId)),
   );
   return Promise.all(
     results.map(async (r, i) => {

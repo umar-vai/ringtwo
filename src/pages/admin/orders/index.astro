@@ -21,11 +21,10 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
 <Admin title="Orders">
   <div class="head">
     <h1>Orders</h1>
-    <a class="button button--ghost" href="/admin/orders/old">Old site orders</a>
     <a class="button" href="/admin/orders/new">+ New order</a>
   </div>
   <form class="search" method="get">
-    <input name="q" value={q} placeholder="Order number or customer phone" aria-label="Search orders" />
+    <input name="q" value={q} placeholder="Order number (new or old site) or customer phone" aria-label="Search orders" />
     <button class="button button--ghost" type="submit">Search</button>
   </form>
   {
@@ -59,7 +58,7 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
           <tbody>
             {orders.map((o) => (
               <tr>
-                <td><a href={`/admin/orders/${o.reference}`}><strong>{o.reference}</strong></a></td>
+                <td><a href={`/admin/orders/${o.reference}`}><strong>{o.reference}</strong></a>{o.source === 'old site' && <span class="muted"> · old site</span>}</td>
                 <td>{dhaka(o.createdAt)}</td>
                 <td>{DISTRICTS[o.districtCode] ?? o.districtCode}</td>
                 <td>{o.items}</td>
