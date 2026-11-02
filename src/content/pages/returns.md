@@ -1,7 +1,7 @@
 ---
 title: Return & Refund Policy
 description: Ring Hut 7 day return and size exchange policy for 925 silver rings.
-updated: 13 September 2026
+updated: 2 November 2026
 ---
 
 At Ringhut, we stand behind the quality and craftsmanship of our 925 sterling silver jewelry. If you are not entirely satisfied with your purchase, we are here to help ensure a smooth return or exchange process.
@@ -38,7 +38,7 @@ To initiate a return or exchange, please follow these steps:
 ## 6. Refunds
 
 Once your return is received and inspected by our quality control team, we will notify you of the approval or rejection of your refund.
-- If approved, your refund will be processed, and a credit will automatically be applied to your original method of payment within 5 to 7 business days.
+- If approved, we will send your refund to your bKash or Nagad number within 5 to 7 business days.
 - Please note that original shipping fees are non-refundable. If you receive a refund, the cost of return shipping (if applicable) will be deducted from your refund.
 
 ## 7. Contact Us
