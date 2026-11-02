@@ -24,6 +24,12 @@ export default {
     const url = new URL(request.url);
     const locked = env.STAGING_LOCK === '1';
 
+    // One address for the shop: www.<domain> forwards to <domain>.
+    if (url.hostname.startsWith('www.')) {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.href, 301);
+    }
+
     // A locked site (staging, or production before launch) needs a Cloudflare
     // Access sign-in from an allowed email on every path.
     if (locked && !(await staffEmail(request, env, url.hostname))) {
