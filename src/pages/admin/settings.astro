@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
 import { setShippingFee, shippingZones } from '../../server/admin';
+import { buildStatusEmail, mailFrom, type MailEnv } from '../../server/mail';
 import { ANALYTICS_FIELDS, getAnalytics, saveAnalyticsField, type AnalyticsKey } from '../../server/site-settings';
 import { chooseTelegramChat, findTelegramChats, sendTelegram, telegramStatus, type TelegramChat } from '../../server/notify';
 
@@ -41,6 +42,23 @@ if (Astro.request.method === 'POST') {
     }
     if (bad.length) error = `Not saved, the format looks wrong: ${bad.join(', ')}.`;
     else return Astro.redirect('/admin/settings?saved=1', 303);
+  } else if (action === 'email-test') {
+    const mailEnv = env as unknown as MailEnv;
+    if (!mailEnv.EMAIL) error = 'Email sending is not set up on this site.';
+    else {
+      // A sample "order received" email to the signed-in staff member only.
+      const sample = buildStatusEmail(
+        'placed',
+        { reference: 'RHTEST000', lines: [{ title: 'Sample ring', size: '22', quantity: 1, lineTotalMinor: 450000 }], subtotal: 450000, shipping: 7000, discount: 0, total: 457000 },
+        { name: 'Ring Hut team', phone: '+8801725734544', districtCode: 'BD-13', address: 'Test address, Dhaka', note: '' },
+      );
+      try {
+        await mailEnv.EMAIL.send({ to: Astro.locals.staff!, from: mailFrom(mailEnv), replyTo: 'ringhut9@gmail.com', subject: `[Test] ${sample.subject}`, html: sample.html, text: sample.text });
+        note = `Test email sent to ${Astro.locals.staff}. Check the inbox (and spam folder).`;
+      } catch (e) {
+        error = `Could not send: ${String((e as Error).message ?? e).slice(0, 160)}`;
+      }
+    }
   } else if (action === 'telegram-test') {
     note = (await sendTelegram(env, env.DB, '🔔 Ring Hut: test alert. Order alerts are working.'))
       ? 'Test message sent.'
@@ -85,6 +103,16 @@ const [zones, tg, analytics] = await Promise.all([shippingZones(env.DB), telegra
       "HTML tag" method and paste the whole tag here.
     </p>
     <button class="button" type="submit">Save</button>
+  </form>
+
+  <form method="post" class="card">
+    <input type="hidden" name="action" value="email-test" />
+    <h2 class="label">Customer emails</h2>
+    <p class="muted">
+      Customers who give an email at checkout get emails when their order is received, confirmed, packed, shipped, delivered or cancelled.
+      Sent from orders@ringhutbd.com; replies go to ringhut9@gmail.com.
+    </p>
+    <button class="button button--ghost" type="submit">Send a test email to me</button>
   </form>
 
   <section class="card">

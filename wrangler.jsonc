@@ -50,9 +50,12 @@
         }
       ],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-staging" }],
+      // Order status emails (Cloudflare Email Sending, domain enabled 2 Nov 2026).
+      "send_email": [{ "name": "EMAIL" }],
       "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }],
       "vars": {
         "SHOP_NAME": "Ring Hut BD (staging)",
+        "MAIL_FROM_NAME": "Ring Hut BD (test)",
         "ENVIRONMENT": "staging",
         "ADMIN_ORIGIN": "https://preview.ringhutbd.com",
         "ACCESS_TEAM_DOMAIN": "teamfahad-commerce.cloudflareaccess.com",
@@ -78,10 +81,12 @@
         }
       ],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-prod" }],
+      "send_email": [{ "name": "EMAIL" }],
       "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }],
       "vars": {
         "SHOP_NAME": "Ring Hut BD",
         "ENVIRONMENT": "production",
+        "MAIL_FROM_NAME": "Ring Hut BD",
         "ADMIN_ORIGIN": "https://admin.ringhutbd.com",
         "ACCESS_TEAM_DOMAIN": "teamfahad-commerce.cloudflareaccess.com",
         "ACCESS_AUD": "bd5537fe70073326a7cf574acc48be1b1f39db010172fa7862fbbc6feebe081a",

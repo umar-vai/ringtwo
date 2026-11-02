@@ -7,7 +7,9 @@ import { CONTACT, whatsappUrl } from '../lib/shop';
 // Cloudflare Email Sending (the EMAIL binding). Without the binding or an
 // email address nothing is sent. Sending never breaks an order or a status change.
 
-export type MailEnv = { EMAIL?: { send(msg: Record<string, unknown>): Promise<unknown> }; CUSTOMER_DATA_KEY?: string; MAIL_FROM?: string };
+export type MailEnv = { EMAIL?: { send(msg: Record<string, unknown>): Promise<unknown> }; CUSTOMER_DATA_KEY?: string; MAIL_FROM_NAME?: string };
+
+export const mailFrom = (env: MailEnv) => ({ email: 'orders@ringhutbd.com', name: env.MAIL_FROM_NAME ?? 'Ring Hut BD' });
 
 export type MailKind = 'placed' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
 export type CancelReason = 'out_of_stock' | 'customer_request' | 'unreachable' | 'other';
@@ -123,7 +125,7 @@ export async function sendOrderEmail(env: MailEnv, db: D1Database, orderId: stri
     const mail = buildStatusEmail(kind, { ...o, lines }, customer, reason);
     await env.EMAIL.send({
       to: customer.email,
-      from: env.MAIL_FROM ?? 'Ring Hut BD <orders@ringhutbd.com>',
+      from: mailFrom(env),
       replyTo: CONTACT.email,
       subject: mail.subject,
       html: mail.html,
