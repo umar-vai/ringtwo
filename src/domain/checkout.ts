@@ -8,11 +8,13 @@ export type Customer = {
   districtCode: DistrictCode;
   address: string;
   note: string;
+  /** Optional; used only for order status emails. */
+  email?: string;
 };
 
 export type CheckoutRequest = { customer: Customer; lines: CartLine[]; couponCode?: string };
 
-export type FieldErrors = Partial<Record<'name' | 'phone' | 'districtCode' | 'address' | 'note' | 'lines' | 'coupon', string>>;
+export type FieldErrors = Partial<Record<'name' | 'phone' | 'districtCode' | 'address' | 'note' | 'email' | 'lines' | 'coupon', string>>;
 
 function cleanText(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
@@ -48,6 +50,13 @@ export function parseCheckout(input: unknown): { ok: true; value: CheckoutReques
   const note = cleanText(c.note ?? '', 300);
   if (note === null) errors.note = 'নোট খুব বড় হয়ে গেছে';
 
+  let email: string | undefined;
+  if (typeof c.email === 'string' && c.email.trim() !== '') {
+    const e = c.email.trim().toLowerCase();
+    if (e.length <= 120 && /^[^\s@<>()[\],;:"]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e)) email = e;
+    else errors.email = 'সঠিক ইমেইল দিন, অথবা ঘরটা খালি রাখুন';
+  }
+
   let lines: CartLine[] = [];
   try {
     lines = parseCartLines(body.lines);
@@ -65,7 +74,7 @@ export function parseCheckout(input: unknown): { ok: true; value: CheckoutReques
   return {
     ok: true,
     value: {
-      customer: { name: name!, phone: phone!, districtCode: c.districtCode as DistrictCode, address: address!, note: note! },
+      customer: { name: name!, phone: phone!, districtCode: c.districtCode as DistrictCode, address: address!, note: note!, ...(email ? { email } : {}) },
       lines,
       ...(couponCode ? { couponCode } : {}),
     },

@@ -5,6 +5,7 @@ import { parseCartLines } from '../domain/order';
 import { zoneForDistrict, isDistrictCode } from '../domain/bd';
 import { availableSizes, getDb, getProductBySlug, listCategories, listProducts, SORTS, type Sort } from '../server/catalog';
 import { notifyNewOrder } from '../server/notify';
+import { sendOrderEmail, type MailEnv } from '../server/mail';
 import { createOrder, isIdempotencyKey, quoteForCheckout } from '../server/orders';
 
 export const api = new Hono<{ Bindings: Env }>();
@@ -85,6 +86,7 @@ api.post('/api/orders', async (c) => {
     case 'created':
       // Alert the shop in the background; checkout does not wait for Telegram.
       c.executionCtx.waitUntil(notifyNewOrder(c.env, c.env.DB, result.orderId));
+      c.executionCtx.waitUntil(sendOrderEmail(c.env as MailEnv, c.env.DB, result.orderId, 'placed'));
       return c.json({ reference: result.reference, totalMinor: result.totalMinor }, 201);
     case 'replayed':
       return c.json({ reference: result.reference, totalMinor: result.totalMinor }, 200);

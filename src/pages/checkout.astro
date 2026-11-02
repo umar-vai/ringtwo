@@ -53,6 +53,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         </div>
 
         <div class="field">
+          <label for="email">ইমেইল (ঐচ্ছিক)</label>
+          <input id="email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="অর্ডারের আপডেট ইমেইলে পেতে" />
+          <p class="field__error" data-error="email"></p>
+        </div>
+
+        <div class="field">
           <label for="note">নোট (ঐচ্ছিক)</label>
           <input id="note" name="note" maxlength="300" />
           <p class="field__error" data-error="note"></p>
@@ -429,6 +435,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           districtCode: val('districtCode'),
           address: val('address'),
           note: val('note'),
+          email: val('email'),
         },
         lines: this.lines(),
         ...(this.coupon ? { couponCode: this.coupon } : {}),

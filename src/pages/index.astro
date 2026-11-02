@@ -9,21 +9,16 @@ import KineticBand from '../components/KineticBand.astro';
 import ReviewStrip from '../components/ReviewStrip.astro';
 import { listReviews } from '../server/reviews';
 import { imgSrcset, imgUrl } from '../lib/img';
-import { bestsellers, getDb, listProducts, stoneTiles } from '../server/catalog';
+import { bestsellers, getDb, listProducts, spotlights, stoneTiles } from '../server/catalog';
 
 const db = getDb(env.DB);
-const [stones, newIn, best, reviews] = await Promise.all([
+const [stones, newIn, best, spots, reviews] = await Promise.all([
   stoneTiles(db),
   listProducts(db, { perPage: 12, inStockOnly: true }),
   bestsellers(db, 10),
+  spotlights(db, 5),
   listReviews(env.DB, { publishedOnly: true, limit: 10 }),
 ]);
-
-// Top 5: real bestsellers once there are orders; before that, rings marked
-// featured, topped up with the newest rings. The title says which it is.
-const top5 = [...best.items];
-for (const p of newIn.items) if (top5.length < 5 && !top5.some((t) => t.id === p.id)) top5.push(p);
-const top5Title = best.fromOrders ? 'Top 5 bestsellers' : 'Top 5 picks';
 
 // Each stone tile glows in its stone's colour.
 const STONE_COLOR: Record<string, string> = {
@@ -58,7 +53,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     </ul>
   </section>
 
-  <Spotlight title={top5Title} products={top5.slice(0, 5)} />
+  <Spotlight title="Top 5 bestsellers" heading="Most loved." products={spots.bestsellers} />
 
   <section class="section container" aria-labelledby="stones-title">
     <div class="section-head">
@@ -81,9 +76,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     </ul>
   </section>
 
+  <Spotlight title="Top 5 on sale" heading="On sale now." products={spots.onSale} flip />
+
   <KineticBand />
 
   <ProductRail id="new-in" title="New in" products={newIn.items} href="/shop?sort=new" />
+
+  <Spotlight title="Top 5 finest" heading="The finest five." products={spots.finest} />
 
   <ReviewStrip reviews={reviews} />
 

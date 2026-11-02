@@ -118,3 +118,14 @@ describe('moved product links', async () => {
     expect(movedProductSlug('some-other-ring')).toBeNull();
   });
 });
+
+describe('checkout email', () => {
+  const base = { customer: { name: 'Rahim Uddin', phone: '01712345678', districtCode: 'BD-13', address: 'House 5, Road 2, Mirpur' }, lines: [{ variantId: 'v1', quantity: 1 }] };
+  it('is optional and validated', () => {
+    expect(parseCheckout(base).ok).toBe(true);
+    const ok = parseCheckout({ ...base, customer: { ...base.customer, email: ' Buyer@Gmail.com ' } });
+    expect(ok.ok && ok.value.customer.email).toBe('buyer@gmail.com');
+    const bad = parseCheckout({ ...base, customer: { ...base.customer, email: 'not-an-email' } });
+    expect(!bad.ok && bad.errors.email).toBeTruthy();
+  });
+});

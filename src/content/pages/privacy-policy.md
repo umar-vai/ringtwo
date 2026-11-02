@@ -8,14 +8,14 @@ Welcome to Ringhut (ringhutbd.com). We respect your privacy and are committed to
 
 ## 1. Information We Collect
 
-- **Order details:** When you place an order, we collect your name, mobile number, district and delivery address, and any note you add. Orders are paid by Cash on Delivery, so we do not collect card or mobile banking details on this website.
+- **Order details:** When you place an order, we collect your name, mobile number, district and delivery address, your email if you choose to give it, and any note you add. Orders are paid by Cash on Delivery, so we do not collect card or mobile banking details on this website.
 - **No accounts:** You can order without creating an account, so we do not store usernames or passwords for customers.
 - **Technical data:** Like any website, our hosting provider processes your IP address and browser type to deliver pages and keep the site secure.
 - **Usage data:** We use Google Analytics and Microsoft Clarity to understand how visitors use the site, for example which pages are viewed, which rings are added to the cart and how orders are completed. Microsoft Clarity may record how the page is scrolled and clicked; the checkout form is hidden from these recordings, so your name, phone number and address are not captured.
 
 ## 2. How We Use Your Information
 
-- **Order Fulfillment:** To confirm and deliver your order within Dhaka and beyond, and to contact you about it.
+- **Order Fulfillment:** To confirm and deliver your order within Dhaka and beyond, and to contact you about it. If you give your email, we send you emails when your order is received, confirmed, shipped, delivered or cancelled.
 - **Customer Support:** To respond to your inquiries, handle returns and size exchanges, and provide necessary assistance.
 - **Site Improvement:** To troubleshoot technical issues and improve the shopping experience.
 
@@ -24,6 +24,8 @@ Welcome to Ringhut (ringhutbd.com). We respect your privacy and are committed to
 We do not sell, rent, or trade your personal information. We only share what is necessary to operate our business:
 
 - **Courier services:** Your name, phone number and address are shared with the courier that delivers your ring.
+- **Our team on Telegram:** New order details, including your name, phone and address, are sent to a private Telegram group of Ring Hut staff so we can process orders quickly.
+- **Email delivery:** Order emails are sent through Cloudflare.
 - **Analytics providers:** Google and Microsoft receive usage data (not your order details) through the tools described above.
 - **Legal Compliance:** We may disclose your information if required to do so by law, or to protect the rights and safety of Ringhut, our customers, or others.
 

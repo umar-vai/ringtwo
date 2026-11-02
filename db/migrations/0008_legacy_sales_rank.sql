@@ -1,0 +1,1 @@
+ALTER TABLE `products` ADD `legacy_sales_rank` integer;

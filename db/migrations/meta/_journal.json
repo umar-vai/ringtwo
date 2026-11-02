@@ -57,6 +57,13 @@
       "when": 1793619354044,
       "tag": "0007_reviews_gallery",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1793621005082,
+      "tag": "0008_legacy_sales_rank",
+      "breakpoints": true
     }
   ]
 }

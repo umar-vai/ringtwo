@@ -1,10 +1,12 @@
 import { DISTRICTS, type DistrictCode } from '../domain/bd';
 import { formatBdt } from '../domain/money';
+import type { Customer } from '../domain/checkout';
+import { openCustomer } from '../domain/crypto';
 
 // New-order alerts to the owner's Telegram. The bot token is a Worker secret
 // (TELEGRAM_BOT_TOKEN, set by the owner); the chat id is chosen in the admin
-// and kept in the settings table. Messages carry no customer name, phone or
-// address: staff open the admin link to see those.
+// and kept in the settings table. Alerts include the customer's name, address
+// and phone (owner's decision, 2 Nov 2026), so the chat must stay staff only.
 
 export type NotifyEnv = { TELEGRAM_BOT_TOKEN?: string; ADMIN_ORIGIN?: string };
 export type TelegramChat = { id: string; name: string; type: string };
@@ -88,10 +90,10 @@ export async function chooseTelegramChat(env: NotifyEnv, db: D1Database, chat: T
 }
 
 /** Sends to the saved chat. Follows a group's move to a supergroup automatically. */
-export async function sendTelegram(env: NotifyEnv, db: D1Database, text: string): Promise<boolean> {
+export async function sendTelegram(env: NotifyEnv, db: D1Database, text: string, html = false): Promise<boolean> {
   const chatId = await getSetting(db, CHAT_KEY);
   if (!env.TELEGRAM_BOT_TOKEN || !chatId) return false;
-  const body = { chat_id: chatId, text, disable_web_page_preview: true };
+  const body = { chat_id: chatId, text, disable_web_page_preview: true, ...(html ? { parse_mode: 'HTML' } : {}) };
   let res = await telegram(env.TELEGRAM_BOT_TOKEN, 'sendMessage', body);
   const moved = res.parameters?.migrate_to_chat_id;
   if (!res.ok && moved) {
@@ -102,31 +104,92 @@ export async function sendTelegram(env: NotifyEnv, db: D1Database, text: string)
   return res.ok;
 }
 
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * The staff alert for a new order, laid out like the old WooCommerce
+ * "New Order" email: items, totals, payment, and the customer's name,
+ * address and phone (owner's choice, so the team can act straight away).
+ */
+export function orderAlertText(o: {
+  reference: string;
+  source: string;
+  createdAt: string;
+  lines: { title: string; size: string | null; quantity: number; lineTotalMinor: number }[];
+  subtotal: number;
+  shipping: number;
+  zone: string;
+  discount: number;
+  coupon: string | null;
+  total: number;
+  district: string;
+  customer: Customer | null;
+  adminUrl: string | null;
+}): string {
+  const date = new Date(o.createdAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const c = o.customer;
+  const phone = c?.phone.replace(/^\+88/, '');
+  return [
+    `🛒 <b>New Order: #${o.reference}</b>${o.source !== 'website' ? ` (${esc(o.source)})` : ''}`,
+    c ? `You've received the following order from <b>${esc(c.name)}</b>:` : '',
+    `<b>[Order #${o.reference}]</b> (${date})`,
+    '',
+    '<b>Product</b>',
+    ...o.lines.map((l) => `• ${esc(l.title)}${l.size ? ` – SIZE ${esc(l.size.toUpperCase())}` : ''} × ${l.quantity} = ${formatBdt(l.lineTotalMinor)}`),
+    '',
+    `Subtotal: ${formatBdt(o.subtotal)}`,
+    o.discount ? `Discount (${esc(o.coupon ?? '')}): −${formatBdt(o.discount)}` : '',
+    `Shipping: ${formatBdt(o.shipping)} (${o.zone === 'inside-dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'})`,
+    'Payment method: Cash on delivery',
+    `<b>Total: ${formatBdt(o.total)}</b>`,
+    '',
+    '<b>Billing address</b>',
+    c ? esc(c.name) : '(customer details could not be read)',
+    c ? esc(c.address) : '',
+    esc(o.district),
+    phone ? `📞 ${phone}` : '',
+    c?.email ? `✉️ ${esc(c.email)}` : '',
+    c?.note ? `📝 ${esc(c.note)}` : '',
+    o.adminUrl ? `\n<a href="${o.adminUrl}">Open order in admin</a>` : '',
+  ]
+    .filter((line, i, all) => line !== '' || (all[i - 1] !== '' && i > 0))
+    .join('\n');
+}
+
 /** Builds and sends the alert for one order. Never throws: an alert must not break checkout. */
-export async function notifyNewOrder(env: NotifyEnv, db: D1Database, orderId: string) {
+export async function notifyNewOrder(env: NotifyEnv & { CUSTOMER_DATA_KEY?: string }, db: D1Database, orderId: string) {
   try {
     const order = await db
       .prepare(
-        `SELECT reference, source, total_minor AS total, discount_minor AS discount, district_code AS district, coupon_code AS coupon
+        `SELECT reference, source, created_at AS createdAt, subtotal_minor AS subtotal, shipping_minor AS shipping,
+                shipping_zone AS zone, discount_minor AS discount, coupon_code AS coupon, total_minor AS total,
+                district_code AS district, customer_cipher AS cipher
          FROM orders WHERE id = ?`,
       )
       .bind(orderId)
-      .first<{ reference: string; source: string; total: number; discount: number; district: DistrictCode; coupon: string | null }>();
+      .first<{
+        reference: string; source: string; createdAt: string; subtotal: number; shipping: number; zone: string;
+        discount: number; coupon: string | null; total: number; district: DistrictCode; cipher: string;
+      }>();
     if (!order) return;
     const { results: lines } = await db
-      .prepare('SELECT title, ring_size AS size, quantity FROM order_lines WHERE order_id = ? ORDER BY line_no')
+      .prepare('SELECT title, ring_size AS size, quantity, line_total_minor AS lineTotalMinor FROM order_lines WHERE order_id = ? ORDER BY line_no')
       .bind(orderId)
-      .all<{ title: string; size: string | null; quantity: number }>();
-    const text = [
-      `🛒 নতুন অর্ডার ${order.reference}${order.source !== 'website' ? ` (${order.source})` : ''}`,
-      ...lines.map((l) => `• ${l.title}${l.size ? `, সাইজ ${l.size}` : ''} × ${l.quantity}`),
-      `মোট (COD): ${formatBdt(order.total)}${order.discount ? ` · কুপন ${order.coupon}` : ''}`,
-      `জেলা: ${DISTRICTS[order.district] ?? order.district}`,
-      env.ADMIN_ORIGIN ? `${env.ADMIN_ORIGIN}/admin/orders/${order.reference}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-    await sendTelegram(env, db, text);
+      .all<{ title: string; size: string | null; quantity: number; lineTotalMinor: number }>();
+    let customer: Customer | null = null;
+    try {
+      customer = await openCustomer(order.cipher, orderId, env.CUSTOMER_DATA_KEY);
+    } catch {
+      // Still send the order; staff can open it in the admin.
+    }
+    const text = orderAlertText({
+      ...order,
+      lines,
+      district: DISTRICTS[order.district] ?? order.district,
+      customer,
+      adminUrl: env.ADMIN_ORIGIN ? `${env.ADMIN_ORIGIN}/admin/orders/${order.reference}` : null,
+    });
+    await sendTelegram(env, db, text, true);
   } catch (err) {
     console.error('telegram notify failed', err);
   }

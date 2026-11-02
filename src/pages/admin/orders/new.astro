@@ -6,6 +6,7 @@ import { parseCheckout } from '../../../domain/checkout';
 import { formatBdt } from '../../../domain/money';
 import { searchSellable } from '../../../server/admin';
 import { createOrder, type OrderSource } from '../../../server/orders';
+import { sendOrderEmail, type MailEnv } from '../../../server/mail';
 
 // Manual orders for sales over WhatsApp, Messenger or in person. Same rules
 // as the website: server prices, stock checks, one order per submission.
@@ -27,6 +28,7 @@ if (Astro.request.method === 'POST') {
       districtCode: form.get('districtCode'),
       address: form.get('address'),
       note: form.get('note') ?? '',
+      email: form.get('email') ?? '',
     },
     lines,
   });
@@ -34,7 +36,10 @@ if (Astro.request.method === 'POST') {
   if (!parsed.ok) error = Object.values(parsed.errors).join(' · ');
   else {
     const result = await createOrder(env.DB, env, parsed.value, String(form.get('key')), { source, actor: Astro.locals.staff! });
-    if (result.status === 'created' || result.status === 'replayed') return Astro.redirect(`/admin/orders/${result.reference}?saved=1`, 303);
+    if (result.status === 'created' || result.status === 'replayed') {
+      const mail = result.status === 'created' ? await sendOrderEmail(env as MailEnv, env.DB, result.orderId, 'placed') : 'off';
+      return Astro.redirect(`/admin/orders/${result.reference}?saved=1&mail=${mail}`, 303);
+    }
     error =
       result.status === 'unavailable'
         ? 'Some sizes no longer have enough stock. Search again.'
@@ -107,6 +112,7 @@ const key = fields.key || crypto.randomUUID().replace(/-/g, '');
         </select>
       </label>
       <label>Address <textarea name="address" rows="2" required>{fields.address ?? ''}</textarea></label>
+      <label>Email (optional, for status emails) <input name="email" type="email" value={fields.email ?? ''} /></label>
       <label>Note <input name="note" value={fields.note ?? ''} /></label>
     </section>
     <p class="muted">Price and delivery charge are calculated by the system, the same as on the website. Stock is taken immediately.</p>

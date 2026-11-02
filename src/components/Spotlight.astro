@@ -7,20 +7,23 @@ import { imgSrcset, imgUrl } from '../lib/img';
 // Turns by itself, swipes on phones, pauses on hover and for reduced motion.
 interface Props {
   title: string;
+  heading: string;
   products: ProductCard[];
+  /** Photo on the right instead of the left, so stacked spotlights alternate. */
+  flip?: boolean;
 }
-const { title, products } = Astro.props;
+const { title, heading, products, flip = false } = Astro.props;
 const items = products.filter((p) => p.images[0]).slice(0, 5);
 ---
 
 {
   items.length > 1 && (
-    <spotlight-slider class="spot" aria-roledescription="carousel" aria-label={title}>
+    <spotlight-slider class:list={['spot', { 'spot--flip': flip }]} aria-roledescription="carousel" aria-label={title}>
       <div class="spot__glow" aria-hidden="true" />
       <div class="container spot__inner">
         <div class="spot__head">
           <p class="label">{title}</p>
-          <h2 class="display display-md">The five to wear now.</h2>
+          <h2 class="display display-md">{heading}</h2>
         </div>
 
         <div class="spot__stage">
@@ -35,7 +38,15 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
                 <div class="spot__copy">
                   <span class="spot__rank" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                   <h3 class="spot__name">{p.title}</h3>
-                  <p class="spot__price">{formatBdt(p.minPriceMinor)}</p>
+                  <p class="spot__price">
+                    {formatBdt(p.minPriceMinor)}
+                    {p.compareAtMinor && p.compareAtMinor > p.minPriceMinor && (
+                      <>
+                        <s class="spot__was">{formatBdt(p.compareAtMinor)}</s>
+                        <span class="spot__off">{Math.round((1 - p.minPriceMinor / p.compareAtMinor) * 100)}% off</span>
+                      </>
+                    )}
+                  </p>
                   {sizes.length > 0 && <p class="spot__sizes muted">Sizes in stock: {sizes.slice(0, 8).join(', ')}{sizes.length > 8 ? '…' : ''}</p>}
                   <a class="button" href={`/product/${p.slug}`} tabindex={i === 0 ? undefined : -1}>Shop this ring</a>
                 </div>
@@ -152,12 +163,32 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     text-transform: uppercase;
   }
   .spot__price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
     font-size: 1.5rem;
     font-weight: 600;
+    color: var(--gold-300);
+  }
+  .spot__was {
+    font-size: var(--text-base);
+    color: var(--silver-500);
+    font-weight: 400;
+  }
+  .spot__off {
+    padding: 0.15rem 0.6rem 0.05rem;
+    border-radius: 2rem;
     background: var(--gradient-gold);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--ink-950);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    animation: pulse 2.4s var(--ease) infinite;
+  }
+  @keyframes pulse {
+    50% {
+      box-shadow: 0 0 0 6px rgb(226 192 124 / 0.18);
+    }
   }
   .spot__name,
   .spot__price,
@@ -224,7 +255,17 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     }
   }
 
+  .spot--flip .spot__glow {
+    right: auto;
+    left: -20vmax;
+  }
   @media (min-width: 64rem) {
+    .spot--flip .spot__slide {
+      grid-template-columns: 1fr minmax(0, 0.9fr);
+    }
+    .spot--flip .spot__media {
+      order: 2;
+    }
     .spot__media {
       max-height: 70svh;
     }
@@ -235,7 +276,8 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .spot__glow {
+    .spot__glow,
+    .spot__off {
       animation: none;
     }
     .spot__slide,

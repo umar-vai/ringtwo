@@ -50,6 +50,9 @@ export const products = sqliteTable(
     compareAtMinor: integer('compare_at_minor'),
     inStock: integer('in_stock', { mode: 'boolean' }).notNull().default(false),
     legacyWooId: integer('legacy_woo_id').unique(),
+    // Rank by units sold on the old WooCommerce shop (1 = most sold). Used for
+    // bestsellers until this shop has enough orders of its own.
+    legacySalesRank: integer('legacy_sales_rank'),
     publishedAt: text('published_at'),
     createdAt: timestamp('created_at'),
     updatedAt: timestamp('updated_at').$onUpdate(() => new Date().toISOString()),

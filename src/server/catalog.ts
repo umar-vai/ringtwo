@@ -211,6 +211,36 @@ export async function bestsellers(db: Db, limit = 8): Promise<{ items: ProductCa
   return { items, fromOrders: false };
 }
 
+/**
+ * Five lists for the homepage spotlights, each from real data:
+ * - bestsellers: this shop's orders once there are enough, otherwise the
+ *   units-sold ranking carried over from the WooCommerce shop;
+ * - onSale: rings with a sale price, biggest discount first;
+ * - finest: the most expensive rings.
+ * Only rings you can buy right now.
+ */
+export async function spotlights(db: Db, limit = 5) {
+  const inStock = and(eq(s.products.status, 'active'), eq(s.products.inStock, true));
+  const own = await bestsellers(db, limit);
+  const [legacy, onSale, finest] = await Promise.all([
+    own.fromOrders
+      ? Promise.resolve([])
+      : db.select(cardColumns).from(s.products).where(and(inStock, sql`${s.products.legacySalesRank} IS NOT NULL`)).orderBy(asc(s.products.legacySalesRank)).limit(limit),
+    db
+      .select(cardColumns)
+      .from(s.products)
+      .where(and(inStock, sql`${s.products.compareAtMinor} > ${s.products.minPriceMinor}`))
+      .orderBy(desc(sql`(${s.products.compareAtMinor} - ${s.products.minPriceMinor}) * 1.0 / ${s.products.compareAtMinor}`), asc(s.products.id))
+      .limit(limit),
+    db.select(cardColumns).from(s.products).where(inStock).orderBy(desc(s.products.minPriceMinor), asc(s.products.id)).limit(limit),
+  ]);
+  return {
+    bestsellers: own.fromOrders ? own.items : await withCardDetails(db, legacy),
+    onSale: await withCardDetails(db, onSale),
+    finest: await withCardDetails(db, finest),
+  };
+}
+
 /** Stone categories with one real product photo each, for the homepage tiles. */
 export async function stoneTiles(db: Db) {
   const stones = await listCategories(db, 'stone');

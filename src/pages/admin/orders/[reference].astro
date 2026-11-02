@@ -6,6 +6,7 @@ import { canTransition, type OrderStatus } from '../../../domain/order';
 import { ORDER_STATUSES } from '../../../db/schema';
 import { getOrder } from '../../../server/admin';
 import { transitionOrder } from '../../../server/orders';
+import { CANCEL_REASONS, sendOrderEmail, type CancelReason, type MailEnv, type MailKind } from '../../../server/mail';
 
 const reference = Astro.params.reference ?? '';
 let error = '';
@@ -15,11 +16,18 @@ if (Astro.request.method === 'POST') {
   const from = String(form.get('from')) as OrderStatus;
   const to = String(form.get('to')) as OrderStatus;
   const version = Number(form.get('version'));
-  const note = String(form.get('note') ?? '').trim().slice(0, 300) || null;
+  const reasonRaw = String(form.get('reason') ?? 'other');
+  const reason = (reasonRaw in CANCEL_REASONS ? reasonRaw : 'other') as CancelReason;
+  const typed = String(form.get('note') ?? '').trim().slice(0, 250);
+  // The cancel reason is kept in the order history with any typed note.
+  const note = (to === 'cancelled' ? [CANCEL_REASONS[reason], typed].filter(Boolean).join(': ') : typed) || null;
   const order = await env.DB.prepare('SELECT id FROM orders WHERE reference = ?').bind(reference).first<{ id: string }>();
   if (order && (ORDER_STATUSES as readonly string[]).includes(to)) {
     const result = await transitionOrder(env.DB, order.id, from, to, version, Astro.locals.staff!, note);
-    if (result.status === 'ok') return Astro.redirect(`/admin/orders/${reference}?saved=1`, 303);
+    if (result.status === 'ok') {
+      const sent = form.get('notify') === 'on' ? await sendOrderEmail(env as MailEnv, env.DB, order.id, to as MailKind, to === 'cancelled' ? reason : undefined) : 'off';
+      return Astro.redirect(`/admin/orders/${reference}?saved=1&mail=${sent}`, 303);
+    }
     error = result.status === 'stale' ? 'Someone else changed this order. The page has been refreshed; check and try again.' : 'That status change is not allowed.';
   }
 }
@@ -29,12 +37,20 @@ if (!order) return new Response('Order not found', { status: 404 });
 const next = ORDER_STATUSES.filter((s) => canTransition(order.status, s));
 const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
 const phoneLocal = order.customer?.phone.replace(/^\+88/, '');
+const mailNote = {
+  sent: 'Email sent to the customer.',
+  no_email: '',
+  not_configured: 'Status saved. Email is not set up yet, so no email was sent.',
+  failed: 'Status saved, but the email could not be sent.',
+  off: '',
+}[Astro.url.searchParams.get('mail') ?? 'off'];
 ---
 
 <Admin title={`Order ${order.reference}`}>
   <p><a href="/admin/orders">← Orders</a></p>
   <h1>{order.reference} <span class="pill">{order.status}</span>{order.source !== 'website' && <span class="pill">via {order.source}</span>}</h1>
   {error && <p class="pill pill--warn" role="alert">{error}</p>}
+  {mailNote && <p class="pill" role="status">{mailNote}</p>}
 
   <div class="grid">
     <section>
@@ -46,6 +62,7 @@ const phoneLocal = order.customer?.phone.replace(/^\+88/, '');
             <dt>Phone</dt><dd><a href={`tel:${order.customer.phone}`}>{phoneLocal}</a></dd>
             <dt>District</dt><dd>{order.district}</dd>
             <dt>Address</dt><dd>{order.customer.address}</dd>
+            {order.customer.email && <><dt>Email</dt><dd><a href={`mailto:${order.customer.email}`}>{order.customer.email}</a></dd></>}
             {order.customer.note && <><dt>Note</dt><dd>{order.customer.note}</dd></>}
           </dl>
         ) : (
@@ -61,7 +78,19 @@ const phoneLocal = order.customer?.phone.replace(/^\+88/, '');
           <form method="post" class="status-form">
             <input type="hidden" name="from" value={order.status} />
             <input type="hidden" name="version" value={order.version} />
-            <input name="note" placeholder="Note (optional), e.g. courier tracking" maxlength="300" />
+            <input name="note" placeholder="Note (optional), e.g. courier tracking" maxlength="250" />
+            {next.includes('cancelled') && (
+              <label class="reason">
+                If cancelling, why?
+                <select name="reason">
+                  {Object.entries(CANCEL_REASONS).map(([k, v]) => <option value={k}>{v}</option>)}
+                </select>
+              </label>
+            )}
+            <label class="notify">
+              <input type="checkbox" name="notify" checked={Boolean(order.customer?.email)} disabled={!order.customer?.email} />
+              {order.customer?.email ? 'Email the customer about this change' : 'No email address on this order'}
+            </label>
             <div class="status-buttons">
               {next.map((s) => (
                 <button class={s === 'cancelled' ? 'button button--ghost' : 'button'} name="to" value={s} type="submit">
@@ -143,6 +172,13 @@ const phoneLocal = order.customer?.phone.replace(/^\+88/, '');
   .status-form {
     display: grid;
     gap: var(--space-3);
+  }
+  .reason,
+  .notify {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    flex-wrap: wrap;
   }
   .status-buttons {
     display: flex;

@@ -68,28 +68,38 @@ describe('telegram alerts', () => {
     expect(await findTelegramChats({})).toEqual({ ok: false, reason: 'no_token' });
   });
 
-  it('sends order details without customer name, phone or address', async () => {
+  it('sends the order like the old WooCommerce email, with customer details, safely escaped', async () => {
     await db.batch([
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('telegram_chat_id', '222')"),
       db.prepare("INSERT OR IGNORE INTO products (id, slug, title, status, in_stock) VALUES ('np1','notify-ring','Notify Onyx Ring','active',1)"),
-      db.prepare("INSERT OR IGNORE INTO variants (id, product_id, sku, ring_size, price_minor, stock) VALUES ('nv1','np1','NT-22','22',450000,5)"),
+      db.prepare("INSERT OR IGNORE INTO variants (id, product_id, sku, ring_size, price_minor, stock) VALUES ('nv1','np1','NT-22','US 12',450000,5)"),
     ]);
     const r = await createOrder(
       db,
       env,
-      { customer: { name: 'Secret Name', phone: '+8801799999999', districtCode: 'BD-10', address: 'Secret Road 7', note: '' }, lines: [{ variantId: 'nv1', quantity: 2 }] },
+      {
+        customer: { name: 'Nur <b>Dalim</b>', phone: '+8801799999999', districtCode: 'BD-09', address: 'Sarkarbari, Matlab Uttar', note: '', email: 'nur@example.com' },
+        lines: [{ variantId: 'nv1', quantity: 2 }],
+      },
       `notify-test-${crypto.randomUUID()}`,
     );
     if (r.status !== 'created') throw new Error('setup');
     const sent = mockTelegram();
-    await notifyNewOrder(tgEnv, db, r.orderId);
-    const text = String(sent[0]!.body.text);
-    expect(text).toContain(r.reference);
-    expect(text).toContain('Notify Onyx Ring, সাইজ 22 × 2');
-    expect(text).toContain('Tk 9,130');
-    expect(text).toContain('Chattogram');
+    await notifyNewOrder({ ...tgEnv, CUSTOMER_DATA_KEY: env.CUSTOMER_DATA_KEY }, db, r.orderId);
+    const body = sent[0]!.body;
+    const text = String(body.text);
+    expect(body.parse_mode).toBe('HTML');
+    expect(text).toContain(`<b>New Order: #${r.reference}</b>`);
+    expect(text).toContain('from <b>Nur &lt;b&gt;Dalim&lt;/b&gt;</b>');
+    expect(text).toContain('Notify Onyx Ring – SIZE US 12 × 2 = Tk 9,000');
+    expect(text).toContain('Shipping: Tk 130 (Outside Dhaka)');
+    expect(text).toContain('Payment method: Cash on delivery');
+    expect(text).toContain('<b>Total: Tk 9,130</b>');
+    expect(text).toContain('Sarkarbari, Matlab Uttar');
+    expect(text).toContain('Chandpur');
+    expect(text).toContain('📞 01799999999');
+    expect(text).toContain('✉️ nur@example.com');
     expect(text).toContain(`https://admin.example.com/admin/orders/${r.reference}`);
-    expect(text).not.toMatch(/Secret|8801799999999/);
   });
 
   it('never throws when Telegram is down', async () => {
