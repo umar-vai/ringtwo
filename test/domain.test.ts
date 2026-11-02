@@ -3,6 +3,7 @@ import { DISTRICTS, normalizeBdMobile, zoneForDistrict } from '../src/domain/bd'
 import { parseCheckout } from '../src/domain/checkout';
 import { hmacHex, openCustomer, sealCustomer } from '../src/domain/crypto';
 import { formatBdt } from '../src/domain/money';
+import { isLegacySpamPath } from '../src/lib/legacy-paths';
 import { canTransition, parseCartLines, quoteCart, restocksOn, type PricedVariant } from '../src/domain/order';
 
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
@@ -94,5 +95,16 @@ describe('crypto', () => {
   it('refuses to run without proper secrets', async () => {
     await expect(sealCustomer(customer, 'o', undefined)).rejects.toThrow();
     await expect(hmacHex('short', 'x')).rejects.toThrow();
+  });
+});
+
+describe('legacy spam paths', () => {
+  it('flags old WordPress and PHP spam URLs only', () => {
+    for (const p of ['/manga.php', '/sushi.php', '/wp-login.php', '/wp-content/uploads/x.jpg', '/xmlrpc.php', '/Manga.PHP']) {
+      expect(isLegacySpamPath(p)).toBe(true);
+    }
+    for (const p of ['/', '/shop', '/product/black-onyx-ring', '/sitemap.xml', '/img/products/a-400.webp', '/about']) {
+      expect(isLegacySpamPath(p)).toBe(false);
+    }
   });
 });

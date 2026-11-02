@@ -1,6 +1,7 @@
 import { handle } from '@astrojs/cloudflare/handler';
 import { api } from './api';
 import { staffEmail } from './server/auth';
+import { isLegacySpamPath } from './lib/legacy-paths';
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -28,6 +29,13 @@ export default {
     if (locked && !(await staffEmail(request, env, url.hostname))) {
       return new Response('Private site.', {
         status: 403,
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex', ...SECURITY_HEADERS },
+      });
+    }
+
+    if (isLegacySpamPath(url.pathname)) {
+      return new Response('Gone', {
+        status: 410,
         headers: { 'content-type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex', ...SECURITY_HEADERS },
       });
     }
