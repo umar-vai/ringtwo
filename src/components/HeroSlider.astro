@@ -100,7 +100,7 @@ const slides = [
     z-index: 1;
   }
 
-  /* Phones: full photo on top, words on the dark area below it. */
+  /* Phones: full photo on top; the words start on its darkened lower part. */
   .slide__media {
     position: relative;
     aspect-ratio: 4 / 3;
@@ -110,7 +110,7 @@ const slides = [
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(to top, var(--ink-950), transparent 35%);
+    background: linear-gradient(to top, var(--ink-950) 8%, rgb(10 10 11 / 0.55) 38%, transparent 65%);
   }
   .slide__photo {
     position: relative;
@@ -133,8 +133,8 @@ const slides = [
     display: grid;
     justify-items: start;
     gap: var(--space-4);
-    margin-top: calc(var(--space-7) * -1);
-    padding-bottom: var(--space-8);
+    margin-top: -5.5rem;
+    padding-bottom: var(--space-7);
   }
   .slide__kicker {
     color: var(--silver-300);
@@ -255,16 +255,25 @@ const slides = [
       width: calc(100% + 80px);
       height: calc(100% + 80px);
       object-fit: cover;
-      filter: blur(36px) brightness(0.45) saturate(0.8);
+      filter: blur(40px) brightness(0.6) saturate(0.9);
     }
-    /* The whole banner photo, never cropped, on the right; words on the left. */
+    /* The whole banner photo at its own size on the right, its left edge
+       melting into the blurred fill so the slide reads as one picture. */
     .slide__photo {
-      object-fit: contain;
-      object-position: right center;
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: auto;
+      max-width: none;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: right center;
+      -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 32%);
+      mask-image: linear-gradient(to right, transparent 0%, #000 32%);
     }
     .slide__media::after {
       background:
-        linear-gradient(to right, rgb(10 10 11 / 0.85), transparent 55%),
+        linear-gradient(to right, rgb(10 10 11 / 0.7), rgb(10 10 11 / 0.25) 45%, transparent 65%),
         linear-gradient(to top, var(--ink-950), transparent 30%);
     }
     .slide__copy {

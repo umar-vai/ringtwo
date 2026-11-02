@@ -93,10 +93,17 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
       transform: translate(-12vmax, 10vmax) scale(1.1);
     }
   }
+  /* Heading on top; below it the ring on show and, beside it, a column of
+     the five rings with a bar that fills while each one is on show. */
   .spot__inner {
     position: relative;
     display: grid;
-    gap: var(--space-6);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-6) var(--space-4);
+    align-items: start;
+  }
+  .spot__head {
+    grid-column: 1 / -1;
   }
   .spot__stage {
     display: grid;
@@ -217,15 +224,15 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
 
   .spot__thumbs {
     display: flex;
+    flex-direction: column;
     gap: var(--space-2);
-    overflow-x: auto;
-    scrollbar-width: none;
   }
   .spot__thumbs button {
     flex: none;
     display: grid;
-    gap: var(--space-1);
-    width: 4rem;
+    grid-template-columns: 3px 1fr;
+    gap: 6px;
+    width: 3.6rem;
     opacity: 0.5;
     transition: opacity var(--duration) var(--ease);
   }
@@ -234,20 +241,23 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     opacity: 1;
   }
   .spot__thumbs img {
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 3 / 4;
     object-fit: cover;
     background: var(--color-photo);
   }
   .spot__bar {
-    height: 2px;
+    order: -1;
+    width: 3px;
+    border-radius: 2px;
     background: var(--ink-700);
   }
   .spot__bar span {
     display: block;
     height: 100%;
-    background: var(--gold-300);
-    transform: scaleX(0);
-    transform-origin: left;
+    border-radius: 2px;
+    background: var(--gradient-gold);
+    transform: scaleY(0);
+    transform-origin: top;
   }
   [aria-current='true'] .spot__bar span {
     animation: spotfill var(--spot-time) linear forwards;
@@ -257,7 +267,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
   }
   @keyframes spotfill {
     to {
-      transform: scaleX(1);
+      transform: scaleY(1);
     }
   }
 
@@ -266,6 +276,24 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     left: -20vmax;
   }
   @media (min-width: 64rem) {
+    .spot__thumbs {
+      align-self: center;
+    }
+    .spot__thumbs button {
+      width: 4.5rem;
+    }
+    /* Flipped sections keep the ring list on the left. */
+    .spot--flip .spot__inner {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .spot--flip .spot__thumbs {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .spot--flip .spot__stage {
+      grid-column: 2;
+      grid-row: 2;
+    }
     .spot--flip .spot__slide {
       grid-template-columns: 1fr minmax(0, 0.9fr);
     }
@@ -300,7 +328,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
       animation: none !important;
     }
     [aria-current='true'] .spot__bar span {
-      transform: scaleX(1);
+      transform: scaleY(1);
     }
   }
 </style>
