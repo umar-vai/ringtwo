@@ -4,6 +4,7 @@ import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
 import ProductRail from '../../components/ProductRail.astro';
 import SizeGuide from '../../components/SizeGuide.astro';
+import { whatsappUrl } from '../../lib/shop';
 import { formatBdt } from '../../domain/money';
 import { imgSrcset, imgUrl } from '../../lib/img';
 import { getDb, getProductBySlug, listProducts } from '../../server/catalog';
@@ -25,6 +26,7 @@ const onSale = product.compareAtMinor !== null && product.compareAtMinor > produ
 const priceLabel = product.minPriceMinor === product.maxPriceMinor ? formatBdt(product.minPriceMinor) : `From ${formatBdt(product.minPriceMinor)}`;
 const image = product.images[0];
 const url = new URL(`/product/${product.slug}`, Astro.site).href;
+const waMessage = `আসসালামু আলাইকুম, এই রিংটা নিয়ে জানতে চাই: ${product.title} ${url}`;
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -53,6 +55,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
   title={`${product.title} | Ring Hut BD`}
   description={product.description.slice(0, 155) || `${product.title}. 925 sterling silver, Cash on Delivery across Bangladesh.`}
   image={image ? imgUrl(image.r2Key, 1200) : undefined}
+  whatsapp={waMessage}
 >
   <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
 
@@ -158,7 +161,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
               </button>
             )
           }
-          <p class="buy__help" lang="bn">সাইজ নিয়ে নিশ্চিত না? অর্ডারের আগে আমাদের মেসেজ দিন, আমরা মাপ বুঝিয়ে দেব।</p>
+          <p class="buy__help" lang="bn">সাইজ নিয়ে নিশ্চিত না? অর্ডারের আগে <a href={whatsappUrl(waMessage)} target="_blank" rel="noopener">WhatsApp এ মেসেজ দিন</a>, আমরা মাপ বুঝিয়ে দেব।</p>
         </buy-box>
 
         <ul class="perks">
@@ -373,6 +376,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
   .buy__help {
     font-size: var(--text-sm);
     color: var(--color-text-muted);
+  }
+  .buy__help a {
+    color: var(--color-text);
+    text-decoration: underline;
   }
 
   .perks {

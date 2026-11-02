@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
-import { CONTACT } from '../lib/shop';
+import { CONTACT, whatsappUrl } from '../lib/shop';
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=86400');
 ---
@@ -21,6 +21,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=86400
           </li>
         ))
       }
+      <li>
+        <Icon name="phone" />
+        <a href={whatsappUrl()} target="_blank" rel="noopener">WhatsApp: +880 1725-734544</a>
+      </li>
       <li>
         <Icon name="mail" />
         <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>

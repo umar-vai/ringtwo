@@ -3,16 +3,20 @@ import '../styles/base.css';
 import Header from '../components/Header.astro';
 import Drawers from '../components/Drawers.astro';
 import Footer from '../components/Footer.astro';
+import WhatsAppButton from '../components/WhatsAppButton.astro';
 
 interface Props {
   title: string;
   description?: string;
   image?: string;
+  /** Pre-filled WhatsApp message; false hides the floating button. */
+  whatsapp?: string | false;
 }
 const {
   title,
   description = 'Turkish 925 sterling silver rings for men. Aqeeq, Black Onyx, Zircon. Cash on Delivery across Bangladesh.',
   image,
+  whatsapp,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
@@ -43,6 +47,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     </main>
     <Footer />
     <Drawers />
+    {whatsapp !== false && <WhatsAppButton message={whatsapp} />}
     <script>
       // Reveal sections as they scroll into view, once.
       const io = new IntersectionObserver(

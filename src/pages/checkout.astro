@@ -8,7 +8,7 @@ const districts = Object.entries(DISTRICTS).sort(([a, x], [b, y]) => (a === 'BD-
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 
-<Base title="Checkout | Ring Hut BD">
+<Base title="Checkout | Ring Hut BD" whatsapp={false}>
   <meta slot="head" name="robots" content="noindex" />
   <div class="container checkout">
     <h1 class="display display-md">Checkout</h1>
