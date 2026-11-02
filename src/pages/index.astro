@@ -9,17 +9,18 @@ import HeroSlider from '../components/HeroSlider.astro';
 import Spotlight from '../components/Spotlight.astro';
 import KineticBand from '../components/KineticBand.astro';
 import ReviewStrip from '../components/ReviewStrip.astro';
-import { listReviews } from '../server/reviews';
+import { listGallery, listReviews } from '../server/reviews';
 import { imgSrcset, imgUrl } from '../lib/img';
 import { bestsellers, getDb, listProducts, spotlights, stoneTiles } from '../server/catalog';
 
 const db = getDb(env.DB);
-const [stones, newIn, best, spots, reviews, tabNew, tabTop, tabSale] = await Promise.all([
+const [stones, newIn, best, spots, reviews, gallery, tabNew, tabTop, tabSale] = await Promise.all([
   stoneTiles(db),
   listProducts(db, { perPage: 12, inStockOnly: true }),
   bestsellers(db, 10),
   spotlights(db, 5),
   listReviews(env.DB, { publishedOnly: true, limit: 10 }),
+  listGallery(env.DB, { publishedOnly: true }),
   listProducts(db, { ...PRODUCT_TABS.new.query, perPage: 8 }),
   listProducts(db, { ...PRODUCT_TABS.top.query, perPage: 8 }),
   listProducts(db, { ...PRODUCT_TABS.sale.query, perPage: 8 }),
@@ -91,7 +92,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 
   <Spotlight title="Top 5 finest" heading="The finest five." products={spots.finest} />
 
-  <ReviewStrip reviews={reviews} />
+  <ReviewStrip reviews={reviews} gallery={gallery} />
 
   <section class="statement">
     <div class="container statement__inner" data-reveal>

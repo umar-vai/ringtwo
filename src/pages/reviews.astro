@@ -15,24 +15,29 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
     <p class="label"><a href="/">Home</a> / Reviews</p>
     <h1 class="display display-lg" data-reveal>Happy customers.</h1>
     <p class="muted" lang="bn">যারা Ring Hut থেকে রিং নিয়েছেন, তাদের নিজেদের কথা আর ছবি।</p>
+    <nav class="jump" aria-label="On this page">
+      <a href="#reviews">Reviews{reviews.length > 0 && ` (${reviews.length})`}</a>
+      <a href="#gallery">Customer photos{gallery.length > 0 && ` (${gallery.length})`}</a>
+    </nav>
   </section>
 
   {
     reviews.length > 0 ? (
-      <section class="container reviews" aria-label="Reviews">
+      <section class="container reviews" id="reviews" aria-label="Reviews">
         {reviews.map((r) => <ReviewCard review={r} />)}
       </section>
     ) : (
-      <section class="container empty">
+      <section class="container empty" id="reviews">
         <p lang="bn">রিভিউ শিগগিরই যোগ হবে।</p>
       </section>
     )
   }
 
+  <section class="container gallery-wrap" id="gallery" aria-labelledby="gallery-title">
+    <h2 id="gallery-title" class="display display-md" data-reveal>Worn by you.</h2>
+    {gallery.length === 0 && <p class="empty" lang="bn">কাস্টমারদের ছবি শিগগিরই যোগ হবে।</p>}
   {
     gallery.length > 0 && (
-      <section class="container gallery-wrap" id="gallery" aria-labelledby="gallery-title">
-        <h2 id="gallery-title" class="display display-md" data-reveal>Worn by you.</h2>
         <ul class="gallery" data-reveal-stagger>
           {gallery.map((g, i) => (
             <li>
@@ -42,9 +47,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
             </li>
           ))}
         </ul>
-      </section>
     )
   }
+  </section>
 
   <section class="container share">
     <p lang="bn">আপনার রিংয়ের ছবি বা অভিজ্ঞতা আমাদের পাঠান, আমরা এখানে যোগ করে দেব।</p>
@@ -73,6 +78,26 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
     gap: var(--space-3);
     padding-top: var(--space-6);
     margin-bottom: var(--space-6);
+  }
+  .jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .jump a {
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-line);
+    border-radius: 2rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--gold-200);
+  }
+  .jump a:hover {
+    border-color: var(--gold-300);
+  }
+  #reviews,
+  #gallery {
+    scroll-margin-top: calc(var(--header-height) + var(--space-4));
   }
   .reviews {
     columns: 1;

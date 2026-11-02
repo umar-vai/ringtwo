@@ -181,6 +181,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
           <li><Icon name="cash" size={20} /> Cash on Delivery, <span lang="bn">পণ্য হাতে পেয়ে টাকা দিন</span></li>
           <li><Icon name="truck" size={20} /> Home delivery across Bangladesh</li>
           <li><Icon name="shield" size={20} /> Real 925 sterling silver</li>
+          <li><Icon name="star" size={20} /> <a href="/reviews">Customer reviews and photos</a></li>
         </ul>
 
         {
@@ -453,6 +454,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     display: flex;
     gap: var(--space-2);
     align-items: center;
+  }
+  .perks a {
+    color: var(--gold-200);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .size-dialog {
     width: min(34rem, 100vw);

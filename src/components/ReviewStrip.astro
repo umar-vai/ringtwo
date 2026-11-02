@@ -1,31 +1,60 @@
 ---
-import type { Review } from '../server/reviews';
+import type { GalleryItem, Review } from '../server/reviews';
+import { imgSrcset, imgUrl } from '../lib/img';
 import ReviewCard from './ReviewCard.astro';
 
-// Real reviews only, gliding slowly across the page. Hidden when there are none.
+// Real reviews gliding slowly across the page, then a row of customer photos.
+// Each part shows only when it has content; with neither, a short line still
+// points people to the reviews page.
 interface Props {
   reviews: Review[];
+  gallery: GalleryItem[];
 }
-const { reviews } = Astro.props;
+const { reviews, gallery } = Astro.props;
 const loop = reviews.length >= 3;
+const photos = gallery.slice(0, 8);
 ---
 
-{
-  reviews.length > 0 && (
-    <section class="section strip" aria-labelledby="strip-title">
-      <div class="container section-head" data-reveal>
-        <h2 id="strip-title" class="display display-md">Worn and loved.</h2>
-        <a href="/reviews">All reviews</a>
-      </div>
+<section class="section strip" aria-labelledby="strip-title">
+  <div class="container section-head" data-reveal>
+    <h2 id="strip-title" class="display display-md">Worn and loved.</h2>
+    <a href="/reviews">All reviews</a>
+  </div>
+  {
+    reviews.length > 0 && (
       <div class:list={['strip__viewport', { 'strip__viewport--loop': loop }]}>
         <ul class="strip__track">
           {reviews.map((r) => <li><ReviewCard review={r} compact /></li>)}
           {loop && reviews.map((r) => <li aria-hidden="true"><ReviewCard review={r} compact /></li>)}
         </ul>
       </div>
-    </section>
-  )
-}
+    )
+  }
+  {
+    photos.length > 0 && (
+      <div class="container photos">
+        <ul class="photos__grid" data-reveal-stagger>
+          {photos.map((g, i) => (
+            <li>
+              <a href="/reviews#gallery" aria-label={g.caption || `Customer photo ${i + 1}`}>
+                <img src={imgUrl(g.imageKey, 400)} srcset={imgSrcset(g.imageKey, [400, 800])} sizes="(min-width: 64rem) 12vw, 25vw" alt={g.caption} width={g.width} height={g.height} loading="lazy" decoding="async" />
+              </a>
+            </li>
+          ))}
+        </ul>
+        <a class="photos__more" href="/reviews#gallery">See all customer photos</a>
+      </div>
+    )
+  }
+  {
+    reviews.length === 0 && photos.length === 0 && (
+      <div class="container strip__empty">
+        <p lang="bn">আমাদের কাস্টমারদের রিভিউ আর রিং পরা ছবি দেখুন।</p>
+        <a class="button button--ghost" href="/reviews">Reviews and photos</a>
+      </div>
+    )
+  }
+</section>
 
 <style>
   .strip__viewport {
@@ -60,6 +89,48 @@ const loop = reviews.length >= 3;
     to {
       transform: translateX(-50%);
     }
+  }
+  .photos {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: center;
+    margin-top: var(--space-6);
+  }
+  .photos__grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+    width: 100%;
+  }
+  @media (min-width: 64rem) {
+    .photos__grid {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+    }
+  }
+  .photos__grid a {
+    display: block;
+    overflow: hidden;
+    background: var(--color-photo);
+  }
+  .photos__grid img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    transition: transform calc(var(--duration) * 3) var(--ease);
+  }
+  .photos__grid a:hover img {
+    transform: scale(1.06);
+  }
+  .photos__more {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--gold-200);
+  }
+  .strip__empty {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+    color: var(--silver-300);
   }
   @media (prefers-reduced-motion: reduce) {
     .strip__viewport--loop {
