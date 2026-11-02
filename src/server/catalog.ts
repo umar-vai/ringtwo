@@ -53,7 +53,10 @@ const cardColumns = {
 export async function listProducts(db: Db, f: ProductFilters = {}): Promise<{ items: ProductCard[]; total: number }> {
   const perPage = Math.min(Math.max(f.perPage ?? 24, 1), 48);
   const page = Math.max(f.page ?? 1, 1);
-  const where: SQL[] = [eq(s.products.status, 'active')];
+  // Owner's choice (2 Nov 2026), like the old site: rings with no stock in any
+  // size are left out of lists and search. Their own page still opens from
+  // old links and shows "Sold out".
+  const where: SQL[] = [eq(s.products.status, 'active'), eq(s.products.inStock, true)];
 
   if (f.q) {
     // Catalogue is a few hundred rows; a LIKE scan is fine and responses are cached.
@@ -219,7 +222,7 @@ export async function stoneTiles(db: Db) {
         .from(s.productImages)
         .innerJoin(s.productCategories, eq(s.productCategories.productId, s.productImages.productId))
         .innerJoin(s.products, eq(s.products.id, s.productImages.productId))
-        .where(and(eq(s.productCategories.categoryId, c.id), eq(s.products.status, 'active'), eq(s.productImages.position, 0)))
+        .where(and(eq(s.productCategories.categoryId, c.id), eq(s.products.status, 'active'), eq(s.products.inStock, true), eq(s.productImages.position, 0)))
         .orderBy(desc(s.products.featured), desc(s.products.publishedAt))
         .limit(1);
       return { ...c, image: img ?? null };
@@ -235,13 +238,13 @@ export async function listCategories(db: Db, kind?: 'stone' | 'collection') {
     .orderBy(asc(s.categories.position));
 }
 
-/** Every size offered by an active ring, for the shop size filter. */
+/** Every size offered by a ring shown in the shop, for the size filter. */
 export async function availableSizes(db: Db): Promise<string[]> {
   const rows = await db
     .selectDistinct({ size: s.variants.ringSize })
     .from(s.variants)
     .innerJoin(s.products, eq(s.products.id, s.variants.productId))
-    .where(and(eq(s.products.status, 'active'), sql`${s.variants.ringSize} IS NOT NULL`));
+    .where(and(eq(s.products.status, 'active'), eq(s.products.inStock, true), sql`${s.variants.ringSize} IS NOT NULL`));
   return rows.map((r) => r.size!).sort((a, b) => sizeRank(a) - sizeRank(b));
 }
 
