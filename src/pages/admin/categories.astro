@@ -84,15 +84,20 @@ const categories = await listCategoriesAdmin(env.DB);
 </Admin>
 
 <style>
+  /* One field per line on phones, one row per category on wide screens. */
   .cat-row,
   .new-cat {
     display: grid;
-    grid-template-columns: 1.2fr 1fr 7rem 4.5rem 2fr 3rem auto;
     gap: var(--space-2);
     align-items: center;
   }
-  .new-cat {
-    grid-template-columns: 1fr 7rem 4.5rem 2fr auto;
+  @media (min-width: 64rem) {
+    .cat-row {
+      grid-template-columns: 1.2fr 1fr 7rem 4.5rem 2fr 3rem auto;
+    }
+    .new-cat {
+      grid-template-columns: 1fr 7rem 4.5rem 2fr auto;
+    }
   }
   .new-cat h2 {
     grid-column: 1 / -1;

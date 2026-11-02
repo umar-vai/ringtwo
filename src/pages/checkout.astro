@@ -1,11 +1,15 @@
 ---
+import { env } from 'cloudflare:workers';
 import Base from '../layouts/Base.astro';
+import GoogleButton from '../components/GoogleButton.astro';
+import { googleConfigured } from '../server/customer-auth';
 import Icon from '../components/Icon.astro';
 import { DISTRICTS } from '../domain/bd';
 
 // Dhaka first (most orders), then alphabetical.
 const districts = Object.entries(DISTRICTS).sort(([a, x], [b, y]) => (a === 'BD-13' ? -1 : b === 'BD-13' ? 1 : x.localeCompare(y)));
 Astro.response.headers.set('Cache-Control', 'no-store');
+const google = googleConfigured(env);
 ---
 
 <Base title="Checkout | Ring Hut BD" whatsapp={false}>
@@ -20,6 +24,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       </div>
 
       <form class="form" data-form novalidate hidden data-clarity-mask="true">
+        {
+          google && (
+            <div class="form__signin" data-signin hidden>
+              <p lang="bn">Google দিয়ে লগইন করলে নাম আর ইমেইল নিজে থেকেই বসে যাবে, আর সব অর্ডার এক জায়গায় দেখতে পাবেন। লগইন ছাড়াও অর্ডার করা যায়।</p>
+              <GoogleButton returnTo="/checkout" />
+            </div>
+          )
+        }
         <p class="form__cod">
           <Icon name="cash" />
           <span><strong>Cash on Delivery.</strong> <span lang="bn">এখন কোনো টাকা লাগবে না, পণ্য হাতে পেয়ে টাকা দিন।</span></span>
@@ -122,6 +134,18 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .form {
     display: grid;
     gap: var(--space-4);
+  }
+  .form__signin {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    padding: var(--space-4);
+    border: 1px solid var(--gold-600);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .form__signin[hidden] {
+    display: none;
   }
   .form__cod {
     display: flex;
@@ -304,7 +328,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       const me = await fetch('/api/me')
         .then((r) => r.json() as Promise<{ signedIn: boolean; name?: string; email?: string }>)
         .catch(() => null);
-      if (!me?.signedIn) return;
+      if (!me?.signedIn) {
+        const signin = this.querySelector<HTMLElement>('[data-signin]');
+        if (signin && me) signin.hidden = false;
+        return;
+      }
       for (const [id, value] of [['name', me.name], ['email', me.email]] as const) {
         const input = this.querySelector<HTMLInputElement>(`#${id}`);
         if (input && !input.value && value) input.value = value;

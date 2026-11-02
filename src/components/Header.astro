@@ -44,6 +44,9 @@ const messages = ['ক্যাশ অন ডেলিভারি', 'সার�
       <button class="icon-btn" type="button" data-open="search-drawer" aria-label="Search">
         <Icon name="search" />
       </button>
+      <a class="icon-btn" href="/account" aria-label="Account and Google sign-in" title="Account / Sign in">
+        <Icon name="user" />
+      </a>
       <button class="icon-btn cart-btn" type="button" data-open="cart-drawer" aria-label="Cart">
         <Icon name="bag" />
         <cart-count class="cart-btn__count" aria-live="polite"></cart-count>
@@ -60,6 +63,7 @@ const messages = ['ক্যাশ অন ডেলিভারি', 'সার�
   <nav class="menu" aria-label="Mobile">
     <ul>
       {nav.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
+      <li><a href="/account">My account / Sign in with Google</a></li>
     </ul>
   </nav>
   <p class="menu__help">সাইজ বা ডিজাইন নিয়ে প্রশ্ন? অর্ডারের আগে আমাদের মেসেজ দিন, আমরা সাহায্য করব।</p>

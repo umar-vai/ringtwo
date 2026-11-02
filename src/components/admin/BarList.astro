@@ -17,12 +17,12 @@ const max = Math.max(...rows.map((r) => r.value), 1);
         {rows.map((r) => (
           <li>
             <span class="barlist__label" title={r.label}>{r.label}</span>
+            <span class="barlist__value">
+              {r.display}
+              {r.note && <span class="muted"> · {r.note}</span>}
+            </span>
             <span class="barlist__track">
-              <span class="barlist__bar" style={`width: ${Math.max(1, (r.value / max) * 70)}%`} />
-              <span class="barlist__value">
-                {r.display}
-                {r.note && <span class="muted"> · {r.note}</span>}
-              </span>
+              <span class="barlist__bar" style={`width: ${Math.max(1, (r.value / max) * 100)}%`} />
             </span>
           </li>
         ))}
@@ -37,6 +37,7 @@ const max = Math.max(...rows.map((r) => r.value), 1);
   .barlist {
     display: grid;
     gap: var(--space-3);
+    min-width: 0;
   }
   .barlist__title {
     font-size: var(--text-sm);
@@ -44,13 +45,15 @@ const max = Math.max(...rows.map((r) => r.value), 1);
   }
   ul {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-3);
   }
+  /* Label and value on one line, the bar full width underneath, so long
+     names and amounts never push out of the panel. */
   li {
     display: grid;
-    grid-template-columns: minmax(6rem, 40%) 1fr;
-    gap: var(--space-3);
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px var(--space-3);
+    align-items: baseline;
     font-size: var(--text-sm);
   }
   .barlist__label {
@@ -59,19 +62,20 @@ const max = Math.max(...rows.map((r) => r.value), 1);
     white-space: nowrap;
     color: var(--silver-200);
   }
-  .barlist__track {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  .barlist__bar {
-    flex: none;
-    height: 12px;
-    border-radius: 0 4px 4px 0;
-    background: var(--silver-300);
-  }
   .barlist__value {
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .barlist__track {
+    grid-column: 1 / -1;
+    height: 8px;
+    background: var(--ink-800);
+    border-radius: 4px;
+  }
+  .barlist__bar {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--silver-300);
   }
 </style>
