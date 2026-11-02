@@ -1,0 +1,191 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import BarList from '../../components/admin/BarList.astro';
+import ColumnChart from '../../components/admin/ColumnChart.astro';
+import { formatBdt } from '../../domain/money';
+import { dashboard, growth } from '../../server/dashboard';
+
+const RANGES = [7, 30, 90] as const;
+const days = RANGES.includes(Number(Astro.url.searchParams.get('days')) as 7) ? Number(Astro.url.searchParams.get('days')) : 30;
+const d = await dashboard(env.DB, days);
+
+const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
+const compact = (minor: number) => {
+  const tk = minor / 100;
+  return tk >= 100000 ? `${(tk / 100000).toFixed(tk >= 1000000 ? 0 : 1)}L` : tk >= 1000 ? `${Math.round(tk / 100) / 10}K` : String(Math.round(tk));
+};
+const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+const aov = d.now.booked ? d.now.revenue / d.now.booked : 0;
+const aovBefore = d.before.booked ? d.before.revenue / d.before.booked : 0;
+const cancelRate = pct(d.now.cancelled, d.now.orders);
+const cancelBefore = pct(d.before.cancelled, d.before.orders);
+
+// Each tile: value, change vs previous period, and whether "up" is good.
+const tiles = [
+  { label: 'Sales (booked)', value: formatBdt(d.now.revenue), delta: growth(d.now.revenue, d.before.revenue), upGood: true, sub: `${d.now.booked} orders` },
+  { label: 'Delivered (cash collected)', value: formatBdt(d.now.delivered), delta: growth(d.now.delivered, d.before.delivered), upGood: true, sub: `${d.now.deliveredOrders} orders` },
+  { label: 'Average order', value: formatBdt(Math.round(aov / 100) * 100), delta: growth(aov, aovBefore), upGood: true, sub: `${d.now.items} rings sold` },
+  { label: 'Cancel rate', value: `${cancelRate}%`, delta: Math.round((cancelRate - cancelBefore) * 10) / 10, upGood: false, sub: `${d.now.cancelled} of ${d.now.orders} orders`, points: true },
+  { label: 'Customers', value: String(d.now.customers), delta: growth(d.now.customers, d.before.customers), upGood: true, sub: `${d.now.repeatCustomers} came back` },
+  { label: 'Returns', value: String(d.now.returned), delta: growth(d.now.returned, d.before.returned), upGood: false, sub: `${pct(d.now.returned, d.now.deliveredOrders + d.now.returned)}% of delivered` },
+];
+const STATUS_ORDER = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled', 'returned'];
+const toDo = ['pending', 'confirmed', 'packed', 'shipped'].map((s) => ({ s, n: d.todo[s] ?? 0 }));
+---
+
+<Admin title="Dashboard">
+  <div class="head">
+    <h1>Dashboard</h1>
+    <nav class="tabs" aria-label="Period">
+      {RANGES.map((r) => <a href={`?days=${r}`} aria-current={r === days ? 'true' : undefined}>Last {r} days</a>)}
+    </nav>
+  </div>
+
+  <section class="todo" aria-label="Orders to handle">
+    {
+      toDo.map((t) => (
+        <a href={`/admin/orders?status=${t.s}`} class="todo__item">
+          <strong>{t.n}</strong> <span>{t.s}</span>
+        </a>
+      ))
+    }
+    <a href="/admin/products?filter=no-stock" class="todo__item">
+      <strong>{d.stock.soldOut}</strong> <span>products sold out</span>
+    </a>
+    <span class="todo__item"><strong>{d.stock.lastOne}</strong> <span>sizes with 1 left</span></span>
+  </section>
+
+  <section class="tiles" aria-label="Key numbers">
+    {
+      tiles.map((t) => {
+        const good = t.delta === null || t.delta === 0 ? null : (t.delta > 0) === t.upGood;
+        return (
+          <div class="tile">
+            <p class="tile__label">{t.label}</p>
+            <p class="tile__value">{t.value}</p>
+            <p class="tile__sub muted">{t.sub}</p>
+            <p class={`tile__delta ${good === true ? 'is-good' : good === false ? 'is-bad' : ''}`}>
+              {t.delta === null ? 'new this period' : t.delta === 0 ? 'no change' : `${t.delta > 0 ? '▲' : '▼'} ${Math.abs(t.delta)}${t.points ? ' pts' : '%'}`}
+              <span class="muted"> vs previous {days} days</span>
+            </p>
+          </div>
+        );
+      })
+    }
+  </section>
+
+  <section class="panel">
+    <ColumnChart
+      title="Sales per day (Tk)"
+      points={d.series.map((p) => ({ label: shortDay(p.day), value: p.revenue, display: formatBdt(p.revenue) }))}
+      tick={(v) => compact(v)}
+    />
+  </section>
+  <section class="panel">
+    <ColumnChart
+      title="Orders per day"
+      points={d.series.map((p) => ({ label: shortDay(p.day), value: p.orders, display: `${p.orders} orders${p.cancelled ? `, ${p.cancelled} cancelled` : ''}` }))}
+      tick={(v) => String(v)}
+    />
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <BarList title="Best selling rings" rows={d.topProducts.map((p) => ({ label: p.title, value: p.qty, display: `${p.qty} sold`, note: formatBdt(p.revenue) }))} />
+    </section>
+    <section class="panel">
+      <BarList title="Popular sizes" rows={d.sizes.map((s) => ({ label: s.size, value: s.qty, display: `${s.qty}` }))} />
+    </section>
+    <section class="panel">
+      <BarList title="Orders by district" rows={d.districts.map((x) => ({ label: x.name, value: x.orders, display: `${x.orders}`, note: formatBdt(x.revenue) }))} />
+    </section>
+    <section class="panel">
+      <BarList
+        title="Order status (this period)"
+        rows={STATUS_ORDER.filter((s) => d.statuses[s]).map((s) => ({ label: s, value: d.statuses[s]!, display: `${d.statuses[s]}`, note: `${pct(d.statuses[s]!, d.now.orders)}%` }))}
+      />
+    </section>
+    <section class="panel">
+      <BarList title="Sales channel" rows={d.channels.map((c) => ({ label: c.source, value: c.orders, display: `${c.orders}`, note: formatBdt(c.revenue) }))} />
+    </section>
+    <section class="panel">
+      <BarList title="Coupons used" rows={d.coupons.map((c) => ({ label: c.code, value: c.orders, display: `${c.orders}`, note: `${formatBdt(c.discount)} off` }))} empty="No coupons used in this period." />
+    </section>
+  </div>
+
+  <p class="muted note">
+    Days are Dhaka days. Sales (booked) = orders not cancelled or returned. Delivered = cash collected. Cancel rate = cancelled ÷ all
+    orders placed in the period; its change is shown in percentage points.
+  </p>
+</Admin>
+
+<style>
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .todo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .todo__item {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: baseline;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .todo__item strong {
+    font-size: var(--text-lg);
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: var(--space-3);
+  }
+  .tile {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-4);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .tile__label {
+    color: var(--silver-300);
+    font-weight: 600;
+  }
+  .tile__value {
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .tile__delta {
+    font-size: var(--text-xs);
+  }
+  .tile__delta.is-good {
+    color: #0ca30c;
+  }
+  .tile__delta.is-bad {
+    color: #d03b3b;
+  }
+  .panel {
+    padding: var(--space-4);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+    gap: var(--space-3);
+  }
+  .note {
+    font-size: var(--text-xs);
+  }
+</style>

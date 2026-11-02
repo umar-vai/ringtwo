@@ -1,0 +1,77 @@
+---
+// Ranked horizontal bars: label, bar, value at the tip. One series, one colour.
+interface Props {
+  title: string;
+  rows: { label: string; value: number; display: string; note?: string }[];
+  empty?: string;
+}
+const { title, rows, empty = 'No data in this period.' } = Astro.props;
+const max = Math.max(...rows.map((r) => r.value), 1);
+---
+
+<section class="barlist">
+  <h3 class="barlist__title">{title}</h3>
+  {
+    rows.length ? (
+      <ul>
+        {rows.map((r) => (
+          <li>
+            <span class="barlist__label" title={r.label}>{r.label}</span>
+            <span class="barlist__track">
+              <span class="barlist__bar" style={`width: ${Math.max(1, (r.value / max) * 70)}%`} />
+              <span class="barlist__value">
+                {r.display}
+                {r.note && <span class="muted"> · {r.note}</span>}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="muted">{empty}</p>
+    )
+  }
+</section>
+
+<style>
+  .barlist {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .barlist__title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  ul {
+    display: grid;
+    gap: var(--space-2);
+  }
+  li {
+    display: grid;
+    grid-template-columns: minmax(6rem, 40%) 1fr;
+    gap: var(--space-3);
+    align-items: center;
+    font-size: var(--text-sm);
+  }
+  .barlist__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--silver-200);
+  }
+  .barlist__track {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .barlist__bar {
+    flex: none;
+    height: 12px;
+    border-radius: 0 4px 4px 0;
+    background: var(--silver-300);
+  }
+  .barlist__value {
+    white-space: nowrap;
+  }
+</style>

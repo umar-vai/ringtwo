@@ -1,0 +1,89 @@
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import type { CheckoutRequest } from '../src/domain/checkout';
+import { customers, dashboard, growth, rangeForDays } from '../src/server/dashboard';
+import { createOrder, transitionOrder } from '../src/server/orders';
+import { getAnalytics, saveAnalyticsField } from '../src/server/site-settings';
+
+const db = env.DB;
+
+describe('date ranges and growth', () => {
+  it('uses whole Dhaka days', () => {
+    // 2 Nov 2026, 20:00 UTC is already 3 Nov in Dhaka.
+    const r = rangeForDays(7, new Date('2026-11-02T20:00:00Z'));
+    expect(r.days.at(-1)).toBe('2026-11-03');
+    expect(r.days).toHaveLength(7);
+    expect(r.current.to).toBe('2026-11-03T18:00:00.000Z');
+    expect(r.previous.to).toBe(r.current.from);
+  });
+
+  it('growth handles zero and decimals', () => {
+    expect(growth(150, 100)).toBe(50);
+    expect(growth(0, 0)).toBe(0);
+    expect(growth(5, 0)).toBeNull();
+    expect(growth(1, 3)).toBe(-66.7);
+  });
+});
+
+describe('dashboard numbers', () => {
+  it('counts booked sales, delivered cash, cancellations and repeat customers', async () => {
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO products (id, slug, title, status, in_stock) VALUES ('dp1','dash-ring','Dash Ring','active',1)"),
+      db.prepare("INSERT OR IGNORE INTO variants (id, product_id, sku, ring_size, price_minor, stock) VALUES ('dv1','dp1','DS-22','22',300000,50)"),
+    ]);
+    const before = await dashboard(db, 7);
+    const order = async (phone: string, qty = 1) => {
+      const req: CheckoutRequest = {
+        customer: { name: `Buyer ${phone.slice(-2)}`, phone, districtCode: 'BD-13', address: 'Test address 123', note: '' },
+        lines: [{ variantId: 'dv1', quantity: qty }],
+      };
+      const r = await createOrder(db, env, req, `dash-${crypto.randomUUID()}`);
+      if (r.status !== 'created') throw new Error('setup');
+      return r.orderId;
+    };
+    const a = await order('+8801700000001', 2); // delivered
+    await order('+8801700000001'); // same customer again, pending
+    const c = await order('+8801700000002'); // cancelled
+    await transitionOrder(db, a, 'pending', 'confirmed', 0, 't');
+    await transitionOrder(db, a, 'confirmed', 'packed', 1, 't');
+    await transitionOrder(db, a, 'packed', 'shipped', 2, 't');
+    await transitionOrder(db, a, 'shipped', 'delivered', 3, 't');
+    await transitionOrder(db, c, 'pending', 'cancelled', 0, 't');
+
+    const after = await dashboard(db, 7);
+    const diff = (k: keyof typeof after.now) => after.now[k] - before.now[k];
+    expect(diff('orders')).toBe(3);
+    expect(diff('booked')).toBe(2);
+    expect(diff('cancelled')).toBe(1);
+    expect(diff('revenue')).toBe(2 * 300000 + 7000 + 300000 + 7000);
+    expect(diff('delivered')).toBe(607000);
+    expect(diff('items')).toBe(3);
+    expect(after.series.reduce((n, p) => n + p.orders, 0) - before.series.reduce((n, p) => n + p.orders, 0)).toBe(3);
+    expect(after.topProducts.find((p) => p.title === 'Dash Ring')?.qty).toBeGreaterThanOrEqual(3);
+
+    const list = await customers(db, env.CUSTOMER_DATA_KEY, { sort: 'orders' });
+    const repeat = list.find((x) => x.phone === '01700000001')!;
+    expect(repeat).toMatchObject({ name: 'Buyer 01', booked: 2, district: 'Dhaka' });
+    expect(list.find((x) => x.phone === '01700000002')).toMatchObject({ booked: 0, cancelled: 1, spent: 0 });
+  });
+});
+
+describe('analytics settings', () => {
+  it('accepts real IDs and pulls the code out of a pasted Search Console tag', async () => {
+    expect(await saveAnalyticsField(db, 'ga4_id', 'g-abc123xyz9')).toBe(true);
+    expect(await saveAnalyticsField(db, 'gsc_verification', '<meta name="google-site-verification" content="AbC_123-xyz987654" />')).toBe(true);
+    expect(await saveAnalyticsField(db, 'clarity_id', 'AbCd1234Ef')).toBe(true);
+    expect(await getAnalytics(db)).toEqual({ ga4_id: 'G-ABC123XYZ9', gsc_verification: 'AbC_123-xyz987654', clarity_id: 'abcd1234ef' });
+  });
+
+  it('refuses anything that could inject code', async () => {
+    expect(await saveAnalyticsField(db, 'ga4_id', 'G-1"><script>alert(1)</script>')).toBe(false);
+    expect(await saveAnalyticsField(db, 'clarity_id', "abc');alert(1)//")).toBe(false);
+    expect(await saveAnalyticsField(db, 'gsc_verification', 'x" onload="alert(1)')).toBe(false);
+  });
+
+  it('an empty box turns a tool off', async () => {
+    expect(await saveAnalyticsField(db, 'clarity_id', '')).toBe(true);
+    expect((await getAnalytics(db)).clarity_id).toBeUndefined();
+  });
+});

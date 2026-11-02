@@ -1,0 +1,167 @@
+---
+// Single-series daily column chart as plain SVG. Hover (or tap) a day for its
+// value; a table view carries the same numbers for screen readers.
+interface Props {
+  title: string;
+  points: { label: string; value: number; display: string }[];
+  /** Formats a y-axis tick value. */
+  tick: (v: number) => string;
+}
+const { title, points, tick } = Astro.props;
+
+const W = 720;
+const H = 220;
+const left = 52;
+const right = 8;
+const top = 12;
+const bottom = 26;
+const plotW = W - left - right;
+const plotH = H - top - bottom;
+
+const max = Math.max(...points.map((p) => p.value), 0);
+// Clean round tick step (1, 2 or 5 times a power of ten).
+const niceStep = (m: number) => {
+  if (m <= 0) return 1;
+  const raw = m / 4;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map((k) => k * pow).find((s) => s >= raw)!;
+};
+const step = niceStep(max);
+const yMax = Math.max(step, Math.ceil(max / step) * step);
+const ticks = Array.from({ length: Math.round(yMax / step) + 1 }, (_, i) => i * step);
+const slot = plotW / Math.max(points.length, 1);
+const barW = Math.max(2, Math.min(24, slot - 2));
+const y = (v: number) => top + plotH - (v / yMax) * plotH;
+// Rounded data-end (4px), square at the baseline.
+const bar = (x: number, v: number) => {
+  const h = Math.max(0, (v / yMax) * plotH);
+  if (h === 0) return '';
+  const r = Math.min(4, barW / 2, h);
+  const y0 = top + plotH;
+  const y1 = y0 - h;
+  return `M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + barW - r} Q${x + barW},${y1} ${x + barW},${y1 + r} V${y0} Z`;
+};
+const labelEvery = Math.ceil(points.length / 8);
+const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+---
+
+<figure class="chart" data-chart>
+  <figcaption class="chart__title">{title}</figcaption>
+  <div class="chart__plot">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={`${id}-desc`} preserveAspectRatio="none">
+      <desc id={`${id}-desc`}>{title}, daily. The table below has every value.</desc>
+      {
+        ticks.map((t) => (
+          <g>
+            <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} class="grid" />
+            <text x={left - 8} y={y(t) + 4} class="tick" text-anchor="end">{tick(t)}</text>
+          </g>
+        ))
+      }
+      {
+        points.map((p, i) => {
+          const x = left + i * slot + (slot - barW) / 2;
+          return (
+            <g class="col" data-tip={`${p.label}: ${p.display}`}>
+              <rect class="hit" x={left + i * slot} y={top} width={slot} height={plotH} />
+              <path class="bar" d={bar(x, p.value)} />
+              {i % labelEvery === 0 && (
+                <text x={x + barW / 2} y={H - 8} class="tick" text-anchor="middle">{p.label}</text>
+              )}
+            </g>
+          );
+        })
+      }
+    </svg>
+    <div class="chart__tip" role="status" hidden></div>
+  </div>
+  <details class="chart__table">
+    <summary>Table view</summary>
+    <table>
+      <thead><tr><th>Day</th><th>{title}</th></tr></thead>
+      <tbody>{points.map((p) => <tr><td>{p.label}</td><td>{p.display}</td></tr>)}</tbody>
+    </table>
+  </details>
+</figure>
+
+<style>
+  .chart {
+    margin: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .chart__title {
+    font-weight: 600;
+  }
+  .chart__plot {
+    position: relative;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: 220px;
+  }
+  .grid {
+    stroke: var(--ink-700);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  .tick {
+    fill: var(--silver-500);
+    font-size: 11px;
+  }
+  .bar {
+    fill: var(--silver-300);
+  }
+  .hit {
+    fill: transparent;
+  }
+  .col:hover .bar,
+  .col.is-active .bar {
+    fill: var(--silver-50);
+  }
+  .chart__tip {
+    position: absolute;
+    top: 0;
+    padding: var(--space-1) var(--space-2);
+    background: var(--ink-950);
+    border: 1px solid var(--ink-700);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
+  .chart__table summary {
+    cursor: pointer;
+    font-size: var(--text-xs);
+    color: var(--silver-500);
+  }
+  .chart__table table {
+    margin-top: var(--space-2);
+    max-width: 24rem;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-chart]').forEach((chart) => {
+    const tip = chart.querySelector<HTMLElement>('.chart__tip')!;
+    const plot = chart.querySelector<HTMLElement>('.chart__plot')!;
+    const show = (col: SVGGElement) => {
+      chart.querySelectorAll('.col.is-active').forEach((c) => c.classList.remove('is-active'));
+      col.classList.add('is-active');
+      const box = col.querySelector('.hit')!.getBoundingClientRect();
+      const host = plot.getBoundingClientRect();
+      tip.textContent = col.dataset.tip!;
+      tip.style.left = `${Math.min(Math.max(box.left + box.width / 2 - host.left, 60), host.width - 60)}px`;
+      tip.hidden = false;
+    };
+    chart.querySelectorAll<SVGGElement>('.col').forEach((col) => {
+      col.addEventListener('pointerenter', () => show(col));
+      col.addEventListener('click', () => show(col));
+    });
+    plot.addEventListener('pointerleave', () => {
+      tip.hidden = true;
+      chart.querySelectorAll('.col.is-active').forEach((c) => c.classList.remove('is-active'));
+    });
+  });
+</script>

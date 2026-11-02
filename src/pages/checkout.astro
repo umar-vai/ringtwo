@@ -19,7 +19,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         <a class="button" href="/shop">Shop rings</a>
       </div>
 
-      <form class="form" data-form novalidate hidden>
+      <form class="form" data-form novalidate hidden data-clarity-mask="true">
         <p class="form__cod">
           <Icon name="cash" />
           <span><strong>Cash on Delivery.</strong> <span lang="bn">এখন কোনো টাকা লাগবে না, পণ্য হাতে পেয়ে টাকা দিন।</span></span>
@@ -262,6 +262,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
 <script>
   import { cart, formatBdt } from '../client/cart';
+  import { taka, track } from '../client/track';
 
   type Problem = { variantId: string; reason: 'unavailable' | 'insufficient_stock'; available: number };
 
@@ -302,6 +303,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       this.querySelector<HTMLElement>('[data-summary]')!.hidden = false;
       this.renderLines();
       this.quote();
+      const items = cart.items();
+      track('begin_checkout', {
+        value: taka(items.reduce((n, i) => n + i.priceMinor * i.quantity, 0)),
+        items: items.map((i) => ({ item_id: i.variantId, item_name: i.title, item_variant: i.size, price: taka(i.priceMinor), quantity: i.quantity })),
+      });
       this.form.elements.namedItem('districtCode')!.addEventListener('change', () => this.quote());
       this.querySelector('[data-apply-coupon]')!.addEventListener('click', () => this.applyCoupon());
       this.querySelector('#coupon')!.addEventListener('keydown', (e) => {

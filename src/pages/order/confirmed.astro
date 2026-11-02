@@ -55,3 +55,22 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     color: var(--silver-300);
   }
 </style>
+
+<script>
+  import { taka, track } from '../../client/track';
+
+  // Report the purchase once per order number (reloading the page does not count twice).
+  const params = new URLSearchParams(location.search);
+  const ref = params.get('ref');
+  const total = Number(params.get('total'));
+  if (ref && /^RH[0-9A-Z]{7}$/.test(ref) && total > 0) {
+    try {
+      if (!sessionStorage.getItem(`rh-tracked-${ref}`)) {
+        track('purchase', { transaction_id: ref, value: taka(total) });
+        sessionStorage.setItem(`rh-tracked-${ref}`, '1');
+      }
+    } catch {
+      track('purchase', { transaction_id: ref, value: taka(total) });
+    }
+  }
+</script>

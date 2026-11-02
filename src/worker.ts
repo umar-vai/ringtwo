@@ -34,7 +34,7 @@ export default {
 
     // admin.<domain> opens the admin; the storefront lives on the other hosts.
     if (url.hostname.startsWith('admin.') && url.pathname === '/') {
-      return Response.redirect(new URL('/admin/orders', url).href, 302);
+      return Response.redirect(new URL('/admin/dashboard', url).href, 302);
     }
 
     const response =

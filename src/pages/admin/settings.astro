@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
 import { setShippingFee, shippingZones } from '../../server/admin';
+import { ANALYTICS_FIELDS, getAnalytics, saveAnalyticsField, type AnalyticsKey } from '../../server/site-settings';
 import { chooseTelegramChat, findTelegramChats, sendTelegram, telegramStatus, type TelegramChat } from '../../server/notify';
 
 let error = '';
@@ -33,13 +34,20 @@ if (Astro.request.method === 'POST') {
     else if (!chat) error = 'That chat was not found any more. Press Find chats again.';
     else if (await chooseTelegramChat(env, env.DB, chat)) note = `Alerts now go to "${chat.name}". A confirmation message was sent there.`;
     else error = `Saved "${chat.name}", but Telegram refused the message. In a group, make sure the bot is still a member and can send messages.`;
+  } else if (action === 'analytics') {
+    const bad: string[] = [];
+    for (const key of Object.keys(ANALYTICS_FIELDS) as AnalyticsKey[]) {
+      if (!(await saveAnalyticsField(env.DB, key, String(form.get(key) ?? '')))) bad.push(ANALYTICS_FIELDS[key].label);
+    }
+    if (bad.length) error = `Not saved, the format looks wrong: ${bad.join(', ')}.`;
+    else return Astro.redirect('/admin/settings?saved=1', 303);
   } else if (action === 'telegram-test') {
     note = (await sendTelegram(env, env.DB, '🔔 Ring Hut: test alert. Order alerts are working.'))
       ? 'Test message sent.'
       : 'Could not send. Connect Telegram first.';
   }
 }
-const [zones, tg] = await Promise.all([shippingZones(env.DB), telegramStatus(env, env.DB)]);
+const [zones, tg, analytics] = await Promise.all([shippingZones(env.DB), telegramStatus(env, env.DB), getAnalytics(env.DB)]);
 ---
 
 <Admin title="Settings">
@@ -58,6 +66,24 @@ const [zones, tg] = await Promise.all([shippingZones(env.DB), telegramStatus(env
         </label>
       ))
     }
+    <button class="button" type="submit">Save</button>
+  </form>
+
+  <form method="post" class="card">
+    <input type="hidden" name="action" value="analytics" />
+    <h2 class="label">Analytics and search</h2>
+    {
+      (Object.keys(ANALYTICS_FIELDS) as AnalyticsKey[]).map((key) => (
+        <label>
+          {ANALYTICS_FIELDS[key].label}
+          <input name={key} value={analytics[key] ?? ''} placeholder={ANALYTICS_FIELDS[key].example} autocomplete="off" />
+        </label>
+      ))
+    }
+    <p class="muted">
+      These load only on the live shop, never in the admin. Leave a box empty to turn that tool off. For Search Console, choose the
+      "HTML tag" method and paste the whole tag here.
+    </p>
     <button class="button" type="submit">Save</button>
   </form>
 

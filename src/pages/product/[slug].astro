@@ -413,6 +413,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
 
 <script>
   import { cart, formatBdt } from '../../client/cart';
+  import { taka, track } from '../../client/track';
 
   class ProductGallery extends HTMLElement {
     connectedCallback() {
@@ -463,6 +464,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     }
   }
   customElements.define('buy-box', BuyBox);
+
+  const box = document.querySelector<HTMLElement>('buy-box');
+  if (box) {
+    const prices = [...document.querySelectorAll<HTMLInputElement>('input[name="variant"]')].map((i) => Number(i.dataset.price));
+    track('view_item', {
+      value: taka(Math.min(...prices)),
+      items: [{ item_id: box.dataset.slug!, item_name: box.dataset.title!, price: taka(Math.min(...prices)) }],
+    });
+  }
 
   // Highlight the chosen size in the size chart popup.
   document.getElementById('size-guide-dialog')?.addEventListener('toggle', (e) => {

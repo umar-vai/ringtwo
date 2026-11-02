@@ -1,5 +1,6 @@
 // Browser cart. Stores only what the drawer needs to draw itself; prices shown
 // at checkout always come from the server (/api/cart/quote).
+import { taka, track } from './track';
 
 export type CartItem = {
   variantId: string;
@@ -43,6 +44,10 @@ export const cart = {
     return this.items().reduce((n, i) => n + i.quantity, 0);
   },
   add(item: Omit<CartItem, 'quantity'>, quantity = 1) {
+    track('add_to_cart', {
+      value: taka(item.priceMinor * quantity),
+      items: [{ item_id: item.variantId, item_name: item.title, item_variant: item.size, price: taka(item.priceMinor), quantity }],
+    });
     const items = this.items().map((i) => ({ ...i }));
     const found = items.find((i) => i.variantId === item.variantId);
     if (found) found.quantity = Math.min(found.quantity + quantity, MAX_QTY);

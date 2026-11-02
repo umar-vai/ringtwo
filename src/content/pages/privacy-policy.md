@@ -11,6 +11,7 @@ Welcome to Ringhut (ringhutbd.com). We respect your privacy and are committed to
 - **Order details:** When you place an order, we collect your name, mobile number, district and delivery address, and any note you add. Orders are paid by Cash on Delivery, so we do not collect card or mobile banking details on this website.
 - **No accounts:** You can order without creating an account, so we do not store usernames or passwords for customers.
 - **Technical data:** Like any website, our hosting provider processes your IP address and browser type to deliver pages and keep the site secure.
+- **Usage data:** We use Google Analytics and Microsoft Clarity to understand how visitors use the site, for example which pages are viewed, which rings are added to the cart and how orders are completed. Microsoft Clarity may record how the page is scrolled and clicked; the checkout form is hidden from these recordings, so your name, phone number and address are not captured.
 
 ## 2. How We Use Your Information
 
@@ -23,11 +24,12 @@ Welcome to Ringhut (ringhutbd.com). We respect your privacy and are committed to
 We do not sell, rent, or trade your personal information. We only share what is necessary to operate our business:
 
 - **Courier services:** Your name, phone number and address are shared with the courier that delivers your ring.
+- **Analytics providers:** Google and Microsoft receive usage data (not your order details) through the tools described above.
 - **Legal Compliance:** We may disclose your information if required to do so by law, or to protect the rights and safety of Ringhut, our customers, or others.
 
 ## 4. Cookies and Browser Storage
 
-Your shopping cart is saved in your own browser so it is still there when you come back. We do not use advertising or tracking cookies.
+Your shopping cart is saved in your own browser so it is still there when you come back. Google Analytics and Microsoft Clarity set their own cookies to measure visits. You can block or delete cookies in your browser settings; the shop and checkout still work without them.
 
 ## 5. Data Security
 
