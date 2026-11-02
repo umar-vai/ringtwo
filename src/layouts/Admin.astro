@@ -1,4 +1,5 @@
 ---
+import Logo from '../components/Logo.astro';
 import '../styles/base.css';
 import EnvBanner from '../components/EnvBanner.astro';
 
@@ -27,14 +28,14 @@ const flash = Astro.url.searchParams.get('saved');
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
     <meta name="robots" content="noindex" />
     <title>{title} | Ring Hut admin</title>
   </head>
   <body class="admin">
     <EnvBanner />
     <header class="admin__bar">
-      <a class="admin__logo" href="/admin/orders">RING<span>HUT</span> admin</a>
+      <a class="admin__logo" href="/admin/dashboard" aria-label="Ring Hut admin"><Logo size={52} /> <span>admin</span></a>
       <nav>
         {nav.map((n) => <a href={n.href} aria-current={path.startsWith(n.href) ? 'page' : undefined}>{n.label}</a>)}
       </nav>
@@ -61,15 +62,16 @@ const flash = Astro.url.searchParams.get('saved');
     background: var(--color-surface);
   }
   .admin__logo {
-    font-family: var(--font-display);
-    font-size: 1.5rem;
-    letter-spacing: 0.06em;
-    line-height: 1;
-    padding-top: 0.15em;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--silver-50);
   }
   .admin__logo span {
     color: var(--silver-500);
-    margin: 0 0.3em 0 0.15em;
+    font-size: var(--text-xs);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
   }
   /* On phones the section links scroll sideways in their own row. */
   .admin__bar nav {

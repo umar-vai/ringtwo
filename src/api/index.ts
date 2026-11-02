@@ -46,6 +46,7 @@ api.get('/api/products', async (c) => {
     minMinor: intParam(q.min) !== undefined ? intParam(q.min)! * 100 : undefined,
     maxMinor: intParam(q.max) !== undefined ? intParam(q.max)! * 100 : undefined,
     inStockOnly: q.instock === '1',
+    onSale: q.sale === '1',
     sort,
     page: intParam(q.page),
   });

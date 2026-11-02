@@ -116,9 +116,15 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     visibility: visible;
     transition: opacity 700ms var(--ease);
   }
+  .spot__stage {
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+  }
+  /* Product photos are 3:4, so the frame matches them; odd sizes fit inside. */
   .spot__media {
     display: block;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 3 / 4;
     max-height: 55svh;
     overflow: hidden;
     background: var(--color-photo);
@@ -127,7 +133,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
   .spot__media img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     transform: scale(1.12) translateX(4%);
     transition: transform 1600ms var(--ease);
   }
@@ -300,6 +306,8 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
 </style>
 
 <script>
+  import { onSwipe } from '../client/swipe';
+
   class SpotlightSlider extends HTMLElement {
     index = 0;
     timer = 0;
@@ -338,12 +346,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
       thumbs.forEach((t) => t.addEventListener('click', () => go(Number(t.dataset.go))));
       this.addEventListener('focusin', () => hold(true));
       this.addEventListener('focusout', () => hold(false));
-      let x = 0;
-      this.addEventListener('touchstart', (e) => (x = e.touches[0]!.clientX), { passive: true });
-      this.addEventListener('touchend', (e) => {
-        const dx = e.changedTouches[0]!.clientX - x;
-        if (Math.abs(dx) > 50) go(this.index + (dx < 0 ? 1 : -1));
-      });
+      onSwipe(this.querySelector<HTMLElement>('.spot__stage') ?? this, (dir) => go(this.index + dir));
       // Start turning only once the section is on screen.
       new IntersectionObserver(([entry]) => hold(!entry!.isIntersecting), { threshold: 0.3 }).observe(this);
     }

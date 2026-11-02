@@ -71,6 +71,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
 
     <div class="pdp__layout">
       <product-gallery class="gallery">
+        <div class="gallery__stage">
         <ul class="gallery__track" aria-label="Product photos">
           {
             product.images.length ? (
@@ -79,7 +80,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
                   <img
                     src={imgUrl(img.r2Key, 800)}
                     srcset={imgSrcset(img.r2Key)}
-                    sizes="(min-width: 64rem) 55vw, 100vw"
+                    data-zoom={imgUrl(img.r2Key, 1200)}
+                    sizes="(min-width: 64rem) 30rem, 100vw"
                     alt={i === 0 ? product.title : `${product.title}, photo ${i + 1}`}
                     width={img.width}
                     height={img.height}
@@ -94,6 +96,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
             )
           }
         </ul>
+        <span class="gallery__lens" aria-hidden="true" hidden />
+        </div>
         {
           product.images.length > 1 && (
             <div class="gallery__thumbs" role="group" aria-label="Choose photo">
@@ -221,7 +225,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
   @media (min-width: 64rem) {
     /* The photo column is capped so the thumbnails stay in view. */
     .pdp__layout {
-      grid-template-columns: minmax(0, 30rem) minmax(0, 34rem);
+      grid-template-columns: minmax(0, 36rem) minmax(0, 34rem);
       justify-content: center;
       gap: var(--space-8);
       align-items: start;
@@ -237,10 +241,52 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     display: block;
     margin-inline: calc(var(--gutter) * -1);
   }
+  .gallery__stage {
+    position: relative;
+  }
+  /* Desktop: thumbnails in a column on the left of the big photo. */
   @media (min-width: 64rem) {
     .gallery {
+      display: grid;
+      grid-template-columns: 4.5rem minmax(0, 1fr);
+      gap: var(--space-3);
+      align-items: start;
       margin-inline: 0;
     }
+    .gallery__stage {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .gallery__thumbs {
+      grid-column: 1;
+      grid-row: 1;
+      flex-direction: column;
+      padding: 0;
+      max-height: 40rem;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .gallery__thumbs button {
+      width: 100%;
+    }
+  }
+  /* Magnifying glass that follows the mouse over the photo. */
+  .gallery__lens {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 11rem;
+    height: 11rem;
+    border-radius: 50%;
+    border: 2px solid var(--gold-300);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+    background-color: var(--color-photo);
+    background-repeat: no-repeat;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .gallery__lens[hidden] {
+    display: none;
   }
   .gallery__track {
     display: grid;
@@ -256,7 +302,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
   }
   .gallery__track li {
     scroll-snap-align: start;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 3 / 4;
   }
   .gallery__track img {
     width: 100%;
@@ -291,7 +337,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     border-color: var(--silver-300);
   }
   .gallery__thumbs img {
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 3 / 4;
     object-fit: cover;
     background: var(--color-photo);
   }
@@ -435,17 +481,64 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     connectedCallback() {
       const track = this.querySelector('ul')!;
       const thumbs = [...this.querySelectorAll<HTMLButtonElement>('[data-index]')];
+      const count = track.children.length;
+      const show = (i: number) => track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
+      const current = () => Math.round(track.scrollLeft / track.clientWidth);
+
+      // The photos turn by themselves until the shopper picks one.
+      let manual = false;
+      let hovering = false;
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (count > 1 && !reduce) {
+        setInterval(() => {
+          if (!manual && !hovering && !document.hidden) show((current() + 1) % count);
+        }, 4000);
+      }
+      const stop = () => (manual = true);
       thumbs.forEach((t) =>
-        t.addEventListener('click', () => track.scrollTo({ left: Number(t.dataset.index) * track.clientWidth, behavior: 'smooth' })),
+        t.addEventListener('click', () => {
+          stop();
+          show(Number(t.dataset.index));
+        }),
       );
+      track.addEventListener('pointerdown', stop);
+      track.addEventListener('touchstart', stop, { passive: true });
       track.addEventListener(
         'scroll',
         () => {
-          const i = Math.round(track.scrollLeft / track.clientWidth);
+          const i = current();
           thumbs.forEach((t, j) => (j === i ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current')));
         },
         { passive: true },
       );
+
+      // Magnifier on screens with a mouse.
+      const lens = this.querySelector<HTMLElement>('.gallery__lens');
+      if (!lens || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+      const ZOOM = 2.6;
+      track.addEventListener('mouseenter', () => (hovering = true));
+      track.addEventListener('mouseleave', () => {
+        hovering = false;
+        lens.hidden = true;
+      });
+      track.addEventListener('mousemove', (e) => {
+        const img = track.children[current()]?.querySelector('img');
+        if (!img) return;
+        const box = img.getBoundingClientRect();
+        const stage = track.getBoundingClientRect();
+        const x = e.clientX - box.left;
+        const y = e.clientY - box.top;
+        if (x < 0 || y < 0 || x > box.width || y > box.height) {
+          lens.hidden = true;
+          return;
+        }
+        lens.hidden = false;
+        const half = lens.offsetWidth / 2;
+        lens.style.transform = `translate(${e.clientX - stage.left - half}px, ${e.clientY - stage.top - half}px)`;
+        lens.style.backgroundImage = `url("${img.dataset.zoom || img.currentSrc || img.src}")`;
+        lens.style.backgroundSize = `${box.width * ZOOM}px ${box.height * ZOOM}px`;
+        lens.style.backgroundPosition = `${half - x * ZOOM}px ${half - y * ZOOM}px`;
+      });
     }
   }
   customElements.define('product-gallery', ProductGallery);

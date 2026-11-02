@@ -21,7 +21,8 @@ const slides = [
           aria-hidden={i === 0 ? undefined : 'true'}
         >
           <div class="slide__media">
-            <img
+            <img class="slide__fill" src={`/hero/${s.image}-800.webp`} alt="" aria-hidden="true" loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+            <img class="slide__photo"
               src={`/hero/${s.image}-800.webp`}
               srcset={`/hero/${s.image}-800.webp 800w, /hero/${s.image}-1600.webp 1600w`}
               sizes="100vw"
@@ -79,6 +80,9 @@ const slides = [
   }
   .hero__track {
     display: grid;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
   }
   .slide {
     grid-area: 1 / 1;
@@ -108,15 +112,20 @@ const slides = [
     inset: 0;
     background: linear-gradient(to top, var(--ink-950), transparent 35%);
   }
-  .slide__media img {
+  .slide__photo {
+    position: relative;
     width: 100%;
     height: 100%;
     object-fit: cover;
     transform: scale(1.08);
     transition: transform calc(var(--slide-time) + 1.5s) linear;
   }
-  .slide[data-active] .slide__media img {
+  .slide[data-active] .slide__photo {
     transform: scale(1);
+  }
+  /* A blurred copy fills the space around the whole photo on wide screens. */
+  .slide__fill {
+    display: none;
   }
   .slide__copy {
     position: relative;
@@ -237,7 +246,21 @@ const slides = [
   @media (min-width: 64rem) {
     .slide__media {
       aspect-ratio: auto;
-      height: min(70svh, 40rem);
+      height: min(72svh, 42rem);
+    }
+    .slide__fill {
+      display: block;
+      position: absolute;
+      inset: -40px;
+      width: calc(100% + 80px);
+      height: calc(100% + 80px);
+      object-fit: cover;
+      filter: blur(36px) brightness(0.45) saturate(0.8);
+    }
+    /* The whole banner photo, never cropped, on the right; words on the left. */
+    .slide__photo {
+      object-fit: contain;
+      object-position: right center;
     }
     .slide__media::after {
       background:
@@ -278,6 +301,8 @@ const slides = [
 </style>
 
 <script>
+  import { onSwipe } from '../client/swipe';
+
   class HeroSlider extends HTMLElement {
     index = 0;
     timer = 0;
@@ -297,13 +322,8 @@ const slides = [
         if (target.closest('[data-pause]')) this.setPaused(!this.paused, true);
       });
 
-      // Swipe on touch screens.
-      let startX = 0;
-      this.addEventListener('touchstart', (e) => (startX = e.touches[0]!.clientX), { passive: true });
-      this.addEventListener('touchend', (e) => {
-        const dx = e.changedTouches[0]!.clientX - startX;
-        if (Math.abs(dx) > 50) this.go(this.index + (dx < 0 ? 1 : -1));
-      });
+      // Swipe on touch screens, grab and drag with a mouse.
+      onSwipe(this, (dir) => this.go(this.index + dir));
 
       // Pause while the pointer or keyboard focus is inside, or the tab is hidden.
       this.addEventListener('mouseenter', () => this.hold(true));

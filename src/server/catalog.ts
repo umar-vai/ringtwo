@@ -5,7 +5,7 @@ import * as s from '../db/schema';
 export type Db = ReturnType<typeof drizzle<typeof s>>;
 export const getDb = (d1: D1Database): Db => drizzle(d1, { schema: s });
 
-export const SORTS = ['new', 'price-asc', 'price-desc'] as const;
+export const SORTS = ['new', 'popular', 'price-asc', 'price-desc'] as const;
 export type Sort = (typeof SORTS)[number];
 
 export type ProductFilters = {
@@ -16,6 +16,8 @@ export type ProductFilters = {
   maxMinor?: number;
   inStockOnly?: boolean;
   featured?: boolean;
+  /** Only rings with a crossed-out old price. */
+  onSale?: boolean;
   sort?: Sort;
   page?: number;
   perPage?: number;
@@ -31,7 +33,7 @@ export type ProductCard = {
   maxPriceMinor: number;
   compareAtMinor: number | null;
   inStock: boolean;
-  images: CardImage[]; // first two, for the hover swap
+  images: CardImage[]; // up to six, shown one after another on the card
   variants: CardVariant[]; // for the size picker on the card
 };
 
@@ -90,6 +92,7 @@ export async function listProducts(db: Db, f: ProductFilters = {}): Promise<{ it
     );
   }
   if (f.featured) where.push(eq(s.products.featured, true));
+  if (f.onSale) where.push(sql`${s.products.compareAtMinor} > ${s.products.minPriceMinor}`);
 
   // Rings you can buy right now come first, then the chosen sort.
   const available = f.size
@@ -97,11 +100,14 @@ export async function listProducts(db: Db, f: ProductFilters = {}): Promise<{ it
     : desc(s.products.inStock);
   const order = [
     available,
-    f.sort === 'price-asc'
-      ? asc(s.products.minPriceMinor)
+    ...(f.sort === 'price-asc'
+      ? [asc(s.products.minPriceMinor)]
       : f.sort === 'price-desc'
-        ? desc(s.products.minPriceMinor)
-        : desc(s.products.publishedAt),
+        ? [desc(s.products.minPriceMinor)]
+        : f.sort === 'popular'
+          ? // Best sellers on the old shop first; unranked rings after them.
+            [asc(sql`${s.products.legacySalesRank} IS NULL`), asc(s.products.legacySalesRank), desc(s.products.publishedAt)]
+          : [desc(s.products.publishedAt)]),
   ];
 
   const filter = and(...where);
@@ -151,7 +157,7 @@ async function withCardDetails(
   ]);
   return rows.map((r) => ({
     ...r,
-    images: images.filter((i) => i.productId === r.id).slice(0, 2).map(({ productId: _, ...i }) => i),
+    images: images.filter((i) => i.productId === r.id).slice(0, 6).map(({ productId: _, ...i }) => i),
     variants: variants
       .filter((v) => v.productId === r.id)
       .map((v) => ({ id: v.id, ringSize: v.ringSize, priceMinor: v.priceMinor, inStock: v.stock > 0 })),

@@ -1,5 +1,6 @@
 // Top level: local development.
-// env.staging: private staging (preview.ringhutbd.com).
+// env.staging: test shop (preview.ringhutbd.com), open to anyone the owner
+// shares it with and kept out of search engines; /admin still needs Access.
 // env.production: the real shop. Locked behind Access (STAGING_LOCK=1) until
 // launch; launching (ringhutbd.com route, lock off) needs the owner's go-ahead.
 // Build and deploy: CLOUDFLARE_ENV=<env> npm run build && npx wrangler deploy
@@ -63,7 +64,7 @@
         // workers.dev app, and the app that already guards preview./admin.ringhutbd.com
         "ACCESS_AUD": "7bdd122d9cf932890201c94f93290af5f69db5660426e607f0ce0cf08494eea5,bd5537fe70073326a7cf574acc48be1b1f39db010172fa7862fbbc6feebe081a",
         // ADMIN_EMAILS is a secret here, so staff emails stay out of Git.
-        "STAGING_LOCK": "1"
+        "STAGING_LOCK": "0"
       }
     },
     "production": {

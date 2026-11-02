@@ -58,7 +58,7 @@ export const cart = {
   /** Buy now: puts the ring in the cart (once, not again on a second tap) and opens checkout. */
   async buyNow(item: Omit<CartItem, 'quantity'>, from?: Element) {
     if (!this.items().some((i) => i.variantId === item.variantId)) this.add(item);
-    if (from) await celebrate(from, 550);
+    if (from) await celebrate(from, 'দারুণ পছন্দ!', 1300);
     location.href = '/checkout';
   },
   setQuantity(variantId: string, quantity: number) {

@@ -1,5 +1,6 @@
 ---
 import Icon from './Icon.astro';
+import Logo from './Logo.astro';
 
 const nav = [
   { href: '/shop', label: 'Shop all' },
@@ -37,7 +38,7 @@ const messages = ['ক্যাশ অন ডেলিভারি', 'সার�
       </nav>
     </div>
 
-    <a class="logo" href="/" aria-label="Ring Hut home">RING<span>HUT</span></a>
+    <a class="logo" href="/" aria-label="Ring Hut home"><Logo size={66} /></a>
 
     <div class="header__end">
       <a class="header__link sm-hide" href="/size-guide">Size guide</a>
@@ -137,16 +138,13 @@ const messages = ['ক্যাশ অন ডেলিভারি', 'সার�
   }
 
   .logo {
-    font-family: var(--font-display);
-    font-size: 2rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    line-height: 1;
-    padding-top: 0.15em;
+    display: block;
+    color: var(--silver-50);
+    line-height: 0;
+    transition: color var(--duration) var(--ease);
   }
-  .logo span {
-    color: var(--silver-500);
-    margin-left: 0.18em;
+  .logo:hover {
+    color: var(--gold-200);
   }
 
   .icon-btn {
@@ -212,8 +210,9 @@ const messages = ['ক্যাশ অন ডেলিভারি', 'সার�
       display: inline;
       margin-right: var(--space-3);
     }
-    .logo {
-      font-size: 2.4rem;
+    .logo :global(svg) {
+      width: 80px;
+      height: auto;
     }
   }
 

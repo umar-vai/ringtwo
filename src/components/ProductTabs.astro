@@ -1,0 +1,244 @@
+---
+import type { ProductCard as Card } from '../server/catalog';
+import { PRODUCT_TABS, type ProductTab } from '../lib/product-tabs';
+import ProductCard from './ProductCard.astro';
+
+// One section, three lists: new arrivals, top sellers and rings on sale.
+// Each list shows eight rings and "View more" adds eight at a time.
+interface Props {
+  lists: Record<ProductTab, { items: Card[]; total: number }>;
+}
+const { lists } = Astro.props;
+const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].items.length > 0);
+---
+
+{
+  tabs.length > 0 && (
+    <section class="section ptabs" aria-labelledby="ptabs-title">
+      <div class="container">
+        <div class="ptabs__head" data-reveal>
+          <p class="label">The collection</p>
+          <h2 id="ptabs-title" class="ptabs__title">Find your ring.</h2>
+        </div>
+        <product-tabs>
+          <div class="ptabs__list" role="tablist" aria-label="Ring lists">
+            {tabs.map((t, i) => (
+              <button
+                type="button"
+                role="tab"
+                id={`ptab-${t}`}
+                aria-controls={`ppanel-${t}`}
+                aria-selected={i === 0 ? 'true' : 'false'}
+                tabindex={i === 0 ? 0 : -1}
+                data-tab={t}
+              >
+                {PRODUCT_TABS[t].label}
+              </button>
+            ))}
+            <span class="ptabs__ink" aria-hidden="true" />
+          </div>
+          {tabs.map((t, i) => (
+            <div
+              class="ptabs__panel"
+              role="tabpanel"
+              id={`ppanel-${t}`}
+              aria-labelledby={`ptab-${t}`}
+              hidden={i !== 0}
+              data-panel={t}
+              data-page="1"
+              data-total={lists[t].total}
+            >
+              <ul class="ptabs__grid" role="list">
+                {lists[t].items.map((p) => (
+                  <li>
+                    <ProductCard product={p} />
+                  </li>
+                ))}
+              </ul>
+              {lists[t].total > lists[t].items.length && (
+                <div class="ptabs__more">
+                  <button class="button button--ghost" type="button" data-more>
+                    View more
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </product-tabs>
+      </div>
+    </section>
+  )
+}
+
+<style>
+  .ptabs__head {
+    display: grid;
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
+  }
+  .ptabs__title {
+    font-family: var(--font-display);
+    font-size: var(--display-md);
+    font-weight: 500;
+    line-height: var(--leading-display);
+    text-transform: uppercase;
+  }
+  .ptabs__list {
+    position: relative;
+    display: flex;
+    gap: var(--space-5);
+    margin-bottom: var(--space-5);
+    border-bottom: 1px solid var(--color-line);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ptabs__list button {
+    flex: none;
+    padding: var(--space-3) 0;
+    color: var(--silver-500);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-size: var(--text-sm);
+    transition: color var(--duration) var(--ease);
+  }
+  .ptabs__list button:hover,
+  .ptabs__list button[aria-selected='true'] {
+    color: var(--gold-200);
+  }
+  /* A gold line that slides under the chosen tab. */
+  .ptabs__ink {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    width: var(--ink-w, 0);
+    transform: translateX(var(--ink-x, 0));
+    background: var(--gradient-gold);
+    transition:
+      transform 350ms var(--ease),
+      width 350ms var(--ease);
+  }
+  .ptabs__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-3);
+  }
+  @media (min-width: 48rem) {
+    .ptabs__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-6) var(--space-4);
+    }
+  }
+  @media (min-width: 64rem) {
+    .ptabs__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .ptabs__panel[data-entering] li {
+    animation: ptabs-in 450ms var(--ease) both;
+  }
+  .ptabs__panel[data-entering] li:nth-child(4n + 2) {
+    animation-delay: 60ms;
+  }
+  .ptabs__panel[data-entering] li:nth-child(4n + 3) {
+    animation-delay: 120ms;
+  }
+  .ptabs__panel[data-entering] li:nth-child(4n + 4) {
+    animation-delay: 180ms;
+  }
+  .ptabs__more {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--space-6);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ptabs__ink {
+      transition: none;
+    }
+    .ptabs__panel[data-entering] li {
+      animation: none;
+    }
+  }
+</style>
+
+<style is:global>
+  @keyframes ptabs-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+</style>
+
+<script>
+  class ProductTabs extends HTMLElement {
+    connectedCallback() {
+      const tabs = [...this.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+      const ink = this.querySelector<HTMLElement>('.ptabs__ink')!;
+      const current = () => tabs.find((t) => t.getAttribute('aria-selected') === 'true')!;
+      const moveInk = (tab: HTMLElement) => {
+        ink.style.setProperty('--ink-x', `${tab.offsetLeft}px`);
+        ink.style.setProperty('--ink-w', `${tab.offsetWidth}px`);
+      };
+      const select = (tab: HTMLButtonElement) => {
+        for (const t of tabs) {
+          const on = t === tab;
+          t.setAttribute('aria-selected', String(on));
+          t.tabIndex = on ? 0 : -1;
+          const panel = this.querySelector<HTMLElement>(`[data-panel="${t.dataset.tab}"]`)!;
+          panel.hidden = !on;
+          if (on) {
+            panel.removeAttribute('data-entering');
+            void panel.offsetWidth;
+            panel.setAttribute('data-entering', '');
+          }
+        }
+        moveInk(tab);
+      };
+      tabs.forEach((t) => t.addEventListener('click', () => select(t)));
+      // Arrow keys move between tabs, as screen reader users expect.
+      this.querySelector('[role=tablist]')!.addEventListener('keydown', (e) => {
+        const key = (e as KeyboardEvent).key;
+        if (key !== 'ArrowRight' && key !== 'ArrowLeft') return;
+        const i = tabs.indexOf(current());
+        const next = tabs[(i + (key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]!;
+        next.focus();
+        select(next);
+      });
+      requestAnimationFrame(() => moveInk(current()));
+      addEventListener('resize', () => moveInk(current()));
+
+      this.addEventListener('click', async (e) => {
+        const more = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-more]');
+        if (!more) return;
+        const panel = more.closest<HTMLElement>('[data-panel]')!;
+        const page = Number(panel.dataset.page) + 1;
+        more.disabled = true;
+        more.textContent = 'Loading…';
+        try {
+          const res = await fetch(`/partials/cards?tab=${panel.dataset.panel}&page=${page}`);
+          if (!res.ok) throw new Error(String(res.status));
+          const html = new DOMParser().parseFromString(await res.text(), 'text/html');
+          const list = panel.querySelector('ul')!;
+          const items = [...html.body.querySelectorAll(':scope > li')];
+          items.forEach((li, i) => {
+            const node = document.importNode(li, true) as HTMLElement;
+            node.style.animation = `ptabs-in 450ms ${i * 50}ms both`;
+            list.appendChild(node);
+          });
+          panel.dataset.page = String(page);
+          if (items.length === 0 || list.children.length >= Number(panel.dataset.total)) more.parentElement!.remove();
+          else {
+            more.disabled = false;
+            more.textContent = 'View more';
+          }
+        } catch {
+          more.disabled = false;
+          more.textContent = 'Try again';
+        }
+      });
+    }
+  }
+  customElements.define('product-tabs', ProductTabs);
+</script>

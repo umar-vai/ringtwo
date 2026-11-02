@@ -3,6 +3,8 @@ import { env } from 'cloudflare:workers';
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import ProductRail from '../components/ProductRail.astro';
+import ProductTabs from '../components/ProductTabs.astro';
+import { PRODUCT_TABS } from '../lib/product-tabs';
 import HeroSlider from '../components/HeroSlider.astro';
 import Spotlight from '../components/Spotlight.astro';
 import KineticBand from '../components/KineticBand.astro';
@@ -12,12 +14,15 @@ import { imgSrcset, imgUrl } from '../lib/img';
 import { bestsellers, getDb, listProducts, spotlights, stoneTiles } from '../server/catalog';
 
 const db = getDb(env.DB);
-const [stones, newIn, best, spots, reviews] = await Promise.all([
+const [stones, newIn, best, spots, reviews, tabNew, tabTop, tabSale] = await Promise.all([
   stoneTiles(db),
   listProducts(db, { perPage: 12, inStockOnly: true }),
   bestsellers(db, 10),
   spotlights(db, 5),
   listReviews(env.DB, { publishedOnly: true, limit: 10 }),
+  listProducts(db, { ...PRODUCT_TABS.new.query, perPage: 8 }),
+  listProducts(db, { ...PRODUCT_TABS.top.query, perPage: 8 }),
+  listProducts(db, { ...PRODUCT_TABS.sale.query, perPage: 8 }),
 ]);
 
 // Each stone tile glows in its stone's colour.
@@ -81,6 +86,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   <KineticBand />
 
   <ProductRail id="new-in" title="New in" products={newIn.items} href="/shop?sort=new" moving />
+
+  <ProductTabs lists={{ new: tabNew, top: tabTop, sale: tabSale }} />
 
   <Spotlight title="Top 5 finest" heading="The finest five." products={spots.finest} />
 

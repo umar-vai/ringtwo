@@ -53,6 +53,8 @@ export default {
         ? await api.fetch(request, env, ctx)
         : await handle(request, env, ctx);
 
-    return withHeaders(response, locked ? { ...SECURITY_HEADERS, 'X-Robots-Tag': 'noindex' } : SECURITY_HEADERS);
+    // Only the real shop may be indexed; the open test shop never is.
+    const hidden = locked || env.ENVIRONMENT !== 'production';
+    return withHeaders(response, hidden ? { ...SECURITY_HEADERS, 'X-Robots-Tag': 'noindex' } : SECURITY_HEADERS);
   },
 } satisfies ExportedHandler<Env>;

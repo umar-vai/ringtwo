@@ -9,7 +9,7 @@ interface Props {
   eager?: boolean;
 }
 const { product: p, eager = false } = Astro.props;
-const [first, second] = p.images;
+const [first, ...more] = p.images;
 const onSale = p.compareAtMinor !== null && p.compareAtMinor > p.minPriceMinor;
 const price = p.minPriceMinor === p.maxPriceMinor ? formatBdt(p.minPriceMinor) : `From ${formatBdt(p.minPriceMinor)}`;
 const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
@@ -35,7 +35,21 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
           <span class="card__img card__img--empty">Photo coming soon</span>
         )
       }
-      {second && <img class="card__img card__img--alt" src={imgUrl(second.key, 400)} srcset={imgSrcset(second.key, [400, 800])} sizes="(min-width: 64rem) 22vw, (min-width: 48rem) 30vw, 45vw" alt="" width={second.width} height={second.height} loading="lazy" decoding="async" />}
+      {
+        // The other photos load only when the card starts showing them.
+        more.map((img) => (
+          <img
+            class="card__img card__img--alt"
+            data-src={imgUrl(img.key, 400)}
+            data-srcset={imgSrcset(img.key, [400, 800])}
+            sizes="(min-width: 64rem) 22vw, (min-width: 48rem) 30vw, 45vw"
+            alt=""
+            width={img.width}
+            height={img.height}
+            decoding="async"
+          />
+        ))
+      }
     </a>
     {!p.inStock ? <span class="card__badge">Sold out</span> : onSale && <span class="card__badge card__badge--sale">Sale</span>}
 
@@ -104,7 +118,7 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
   }
   .card__media {
     position: relative;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 3 / 4;
     overflow: hidden;
     background: var(--color-photo);
     transition: transform 400ms var(--ease), box-shadow 400ms var(--ease);
@@ -131,10 +145,15 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
   .card__img--alt {
     opacity: 0;
   }
+  /* The photo on show; the card fades through all of its photos in turn. */
+  .card__img[data-show] {
+    opacity: 1;
+  }
+  .card__img--alt,
+  .card__img[data-show] {
+    transition: opacity 900ms var(--ease);
+  }
   @media (hover: hover) {
-    .card:hover .card__img--alt {
-      opacity: 1;
-    }
     .card:hover .card__img:only-child {
       transform: scale(1.04);
     }
@@ -331,6 +350,45 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     }
   }
   customElements.define('quick-add', QuickAdd);
+
+  // Cards with more than one photo fade from one to the next while on screen.
+  // Each card keeps its own rhythm, so a grid never changes all at once.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const visible = new Set<HTMLElement>();
+    const watch = new IntersectionObserver((entries) => {
+      for (const e of entries) e.isIntersecting ? visible.add(e.target as HTMLElement) : visible.delete(e.target as HTMLElement);
+    });
+    const next = new WeakMap<HTMLElement, number>();
+    const track = () =>
+      document.querySelectorAll<HTMLElement>('.card__media').forEach((m) => {
+        if (next.has(m) || m.querySelectorAll('img').length < 2) return;
+        next.set(m, performance.now() + 2500 + Math.random() * 2500);
+        watch.observe(m);
+      });
+    track();
+    // Cards added later ("View more") join in too.
+    new MutationObserver(track).observe(document.body, { childList: true, subtree: true });
+    setInterval(() => {
+      const now = performance.now();
+      for (const m of visible) {
+        if (now < (next.get(m) ?? 0)) continue;
+        next.set(m, now + 3200);
+        const imgs = [...m.querySelectorAll<HTMLImageElement>('img')];
+        const at = Math.max(0, imgs.findIndex((i) => i.hasAttribute('data-show')));
+        const to = imgs[(at + 1) % imgs.length]!;
+        if (to.dataset.src) {
+          to.srcset = to.dataset.srcset ?? '';
+          to.src = to.dataset.src;
+          delete to.dataset.src;
+        }
+        const swap = () => {
+          imgs.forEach((i) => i.removeAttribute('data-show'));
+          if (to !== imgs[0]) to.setAttribute('data-show', '');
+        };
+        to.complete ? swap() : to.addEventListener('load', swap, { once: true });
+      }
+    }, 400);
+  }
 
   // A slight 3D tilt that follows the mouse, on devices that hover.
   if (matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {

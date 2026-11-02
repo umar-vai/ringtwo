@@ -12,7 +12,7 @@ const PRICE_BANDS = [
   { id: '5-8', label: 'Tk 5,000 to 8,000', min: 5000, max: 8000 },
   { id: 'o8', label: 'Over Tk 8,000', min: 8000 },
 ] as const;
-const SORT_LABELS: Record<Sort, string> = { new: 'Newest', 'price-asc': 'Price, low to high', 'price-desc': 'Price, high to low' };
+const SORT_LABELS: Record<Sort, string> = { new: 'Newest', popular: 'Best sellers', 'price-asc': 'Price, low to high', 'price-desc': 'Price, high to low' };
 
 const params = Astro.url.searchParams;
 const category = params.get('category') ?? '';
@@ -35,6 +35,7 @@ const [categories, sizes, result] = await Promise.all([
     minMinor: band && 'min' in band ? band.min * 100 : undefined,
     maxMinor: band && 'max' in band ? band.max * 100 : undefined,
     inStockOnly: inStock,
+    onSale: params.get('sale') === '1',
     sort,
     page,
     perPage: PER_PAGE,
