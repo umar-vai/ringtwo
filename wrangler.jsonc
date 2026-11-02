@@ -56,6 +56,7 @@
       "vars": {
         "SHOP_NAME": "Ring Hut BD (staging)",
         "MAIL_FROM_NAME": "Ring Hut BD (test)",
+        "GOOGLE_CLIENT_ID": "442157617552-eur5tplsi3etco51a1gqq5b5742progh.apps.googleusercontent.com",
         "ENVIRONMENT": "staging",
         "ADMIN_ORIGIN": "https://preview.ringhutbd.com",
         "ACCESS_TEAM_DOMAIN": "teamfahad-commerce.cloudflareaccess.com",
@@ -87,6 +88,7 @@
         "SHOP_NAME": "Ring Hut BD",
         "ENVIRONMENT": "production",
         "MAIL_FROM_NAME": "Ring Hut BD",
+        "GOOGLE_CLIENT_ID": "442157617552-eur5tplsi3etco51a1gqq5b5742progh.apps.googleusercontent.com",
         "ADMIN_ORIGIN": "https://admin.ringhutbd.com",
         "ACCESS_TEAM_DOMAIN": "teamfahad-commerce.cloudflareaccess.com",
         "ACCESS_AUD": "bd5537fe70073326a7cf574acc48be1b1f39db010172fa7862fbbc6feebe081a",
