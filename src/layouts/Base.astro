@@ -6,6 +6,7 @@ import Footer from '../components/Footer.astro';
 import WhatsAppButton from '../components/WhatsAppButton.astro';
 import EnvBanner from '../components/EnvBanner.astro';
 import Analytics from '../components/Analytics.astro';
+import BottomNav from '../components/BottomNav.astro';
 
 interface Props {
   title: string;
@@ -51,6 +52,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     </main>
     <Footer />
     <Drawers />
+    <BottomNav />
     {whatsapp !== false && <WhatsAppButton message={whatsapp} />}
     <script>
       // Reveal sections as they scroll into view, once.

@@ -93,6 +93,7 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
       <span>{price}</span>
       {onSale && <s class="muted">{formatBdt(p.compareAtMinor!)}</s>}
     </p>
+    {p.inStock && <button class="card__buy" type="button" data-buy aria-label={`Buy ${p.title} now`}>Buy now</button>}
   </div>
 </article>
 
@@ -258,6 +259,24 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
   .card__quick {
     z-index: 1;
   }
+  .card__buy {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    margin-top: var(--space-2);
+    padding: var(--space-2) 0;
+    border: 1px solid var(--gold-600);
+    color: var(--gold-200);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: background var(--duration) var(--ease), color var(--duration) var(--ease);
+  }
+  .card__buy:hover {
+    background: var(--gradient-gold);
+    color: var(--ink-950);
+  }
 </style>
 
 <script>
@@ -267,30 +286,47 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     connectedCallback() {
       const toggle = this.querySelector<HTMLButtonElement>('.card__add');
       const panel = this.querySelector<HTMLElement>('.card__sizes');
+      const panelLabel = panel?.querySelector<HTMLElement>('.label');
+      // 'buy' after the card's Buy now button: the size tap goes straight to checkout.
+      let mode: 'add' | 'buy' = 'add';
+      const openPanel = (open: boolean, next: 'add' | 'buy' = 'add') => {
+        mode = next;
+        if (panelLabel) panelLabel.textContent = next === 'buy' ? 'Select size to buy' : 'Select size';
+        toggle?.setAttribute('aria-expanded', String(open));
+        if (open) panel?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+      };
+      this.closest('.card')?.addEventListener('mouseleave', () => mode === 'buy' && openPanel(false));
+      this.closest('.card')
+        ?.querySelector('[data-buy]')
+        ?.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (panel) openPanel(true, 'buy');
+          else if (toggle?.dataset.variant) cart.buyNow(this.item(toggle));
+        });
       this.addEventListener('click', (e) => {
         const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
         if (!btn) return;
         e.preventDefault();
         if (btn === toggle && panel) {
-          const open = toggle.getAttribute('aria-expanded') !== 'true';
-          toggle.setAttribute('aria-expanded', String(open));
-          if (open) panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+          openPanel(toggle.getAttribute('aria-expanded') !== 'true');
           return;
         }
         if (!btn.dataset.variant) return;
-        cart.add({
-          variantId: btn.dataset.variant,
-          title: this.dataset.title!,
-          slug: this.dataset.slug!,
-          image: this.dataset.image || null,
-          size: btn.dataset.size ?? null,
-          priceMinor: Number(btn.dataset.price),
-        });
-        if (toggle) {
-          toggle.setAttribute('aria-expanded', 'false');
-        }
+        if (mode === 'buy') return cart.buyNow(this.item(btn));
+        cart.add(this.item(btn));
+        openPanel(false);
         document.dispatchEvent(new CustomEvent('cart:added'));
       });
+    }
+    item(btn: HTMLButtonElement) {
+      return {
+        variantId: btn.dataset.variant!,
+        title: this.dataset.title!,
+        slug: this.dataset.slug!,
+        image: this.dataset.image || null,
+        size: btn.dataset.size ?? null,
+        priceMinor: Number(btn.dataset.price),
+      };
     }
   }
   customElements.define('quick-add', QuickAdd);

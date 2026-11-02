@@ -26,6 +26,12 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
+/* Room for the phone bottom bar (BottomNav) on shop pages. */
+@media (max-width: 63.99rem) {
+  body:has(.bottom-nav) {
+    padding-bottom: var(--bottom-nav-h);
+  }
+}
 
 img {
   display: block;

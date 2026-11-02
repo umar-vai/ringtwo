@@ -4,6 +4,8 @@
  * Never add a second stylesheet that overrides these.
  */
 :root {
+  /* Height of the phone bottom bar, including the iPhone home strip */
+  --bottom-nav-h: calc(3.6rem + env(safe-area-inset-bottom));
   /* Colour: dark ink with silver, one warm gold accent */
   --ink-950: #0a0a0b;
   --ink-900: #121214;

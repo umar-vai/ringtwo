@@ -1,0 +1,151 @@
+---
+import { env } from 'cloudflare:workers';
+import Base from '../layouts/Base.astro';
+import { formatBdt } from '../domain/money';
+import { accountOrders, currentCustomer, googleConfigured } from '../server/customer-auth';
+
+// Personal page: never cached anywhere.
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+
+const me = await currentCustomer(env.DB, env, Astro.request.headers.get('Cookie'));
+const orders = me ? await accountOrders(env.DB, me) : [];
+const ready = googleConfigured(env);
+const problem = {
+  off: 'Google sign-in is not turned on yet.',
+  cancelled: 'Sign-in was cancelled.',
+  failed: 'Sign-in did not work. Please try again.',
+}[Astro.url.searchParams.get('error') ?? ''];
+const STATUS_TEXT: Record<string, string> = {
+  pending: 'Received',
+  confirmed: 'Confirmed',
+  packed: 'Being prepared',
+  shipped: 'On the way',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+  returned: 'Returned',
+  completed: 'Delivered',
+  processing: 'Being prepared',
+  'on-hold': 'On hold',
+  refunded: 'Refunded',
+  failed: 'Not completed',
+};
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium' });
+---
+
+<Base title="My account | Ring Hut BD" description="Your Ring Hut orders.">
+  <div class="container account">
+    <p class="label"><a href="/">Home</a> / Account</p>
+    {problem && <p class="account__note" role="alert">{problem}</p>}
+    {
+      me ? (
+        <>
+          <h1 class="display display-lg">Hi{me.name ? `, ${me.name.split(' ')[0]}` : ''}.</h1>
+          <p class="muted">Signed in as {me.email}</p>
+
+          <h2 class="display display-sm">Your orders</h2>
+          {orders.length ? (
+            <ul class="orders">
+              {orders.map((o) => (
+                <li class="order">
+                  <div class="order__top">
+                    <strong>#{o.reference}</strong>
+                    <span class="order__status">{STATUS_TEXT[o.status] ?? o.status}</span>
+                  </div>
+                  <p class="order__items">{o.items}</p>
+                  <p class="muted">
+                    {day(o.createdAt)} · {formatBdt(o.totalMinor)}
+                    {o.oldSite && ' · from our old website'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p lang="bn" class="muted">এখনো কোনো অর্ডার নেই। <a href="/shop">রিং দেখুন</a></p>
+          )}
+          <p lang="bn" class="muted">
+            Google এ লগইন থাকা অবস্থায় করা অর্ডার আর এই ইমেইল দিয়ে আগের ওয়েবসাইটে করা অর্ডার এখানে দেখা যায়।
+          </p>
+
+          <form method="post" action="/api/auth/logout">
+            <button class="button button--ghost" type="submit">Sign out</button>
+          </form>
+        </>
+      ) : (
+        <>
+          <h1 class="display display-lg">Your account.</h1>
+          <p lang="bn" class="account__lead">
+            Google দিয়ে লগইন করলে আপনার সব অর্ডার এক জায়গায় দেখতে পাবেন, আর চেকআউটে নাম ও ইমেইল নিজে থেকেই বসে যাবে। অর্ডার করতে লগইন লাগবে না।
+          </p>
+          {ready ? (
+            <a class="button google" href="/api/auth/google?return=/account">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z" />
+                <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24Z" />
+                <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1Z" />
+                <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9Z" />
+              </svg>
+              Continue with Google
+            </a>
+          ) : (
+            <p class="muted">Google sign-in is coming soon.</p>
+          )}
+        </>
+      )
+    }
+  </div>
+</Base>
+
+<style>
+  .account {
+    display: grid;
+    gap: var(--space-4);
+    max-width: 40rem;
+    padding-block: var(--space-6) var(--space-8);
+  }
+  .account__lead {
+    color: var(--silver-200);
+    line-height: 1.7;
+  }
+  .account__note {
+    padding: var(--space-3);
+    border: 1px solid var(--gold-600);
+    color: var(--gold-200);
+  }
+  .google {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .google svg {
+    padding: 2px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .orders {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .order {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-4);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .order__top {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .order__status {
+    color: var(--gold-300);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .order__items {
+    color: var(--silver-200);
+    font-size: var(--text-sm);
+  }
+</style>

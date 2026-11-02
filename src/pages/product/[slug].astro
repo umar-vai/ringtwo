@@ -156,9 +156,14 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
           <p class="buy__error" role="alert" hidden>আগে আপনার সাইজ বেছে নিন।</p>
           {
             product.inStock ? (
-              <button class="button button--block" type="button" data-add>
-                Add to cart
-              </button>
+              <div class="buy__actions">
+                <button class="button button--block" type="button" data-buy>
+                  Buy now
+                </button>
+                <button class="button button--ghost button--block" type="button" data-add>
+                  Add to cart
+                </button>
+              </div>
             ) : (
               <button class="button button--block" type="button" disabled>
                 Sold out
@@ -369,6 +374,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+  .buy__actions {
+    display: grid;
+    gap: var(--space-2);
+  }
   .buy__error {
     color: var(--color-error);
     font-size: var(--text-sm);
@@ -448,22 +457,31 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
         if (price) price.textContent = formatBdt(Number(input.dataset.price));
         error.hidden = true;
       });
-      this.querySelector('[data-add]')?.addEventListener('click', () => {
+      const chosenItem = () => {
         const chosen = this.querySelector<HTMLInputElement>('input[name="variant"]:checked, input[type="hidden"][name="variant"]');
         if (!chosen) {
           error.hidden = false;
           this.querySelector<HTMLInputElement>('input[name="variant"]:not(:disabled)')?.focus();
-          return;
+          return null;
         }
-        cart.add({
+        return {
           variantId: chosen.value,
           title: this.dataset.title!,
           slug: this.dataset.slug!,
           image: this.dataset.image || null,
           size: chosen.dataset.size ?? null,
           priceMinor: Number(chosen.dataset.price),
-        });
+        };
+      };
+      this.querySelector('[data-add]')?.addEventListener('click', () => {
+        const item = chosenItem();
+        if (!item) return;
+        cart.add(item);
         document.dispatchEvent(new CustomEvent('cart:added'));
+      });
+      this.querySelector('[data-buy]')?.addEventListener('click', () => {
+        const item = chosenItem();
+        if (item) cart.buyNow(item);
       });
     }
   }

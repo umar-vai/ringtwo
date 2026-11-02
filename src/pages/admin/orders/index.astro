@@ -21,6 +21,7 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
 <Admin title="Orders">
   <div class="head">
     <h1>Orders</h1>
+    <a class="button button--ghost" href="/admin/orders/old">Old site orders</a>
     <a class="button" href="/admin/orders/new">+ New order</a>
   </div>
   <form class="search" method="get">
@@ -79,9 +80,12 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
 <style>
   .head {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
+  }
+  .head h1 {
+    margin-right: auto;
   }
   .search {
     display: flex;

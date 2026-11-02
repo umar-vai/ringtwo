@@ -54,6 +54,11 @@ export const cart = {
     else items.push({ ...item, quantity });
     write(items);
   },
+  /** Buy now: puts the ring in the cart (once, not again on a second tap) and opens checkout. */
+  buyNow(item: Omit<CartItem, 'quantity'>) {
+    if (!this.items().some((i) => i.variantId === item.variantId)) this.add(item);
+    location.href = '/checkout';
+  },
   setQuantity(variantId: string, quantity: number) {
     const items = this.items()
       .map((i) => (i.variantId === variantId ? { ...i, quantity: Math.min(quantity, MAX_QTY) } : i))

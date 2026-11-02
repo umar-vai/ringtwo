@@ -5,6 +5,21 @@ import { parseCartLines } from '../domain/order';
 import { zoneForDistrict, isDistrictCode } from '../domain/bd';
 import { availableSizes, getDb, getProductBySlug, listCategories, listProducts, SORTS, type Sort } from '../server/catalog';
 import { notifyNewOrder } from '../server/notify';
+import { sameOrigin } from '../server/auth';
+import {
+  clearCookie,
+  currentCustomer,
+  finishGoogleSignIn,
+  googleConfigured,
+  readCookie,
+  safeReturnTo,
+  SESSION_COOKIE,
+  sessionCookie,
+  signSession,
+  startGoogleSignIn,
+  STATE_COOKIE,
+  upsertCustomer,
+} from '../server/customer-auth';
 import { sendOrderEmail, type MailEnv } from '../server/mail';
 import { createOrder, isIdempotencyKey, quoteForCheckout } from '../server/orders';
 
@@ -81,7 +96,8 @@ api.post('/api/orders', async (c) => {
   const parsed = parseCheckout(await c.req.json().catch(() => null));
   if (!parsed.ok) return c.json({ error: 'invalid', fields: parsed.errors }, 422);
 
-  const result = await createOrder(c.env.DB, c.env, parsed.value, key);
+  const signedIn = await currentCustomer(c.env.DB, c.env, c.req.header('Cookie') ?? null);
+  const result = await createOrder(c.env.DB, c.env, parsed.value, key, { customerId: signedIn?.id });
   switch (result.status) {
     case 'created':
       // Alert the shop in the background; checkout does not wait for Telegram.
@@ -101,6 +117,43 @@ api.post('/api/orders', async (c) => {
     case 'coupon':
       return c.json({ error: 'coupon', message: COUPON_MESSAGES[result.reason] }, 409);
   }
+});
+
+// Shopper sign-in with Google. Checkout works the same without it.
+api.get('/api/auth/google', async (c) => {
+  if (!googleConfigured(c.env)) return c.redirect('/account?error=off', 302);
+  const url = new URL(c.req.url);
+  const secure = url.protocol === 'https:';
+  const start = await startGoogleSignIn(c.env, url.origin, safeReturnTo(c.req.query('return')), secure);
+  c.header('Set-Cookie', start.cookie);
+  c.header('Cache-Control', 'no-store');
+  return c.redirect(start.url, 302);
+});
+
+api.get('/api/auth/google/callback', async (c) => {
+  const url = new URL(c.req.url);
+  const secure = url.protocol === 'https:';
+  c.header('Cache-Control', 'no-store');
+  c.header('Set-Cookie', clearCookie(STATE_COOKIE, secure, '/api/auth'), { append: true });
+  if (!googleConfigured(c.env) || c.req.query('error')) return c.redirect('/account?error=cancelled', 302);
+  const done = await finishGoogleSignIn(c.env, url.origin, c.req.query(), readCookie(c.req.header('Cookie'), STATE_COOKIE));
+  if (!done.ok) return c.redirect('/account?error=failed', 302);
+  const id = await upsertCustomer(c.env.DB, c.env, done.profile);
+  c.header('Set-Cookie', sessionCookie(await signSession(c.env, id), secure), { append: true });
+  return c.redirect(done.returnTo, 302);
+});
+
+api.post('/api/auth/logout', (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: 'forbidden' }, 403);
+  c.header('Set-Cookie', clearCookie(SESSION_COOKIE, new URL(c.req.url).protocol === 'https:'));
+  return c.redirect('/', 303);
+});
+
+// Who is signed in, for filling in checkout. Never cached.
+api.get('/api/me', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const me = await currentCustomer(c.env.DB, c.env, c.req.header('Cookie') ?? null);
+  return c.json(me ? { signedIn: true, name: me.name, email: me.email } : { signedIn: false });
 });
 
 // Product photos from R2. Keys are content-addressed, so they cache forever.

@@ -1,0 +1,88 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { formatBdt } from '../../../domain/money';
+import { DISTRICTS, normalizeBdMobile } from '../../../domain/bd';
+import { hmacHex, openCustomer } from '../../../domain/crypto';
+
+// Read only history imported from the old WooCommerce shop.
+const page = Math.max(1, Number(Astro.url.searchParams.get('page')) || 1);
+const q = Astro.url.searchParams.get('q')?.trim().slice(0, 30) ?? '';
+const phone = q ? normalizeBdMobile(q) : null;
+const where = q ? (phone ? 'WHERE o.phone_hash = ?' : 'WHERE o.number = ?') : '';
+const binds = q ? [phone ? await hmacHex(env.PHONE_HASH_SECRET, phone) : q.replace(/^#/, '')] : [];
+const PER = 50;
+const [{ results: rows }, total] = await Promise.all([
+  env.DB.prepare(
+    `SELECT o.woo_id AS wooId, o.number, o.status, o.total_minor AS totalMinor, o.district_code AS districtCode,
+            o.customer_cipher AS cipher, o.created_at AS createdAt,
+            (SELECT group_concat(title || COALESCE(' · ' || ring_size, '') || ' ×' || quantity, ', ') FROM legacy_order_lines WHERE woo_id = o.woo_id) AS items
+     FROM legacy_orders o ${where} ORDER BY o.created_at DESC LIMIT ${PER} OFFSET ?`,
+  )
+    .bind(...binds, (page - 1) * PER)
+    .all<{ wooId: number; number: string; status: string; totalMinor: number; districtCode: string | null; cipher: string; createdAt: string; items: string | null }>(),
+  env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(total_minor), 0) AS sum FROM legacy_orders').first<{ n: number; sum: number }>(),
+]);
+const orders = await Promise.all(
+  rows.map(async (r) => ({ ...r, customer: await openCustomer(r.cipher, `legacy:${r.wooId}`, env.CUSTOMER_DATA_KEY).catch(() => null) })),
+);
+const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
+---
+
+<Admin title="Old site orders">
+  <p><a href="/admin/orders">← Orders</a></p>
+  <h1>Old site orders</h1>
+  <p class="muted">
+    {total?.n ?? 0} orders from the old WooCommerce shop, {formatBdt(total?.sum ?? 0)} in total. History only: these do not change stock.
+  </p>
+  <form class="search" method="get">
+    <input name="q" value={q} placeholder="Old order number or customer phone" aria-label="Search old orders" />
+    <button class="button button--ghost" type="submit">Search</button>
+  </form>
+  {
+    orders.length ? (
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Order</th><th>Placed (Dhaka time)</th><th>Customer</th><th>District</th><th>Items</th><th>Total</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {orders.map((o) => (
+              <tr>
+                <td><strong>#{o.number}</strong></td>
+                <td>{dhaka(o.createdAt)}</td>
+                <td>
+                  {o.customer ? (
+                    <>
+                      {o.customer.name}
+                      <br />
+                      <a href={`tel:${o.customer.phone}`}>{o.customer.phone.replace(/^\+88/, '')}</a>
+                    </>
+                  ) : (
+                    <span class="muted">cannot decrypt</span>
+                  )}
+                </td>
+                <td>{o.districtCode ? (DISTRICTS[o.districtCode as keyof typeof DISTRICTS] ?? o.districtCode) : ''}</td>
+                <td>{o.items}</td>
+                <td>{formatBdt(o.totalMinor)}</td>
+                <td><span class="pill">{o.status}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : (
+      <p class="muted">{q ? 'No old orders found.' : 'No old orders imported yet.'}</p>
+    )
+  }
+  {orders.length === PER && <a href={`?${q ? `q=${encodeURIComponent(q)}&` : ''}page=${page + 1}`}>Next page</a>}
+</Admin>
+
+<style>
+  .search {
+    display: flex;
+    gap: var(--space-2);
+    max-width: 32rem;
+    margin-block: var(--space-4);
+  }
+</style>

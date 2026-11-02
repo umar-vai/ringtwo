@@ -9,7 +9,8 @@ Welcome to Ringhut (ringhutbd.com). We respect your privacy and are committed to
 ## 1. Information We Collect
 
 - **Order details:** When you place an order, we collect your name, mobile number, district and delivery address, your email if you choose to give it, and any note you add. Orders are paid by Cash on Delivery, so we do not collect card or mobile banking details on this website.
-- **No accounts:** You can order without creating an account, so we do not store usernames or passwords for customers.
+- **Sign in with Google (optional):** You can order without an account. If you choose to sign in with Google, we receive your name, email address and a Google account ID, and use them only to show your orders and fill in checkout. We never see or store your Google password.
+- **Orders from our old website:** Orders placed on our previous website are kept, encrypted, so we can help with returns and so you can see them in your account.
 - **Technical data:** Like any website, our hosting provider processes your IP address and browser type to deliver pages and keep the site secure.
 - **Usage data:** We use Google Analytics and Microsoft Clarity to understand how visitors use the site, for example which pages are viewed, which rings are added to the cart and how orders are completed. Microsoft Clarity may record how the page is scrolled and clicked; the checkout form is hidden from these recordings, so your name, phone number and address are not captured.
 
@@ -26,12 +27,13 @@ We do not sell, rent, or trade your personal information. We only share what is 
 - **Courier services:** Your name, phone number and address are shared with the courier that delivers your ring.
 - **Our team on Telegram:** New order details, including your name, phone and address, are sent to a private Telegram group of Ring Hut staff so we can process orders quickly.
 - **Email delivery:** Order emails are sent through Cloudflare.
+- **Google:** Only if you choose to sign in with Google.
 - **Analytics providers:** Google and Microsoft receive usage data (not your order details) through the tools described above.
 - **Legal Compliance:** We may disclose your information if required to do so by law, or to protect the rights and safety of Ringhut, our customers, or others.
 
 ## 4. Cookies and Browser Storage
 
-Your shopping cart is saved in your own browser so it is still there when you come back. Google Analytics and Microsoft Clarity set their own cookies to measure visits. You can block or delete cookies in your browser settings; the shop and checkout still work without them.
+Your shopping cart is saved in your own browser so it is still there when you come back. If you sign in, a secure cookie keeps you signed in for up to 30 days. Google Analytics and Microsoft Clarity set their own cookies to measure visits. You can block or delete cookies in your browser settings; the shop and checkout still work without them.
 
 ## 5. Data Security
 

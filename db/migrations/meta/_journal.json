@@ -64,6 +64,13 @@
       "when": 1793621005082,
       "tag": "0008_legacy_sales_rank",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1793623163486,
+      "tag": "0009_customers_legacy_orders",
+      "breakpoints": true
     }
   ]
 }

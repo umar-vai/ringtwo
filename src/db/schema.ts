@@ -159,12 +159,15 @@ export const orders = sqliteTable(
     // without storing the number in plain text.
     phoneHash: text('phone_hash').notNull(),
     couponCode: text('coupon_code'),
+    // Set when the buyer was signed in with Google, so the order shows on their account page.
+    customerId: text('customer_id').references(() => customers.id),
     createdAt: timestamp('created_at'),
     updatedAt: timestamp('updated_at'),
   },
   (t) => [
     index('orders_status_created_idx').on(t.status, t.createdAt),
     index('orders_phone_idx').on(t.phoneHash),
+    index('orders_customer_idx').on(t.customerId, t.createdAt),
     check(
       'orders_total_check',
       sql`${t.totalMinor} = ${t.subtotalMinor} + ${t.shippingMinor} - ${t.discountMinor} AND ${t.totalMinor} >= 0`,
@@ -334,4 +337,60 @@ export const galleryItems = sqliteTable(
     createdAt: timestamp('created_at'),
   },
   (t) => [index('gallery_published_idx').on(t.published, t.position)],
+);
+
+// Shoppers who signed in with Google. Checkout never requires an account.
+export const customers = sqliteTable('customers', {
+  id: text('id').primaryKey(),
+  googleSub: text('google_sub').notNull().unique(),
+  email: text('email').notNull(),
+  // HMAC of the lowercased email, to find their orders from the old site.
+  emailHash: text('email_hash').notNull(),
+  name: text('name').notNull().default(''),
+  createdAt: timestamp('created_at'),
+  lastLoginAt: timestamp('last_login_at'),
+});
+
+// Orders from the old WooCommerce shop, kept as read only history. They live
+// apart from `orders` so they never touch today's stock, prices or coupons.
+export const legacyOrders = sqliteTable(
+  'legacy_orders',
+  {
+    wooId: integer('woo_id').primaryKey(),
+    number: text('number').notNull(),
+    status: text('status').notNull(),
+    totalMinor: integer('total_minor').notNull(),
+    shippingMinor: integer('shipping_minor').notNull().default(0),
+    discountMinor: integer('discount_minor').notNull().default(0),
+    paymentMethod: text('payment_method').notNull().default(''),
+    districtCode: text('district_code'),
+    // AES-GCM encrypted JSON {name, phone, address, email, note}, like `orders`.
+    customerCipher: text('customer_cipher').notNull(),
+    phoneHash: text('phone_hash'),
+    emailHash: text('email_hash'),
+    createdAt: text('created_at').notNull(),
+    importedAt: timestamp('imported_at'),
+  },
+  (t) => [
+    index('legacy_orders_created_idx').on(t.createdAt),
+    index('legacy_orders_phone_idx').on(t.phoneHash),
+    index('legacy_orders_email_idx').on(t.emailHash),
+  ],
+);
+
+export const legacyOrderLines = sqliteTable(
+  'legacy_order_lines',
+  {
+    wooId: integer('woo_id')
+      .notNull()
+      .references(() => legacyOrders.wooId),
+    lineNo: integer('line_no').notNull(),
+    // Matched by the old WooCommerce product id when that ring is in the new shop.
+    productId: text('product_id').references(() => products.id),
+    title: text('title').notNull(),
+    ringSize: text('ring_size'),
+    quantity: integer('quantity').notNull(),
+    lineTotalMinor: integer('line_total_minor').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.wooId, t.lineNo] }), index('legacy_order_lines_product_idx').on(t.productId)],
 );

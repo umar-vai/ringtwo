@@ -141,7 +141,7 @@ export async function createOrder(
   secrets: OrderSecrets,
   req: CheckoutRequest,
   idempotencyKey: string,
-  opts: { source?: OrderSource; actor?: string } = {},
+  opts: { source?: OrderSource; actor?: string; customerId?: string } = {},
 ): Promise<CreateOrderResult> {
   const source = opts.source ?? 'website';
   const actor = opts.actor ?? 'checkout';
@@ -176,12 +176,12 @@ export async function createOrder(
     db
       .prepare(
         `INSERT INTO orders (id, reference, status, source, payment_method, subtotal_minor, shipping_minor,
-           discount_minor, total_minor, shipping_zone, district_code, customer_cipher, phone_hash, coupon_code, created_at, updated_at)
-         VALUES (?, ?, 'pending', ?, 'cod', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           discount_minor, total_minor, shipping_zone, district_code, customer_cipher, phone_hash, coupon_code, customer_id, created_at, updated_at)
+         VALUES (?, ?, 'pending', ?, 'cod', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         orderId, reference, source, quote.subtotalMinor, quote.shippingMinor, quote.discountMinor, quote.totalMinor,
-        zone, req.customer.districtCode, customerCipher, phoneHash, coupon?.code ?? null, now, now,
+        zone, req.customer.districtCode, customerCipher, phoneHash, coupon?.code ?? null, opts.customerId ?? null, now, now,
       ),
     db
       .prepare('INSERT INTO order_requests (key, request_hash, order_id, created_at) VALUES (?, ?, ?, ?)')
