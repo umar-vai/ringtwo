@@ -2,10 +2,22 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import { imgUrl } from '../../../lib/img';
-import { getProductAdmin, saveProduct } from '../../../server/admin';
+import { IMAGE_WIDTHS } from '../../../lib/img';
+import {
+  addSizes,
+  deleteImage,
+  deleteSize,
+  getProductAdmin,
+  isSizeLabel,
+  listCategoriesAdmin,
+  moveImage,
+  saveProduct,
+  slugify,
+} from '../../../server/admin';
 
 const id = Astro.params.id ?? '';
 let error = '';
+const back = (msg = 'saved') => Astro.redirect(`/admin/products/${id}?${msg}=1`, 303);
 
 // Taka as typed by staff ("4990" or "4,990.50") to poisha.
 const toMinor = (v: FormDataEntryValue | null): number | null => {
@@ -15,17 +27,26 @@ const toMinor = (v: FormDataEntryValue | null): number | null => {
   return Math.round(Number(s) * 100);
 };
 
+const STANDARD_SIZES = [...Array.from({ length: 15 }, (_, i) => String(16 + i)), 'Free Size'];
+
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? 'save');
   const current = await getProductAdmin(env.DB, id);
-  if (current) {
+  if (!current) return new Response('Product not found', { status: 404 });
+
+  if (action === 'save') {
     const title = String(form.get('title') ?? '').trim();
     const status = String(form.get('status'));
+    const slug = slugify(String(form.get('slug') ?? ''));
+    const categoryIds = form.getAll('category').map(String);
+    const bulkPrice = toMinor(form.get('bulk_price'));
+    const bulkStock = String(form.get('bulk_stock') ?? '').trim();
     const edits = current.variants.map((v) => ({
       id: v.id,
-      priceMinor: toMinor(form.get(`price_${v.id}`)),
+      priceMinor: bulkPrice && !Number.isNaN(bulkPrice) ? bulkPrice : toMinor(form.get(`price_${v.id}`)),
       compareAtMinor: toMinor(form.get(`compare_${v.id}`)),
-      stock: Number(form.get(`stock_${v.id}`)),
+      stock: bulkStock !== '' ? Number(bulkStock) : Number(form.get(`stock_${v.id}`)),
       stockShown: Number(form.get(`shown_${v.id}`)),
     }));
     const bad = edits.find(
@@ -33,28 +54,54 @@ if (Astro.request.method === 'POST') {
         e.priceMinor === null || Number.isNaN(e.priceMinor) || Number.isNaN(e.compareAtMinor) ||
         !Number.isInteger(e.stock) || e.stock < 0 || e.stock > 999 || !Number.isInteger(e.stockShown),
     );
+    const slugTaken = slug && slug !== current.slug && (await env.DB.prepare('SELECT 1 FROM products WHERE slug = ?').bind(slug).first());
     if (!title || !['draft', 'active', 'archived'].includes(status)) error = 'Title and status are required.';
+    else if (!slug) error = 'The link (slug) cannot be empty.';
+    else if (slugTaken) error = 'Another product already uses that link (slug).';
     else if (bad) error = 'Check prices (numbers in Taka) and stock (whole numbers, 0 or more).';
+    else if (status === 'active' && current.variants.length === 0) error = 'Add at least one size before making the product active.';
     else {
       try {
         await saveProduct(
           env.DB,
           Astro.locals.staff!,
-          { id, title, description: String(form.get('description') ?? '').trim(), status, featured: form.get('featured') === 'on' },
+          { id, title, description: String(form.get('description') ?? '').trim(), status, featured: form.get('featured') === 'on', slug, categoryIds },
           edits.map((e) => ({ ...e, priceMinor: e.priceMinor!, compareAtMinor: e.compareAtMinor && e.compareAtMinor > e.priceMinor! ? e.compareAtMinor : null })),
         );
-        return Astro.redirect(`/admin/products/${id}?saved=1`, 303);
+        return back();
       } catch (e) {
-        // CHECK (stock >= 0): an order took the last pieces while editing.
         error = String(e).includes('CHECK') ? 'Stock changed while you were editing (an order came in). Reload and try again.' : 'Could not save.';
       }
     }
+  } else if (action === 'add-sizes') {
+    const custom = String(form.get('custom') ?? '').trim();
+    const sizes = [...form.getAll('size').map(String), ...(custom ? custom.split(',').map((s) => s.trim()) : [])];
+    const price = toMinor(form.get('price'));
+    if (sizes.some((s) => !isSizeLabel(s))) error = 'Sizes must look like 22, US 10, US 10.5 or Free Size.';
+    else if (price === null || Number.isNaN(price)) error = 'Enter a price for the new sizes.';
+    else {
+      await addSizes(env.DB, id, sizes, price);
+      return back();
+    }
+  } else if (action === 'delete-size') {
+    const ok = await deleteSize(env.DB, id, String(form.get('variant')));
+    if (!ok) error = 'This size has orders, so it is kept for the order history. Set its stock to 0 instead.';
+    else return back();
+  } else if (action === 'image-up' || action === 'image-down') {
+    await moveImage(env.DB, id, String(form.get('image')), action === 'image-up' ? -1 : 1);
+    return back();
+  } else if (action === 'image-delete') {
+    const unused = await deleteImage(env.DB, id, String(form.get('image')));
+    if (unused) await env.MEDIA.delete(IMAGE_WIDTHS.map((w) => `${unused}-${w}.webp`));
+    return back();
   }
 }
 
-const product = await getProductAdmin(env.DB, id);
+const [product, categories] = await Promise.all([getProductAdmin(env.DB, id), listCategoriesAdmin(env.DB)]);
 if (!product) return new Response('Product not found', { status: 404 });
 const taka = (minor: number | null) => (minor === null ? '' : String(minor / 100));
+const firstPrice = product.variants[0] ? taka(product.variants[0].priceMinor) : '';
+const haveSizes = new Set(product.variants.map((v) => v.ringSize));
 ---
 
 <Admin title={product.title}>
@@ -62,12 +109,38 @@ const taka = (minor: number | null) => (minor === null ? '' : String(minor / 100
   <h1>{product.title}</h1>
   {error && <p class="pill pill--warn" role="alert">{error}</p>}
 
-  <form method="post" class="edit">
-    <div class="photos">
-      {product.images.map((i) => <img src={imgUrl(i.key, 400)} alt="" width="80" height="100" loading="lazy" />)}
-    </div>
+  <section class="card">
+    <h2 class="label">Photos</h2>
+    <ul class="photos">
+      {
+        product.images.map((img, i) => (
+          <li>
+            <img src={imgUrl(img.key, 400)} alt="" width="120" height="150" loading="lazy" />
+            {i === 0 && <span class="pill">Main</span>}
+            <form method="post" class="photo-actions">
+              <input type="hidden" name="image" value={img.id} />
+              <button name="action" value="image-up" disabled={i === 0} aria-label="Move earlier">←</button>
+              <button name="action" value="image-down" disabled={i === product.images.length - 1} aria-label="Move later">→</button>
+              <button name="action" value="image-delete" data-confirm="Remove this photo?" aria-label="Remove photo">✕</button>
+            </form>
+          </li>
+        ))
+      }
+    </ul>
+    <photo-upload data-product={product.id} data-alt={product.title}>
+      <label class="upload">
+        <input type="file" accept="image/*" multiple />
+        <span>+ Add photos</span>
+      </label>
+      <p class="muted" data-status>Pick one or more photos. They are resized in your browser before upload.</p>
+    </photo-upload>
+  </section>
 
+  <form method="post" class="edit card">
+    <input type="hidden" name="action" value="save" />
+    <h2 class="label">Details</h2>
     <label>Title <input name="title" value={product.title} required maxlength="200" /></label>
+    <label>Link <span class="muted">ringhutbd.com/product/</span><input name="slug" value={product.slug} required maxlength="80" /></label>
     <label>Description <textarea name="description" rows="5">{product.description}</textarea></label>
     <div class="row">
       <label>Status
@@ -77,38 +150,91 @@ const taka = (minor: number | null) => (minor === null ? '' : String(minor / 100
       </label>
       <label class="check"><input type="checkbox" name="featured" checked={Boolean(product.featured)} /> Featured (shows in "Our picks")</label>
     </div>
+    <fieldset class="cats">
+      <legend>Categories</legend>
+      {
+        categories.map((c) => (
+          <label class="check">
+            <input type="checkbox" name="category" value={c.id} checked={product.categoryIds.includes(c.id)} /> {c.name}
+          </label>
+        ))
+      }
+    </fieldset>
 
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Size</th><th>Price (Tk)</th><th>Was (Tk, for sale)</th><th>Stock</th></tr></thead>
-        <tbody>
-          {
-            product.variants.map((v) => (
-              <tr>
-                <td><strong>{v.ringSize ?? 'One size'}</strong><br /><span class="muted">{v.sku}</span></td>
-                <td><input name={`price_${v.id}`} value={taka(v.priceMinor)} inputmode="decimal" required size="7" /></td>
-                <td><input name={`compare_${v.id}`} value={taka(v.compareAtMinor)} inputmode="decimal" size="7" /></td>
-                <td>
-                  <input name={`stock_${v.id}`} value={v.stock} type="number" min="0" max="999" required />
-                  <input type="hidden" name={`shown_${v.id}`} value={v.stock} />
-                </td>
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </div>
+    <h2 class="label">Sizes, prices and stock</h2>
+    {
+      product.variants.length ? (
+        <>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Size</th><th>Price (Tk)</th><th>Was (Tk, for sale)</th><th>Stock</th><th></th></tr></thead>
+              <tbody>
+                {product.variants.map((v) => (
+                  <tr>
+                    <td><strong>{v.ringSize ?? 'One size'}</strong><br /><span class="muted">{v.sku}</span></td>
+                    <td><input name={`price_${v.id}`} value={taka(v.priceMinor)} inputmode="decimal" required size="7" /></td>
+                    <td><input name={`compare_${v.id}`} value={taka(v.compareAtMinor)} inputmode="decimal" size="7" /></td>
+                    <td>
+                      <input name={`stock_${v.id}`} value={v.stock} type="number" min="0" max="999" required />
+                      <input type="hidden" name={`shown_${v.id}`} value={v.stock} />
+                    </td>
+                    <td>
+                      <button class="link" type="submit" form={`del-${v.id}`} data-confirm={`Remove size ${v.ringSize ?? ''}?`}>
+                        {v.ordered ? 'Has orders' : 'Remove'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div class="row bulk">
+            <label>Set every size to price (Tk) <input name="bulk_price" inputmode="decimal" size="7" placeholder="optional" /></label>
+            <label>Set every size to stock <input name="bulk_stock" type="number" min="0" max="999" placeholder="optional" /></label>
+          </div>
+        </>
+      ) : (
+        <p class="muted">No sizes yet. Add them below, then make the product active.</p>
+      )
+    }
     <p class="muted">Stock changes are logged with your email. If an order arrives while you edit, its sale is kept.</p>
     <button class="button" type="submit">Save</button>
+  </form>
+
+  {product.variants.map((v) => <form id={`del-${v.id}`} method="post" hidden><input type="hidden" name="action" value="delete-size" /><input type="hidden" name="variant" value={v.id} /></form>)}
+
+  <form method="post" class="card add-sizes">
+    <input type="hidden" name="action" value="add-sizes" />
+    <h2 class="label">Add sizes</h2>
+    <div class="size-picks">
+      {
+        STANDARD_SIZES.map((s) => (
+          <label class="chip">
+            <input type="checkbox" name="size" value={s} disabled={haveSizes.has(s)} />
+            <span>{s.replace('Free Size', 'Free')}</span>
+          </label>
+        ))
+      }
+    </div>
+    <div class="row">
+      <label>Other sizes <input name="custom" placeholder="e.g. US 10, US 11" /></label>
+      <label>Price for new sizes (Tk) <input name="price" value={firstPrice} inputmode="decimal" required size="7" /></label>
+      <button class="button button--ghost" type="submit">Add sizes</button>
+    </div>
+    <p class="muted">New sizes start with stock 0.</p>
   </form>
 </Admin>
 
 <style>
-  .edit {
+  .card {
     display: grid;
     gap: var(--space-4);
+    padding: var(--space-5);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
   }
-  .edit label {
+  .edit label,
+  .add-sizes label {
     display: grid;
     gap: var(--space-1);
     font-weight: 600;
@@ -119,23 +245,175 @@ const taka = (minor: number | null) => (minor === null ? '' : String(minor / 100
     gap: var(--space-5);
     align-items: end;
   }
-  .edit .check {
+  .card .check {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    font-weight: 400;
+  }
+  .cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .cats legend {
+    font-weight: 600;
+    margin-bottom: var(--space-2);
   }
   .photos {
     display: flex;
-    gap: var(--space-2);
-    overflow-x: auto;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .photos li {
+    position: relative;
+    display: grid;
+    gap: var(--space-1);
   }
   .photos img {
-    width: 5rem;
+    width: 7.5rem;
     aspect-ratio: 4 / 5;
     object-fit: cover;
     background: var(--color-photo);
   }
+  .photos .pill {
+    position: absolute;
+    top: var(--space-1);
+    left: var(--space-1);
+    background: var(--ink-950);
+  }
+  .photo-actions {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .photo-actions button {
+    flex: 1;
+    min-height: 2rem;
+    border: 1px solid var(--color-line);
+  }
+  .photo-actions button:disabled {
+    opacity: 0.3;
+  }
+  .upload {
+    display: inline-grid;
+    place-items: center;
+    width: 7.5rem;
+    aspect-ratio: 4 / 5;
+    border: 1px dashed var(--silver-500);
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .upload input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+  }
+  .upload:focus-within {
+    outline: 2px solid var(--color-focus);
+  }
+  .bulk {
+    padding: var(--space-3);
+    border: 1px dashed var(--color-line);
+  }
+  .link {
+    text-decoration: underline;
+    color: var(--silver-300);
+  }
   td input[type='number'] {
     width: 5rem;
   }
+  .size-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .chip input {
+    position: absolute;
+    opacity: 0;
+  }
+  .chip span {
+    display: grid;
+    place-items: center;
+    min-width: 2.75rem;
+    height: 2.5rem;
+    border: 1px solid var(--color-line);
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .chip input:checked + span {
+    background: var(--silver-100);
+    color: var(--ink-950);
+  }
+  .chip input:disabled + span {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .chip input:focus-visible + span {
+    outline: 2px solid var(--color-focus);
+  }
 </style>
+
+<script>
+  // Ask before destructive buttons.
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-confirm]');
+    if (btn && !confirm(btn.dataset.confirm!)) e.preventDefault();
+  });
+
+  const WIDTHS = [400, 800, 1200];
+
+  async function resize(file: File, width: number): Promise<{ blob: Blob; w: number; h: number }> {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, width / bitmap.width);
+    const w = Math.round(bitmap.width * scale);
+    const h = Math.round(bitmap.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close();
+    let blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/webp', 0.82));
+    // Some browsers cannot make WebP; JPEG works everywhere.
+    if (!blob || blob.type !== 'image/webp') blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('resize_failed');
+    return { blob, w, h };
+  }
+
+  class PhotoUpload extends HTMLElement {
+    connectedCallback() {
+      const input = this.querySelector('input')!;
+      const status = this.querySelector<HTMLElement>('[data-status]')!;
+      input.addEventListener('change', async () => {
+        const files = [...(input.files ?? [])].filter((f) => f.type.startsWith('image/'));
+        if (!files.length) return;
+        input.disabled = true;
+        try {
+          for (const [i, file] of files.entries()) {
+            status.textContent = `Uploading ${i + 1} of ${files.length}…`;
+            const body = new FormData();
+            body.set('product', this.dataset.product!);
+            body.set('alt', this.dataset.alt!);
+            for (const w of WIDTHS) {
+              const r = await resize(file, w);
+              body.set(`w${w}`, r.blob);
+              if (w === 1200) {
+                body.set('width', String(r.w));
+                body.set('height', String(r.h));
+              }
+            }
+            const res = await fetch('/admin/api/images', { method: 'POST', body });
+            if (!res.ok) throw new Error(await res.text());
+          }
+          location.reload();
+        } catch (err) {
+          status.textContent = `Upload failed: ${(err as Error).message}`;
+          input.disabled = false;
+        }
+      });
+    }
+  }
+  customElements.define('photo-upload', PhotoUpload);
+</script>

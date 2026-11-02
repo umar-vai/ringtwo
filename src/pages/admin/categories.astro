@@ -1,0 +1,111 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { deleteCategory, listCategoriesAdmin, saveCategory, slugify } from '../../server/admin';
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action'));
+  if (action === 'delete') {
+    if (!(await deleteCategory(env.DB, String(form.get('id'))))) error = 'Only empty categories can be deleted. Move its products first.';
+    else return Astro.redirect('/admin/categories?saved=1', 303);
+  } else {
+    const name = String(form.get('name') ?? '').trim();
+    const slug = slugify(String(form.get('slug') ?? '') || name);
+    const kind = form.get('kind') === 'stone' ? 'stone' : 'collection';
+    const position = Number(form.get('position') ?? 0);
+    if (!name || !slug) error = 'Name is required.';
+    else {
+      try {
+        await saveCategory(env.DB, {
+          id: String(form.get('id') ?? '') || undefined,
+          slug,
+          name: name.slice(0, 80),
+          kind,
+          description: String(form.get('description') ?? '').trim().slice(0, 200),
+          position: Number.isInteger(position) ? position : 0,
+        });
+        return Astro.redirect('/admin/categories?saved=1', 303);
+      } catch {
+        error = 'That link (slug) is already used by another category.';
+      }
+    }
+  }
+}
+const categories = await listCategoriesAdmin(env.DB);
+---
+
+<Admin title="Categories">
+  <h1>Categories</h1>
+  <p class="muted">"Stone" categories appear as the big tiles on the homepage, in the order of their position number.</p>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Link</th><th>Type</th><th>Position</th><th>Description</th><th>Products</th><th></th></tr></thead>
+      <tbody>
+        {
+          categories.map((c) => (
+            <tr>
+              <td colspan="7">
+                <form method="post" class="cat-row">
+                  <input type="hidden" name="id" value={c.id} />
+                  <input name="name" value={c.name} required aria-label="Name" />
+                  <input name="slug" value={c.slug} aria-label="Link" />
+                  <select name="kind" aria-label="Type">
+                    <option value="stone" selected={c.kind === 'stone'}>stone</option>
+                    <option value="collection" selected={c.kind === 'collection'}>collection</option>
+                  </select>
+                  <input name="position" type="number" value={c.position} aria-label="Position" />
+                  <input name="description" value={c.description ?? ''} aria-label="Description" />
+                  <a href={`/admin/products?q=&category=${c.id}`} class="muted">{c.products}</a>
+                  <span class="cat-actions">
+                    <button class="button button--ghost" name="action" value="save">Save</button>
+                    {c.products === 0 && <button class="link" name="action" value="delete">Delete</button>}
+                  </span>
+                </form>
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post" class="new-cat">
+    <h2 class="label">New category</h2>
+    <input type="hidden" name="action" value="save" />
+    <input name="name" placeholder="Name, e.g. Tiger Eye" required />
+    <select name="kind"><option value="stone">stone</option><option value="collection">collection</option></select>
+    <input name="position" type="number" value="10" aria-label="Position" />
+    <input name="description" placeholder="Short description" />
+    <button class="button" type="submit">Add</button>
+  </form>
+</Admin>
+
+<style>
+  .cat-row,
+  .new-cat {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 7rem 4.5rem 2fr 3rem auto;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .new-cat {
+    grid-template-columns: 1fr 7rem 4.5rem 2fr auto;
+  }
+  .new-cat h2 {
+    grid-column: 1 / -1;
+  }
+  .cat-actions {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .link {
+    text-decoration: underline;
+    color: var(--silver-300);
+  }
+  thead {
+    display: none;
+  }
+</style>

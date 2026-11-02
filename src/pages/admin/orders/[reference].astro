@@ -33,7 +33,7 @@ const phoneLocal = order.customer?.phone.replace(/^\+88/, '');
 
 <Admin title={`Order ${order.reference}`}>
   <p><a href="/admin/orders">← Orders</a></p>
-  <h1>{order.reference} <span class="pill">{order.status}</span></h1>
+  <h1>{order.reference} <span class="pill">{order.status}</span>{order.source !== 'website' && <span class="pill">via {order.source}</span>}</h1>
   {error && <p class="pill pill--warn" role="alert">{error}</p>}
 
   <div class="grid">

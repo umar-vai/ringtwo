@@ -1,0 +1,143 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { DISTRICTS } from '../../../domain/bd';
+import { parseCheckout } from '../../../domain/checkout';
+import { formatBdt } from '../../../domain/money';
+import { searchSellable } from '../../../server/admin';
+import { createOrder, type OrderSource } from '../../../server/orders';
+
+// Manual orders for sales over WhatsApp, Messenger or in person. Same rules
+// as the website: server prices, stock checks, one order per submission.
+const SOURCES: OrderSource[] = ['whatsapp', 'messenger', 'direct'];
+let error = '';
+let fields: Record<string, string> = {};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  fields = Object.fromEntries([...form].filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  const lines = form
+    .getAll('line')
+    .map(String)
+    .map((variantId) => ({ variantId, quantity: Number(form.get(`qty_${variantId}`) || 1) }));
+  const parsed = parseCheckout({
+    customer: {
+      name: form.get('name'),
+      phone: form.get('phone'),
+      districtCode: form.get('districtCode'),
+      address: form.get('address'),
+      note: form.get('note') ?? '',
+    },
+    lines,
+  });
+  const source = SOURCES.includes(form.get('source') as OrderSource) ? (form.get('source') as OrderSource) : 'direct';
+  if (!parsed.ok) error = Object.values(parsed.errors).join(' · ');
+  else {
+    const result = await createOrder(env.DB, env, parsed.value, String(form.get('key')), { source, actor: Astro.locals.staff! });
+    if (result.status === 'created' || result.status === 'replayed') return Astro.redirect(`/admin/orders/${result.reference}?saved=1`, 303);
+    error =
+      result.status === 'unavailable'
+        ? 'Some sizes no longer have enough stock. Search again.'
+        : result.status === 'price_changed'
+          ? 'A price changed. Search again.'
+          : 'Could not create the order.';
+  }
+}
+
+const q = Astro.url.searchParams.get('q')?.slice(0, 120) ?? '';
+const terms = q.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 5);
+const results = (await Promise.all(terms.map((t) => searchSellable(env.DB, t)))).flat();
+const unique = [...new Map(results.map((r) => [r.id, r])).values()];
+const districts = Object.entries(DISTRICTS).sort(([a, x], [b, y]) => (a === 'BD-13' ? -1 : b === 'BD-13' ? 1 : x.localeCompare(y)));
+const key = fields.key || crypto.randomUUID().replace(/-/g, '');
+---
+
+<Admin title="New order">
+  <p><a href="/admin/orders">← Orders</a></p>
+  <h1>New order</h1>
+  <form method="get" class="find">
+    <input name="q" value={q} placeholder="Find rings: title or SKU, several separated by commas (B73, B96)" aria-label="Find rings" />
+    <button class="button button--ghost" type="submit">Find</button>
+  </form>
+
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+
+  <form method="post" class="order">
+    <input type="hidden" name="key" value={key} />
+    {
+      terms.length > 0 && (
+        <section>
+          <h2 class="label">Choose items</h2>
+          {unique.length ? (
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th></th><th>Ring</th><th>Size</th><th>Price</th><th>In stock</th><th>Qty</th></tr></thead>
+                <tbody>
+                  {unique.map((r) => (
+                    <tr>
+                      <td><input type="checkbox" name="line" value={r.id} aria-label={`Add ${r.title} size ${r.ringSize}`} /></td>
+                      <td>{r.title}<br /><span class="muted">{r.sku}</span></td>
+                      <td>{r.ringSize ?? 'n/a'}</td>
+                      <td>{formatBdt(r.priceMinor)}</td>
+                      <td>{r.stock}</td>
+                      <td><input name={`qty_${r.id}`} type="number" min="1" max={Math.min(r.stock, 20)} value="1" /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p class="muted">Nothing in stock matches.</p>
+          )}
+        </section>
+      )
+    }
+
+    <section class="customer">
+      <h2 class="label">Customer</h2>
+      <label>Channel
+        <select name="source">{SOURCES.map((s) => <option value={s} selected={fields.source === s}>{s}</option>)}</select>
+      </label>
+      <label>Name <input name="name" value={fields.name ?? ''} required /></label>
+      <label>Mobile <input name="phone" value={fields.phone ?? ''} inputmode="tel" required /></label>
+      <label>District
+        <select name="districtCode" required>
+          <option value="">Choose</option>
+          {districts.map(([code, name]) => <option value={code} selected={fields.districtCode === code}>{name}</option>)}
+        </select>
+      </label>
+      <label>Address <textarea name="address" rows="2" required>{fields.address ?? ''}</textarea></label>
+      <label>Note <input name="note" value={fields.note ?? ''} /></label>
+    </section>
+    <p class="muted">Price and delivery charge are calculated by the system, the same as on the website. Stock is taken immediately.</p>
+    <button class="button" type="submit" disabled={unique.length === 0}>Create order</button>
+  </form>
+</Admin>
+
+<style>
+  .find {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .find input {
+    flex: 1;
+    max-width: 36rem;
+  }
+  .order {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .customer {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 32rem;
+  }
+  .customer label {
+    display: grid;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+  td input[type='number'] {
+    width: 4.5rem;
+  }
+</style>

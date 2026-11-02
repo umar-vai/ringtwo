@@ -4,17 +4,45 @@ import Admin from '../../../layouts/Admin.astro';
 import { formatBdt } from '../../../domain/money';
 import { DISTRICTS } from '../../../domain/bd';
 import { ORDER_STATUSES } from '../../../db/schema';
-import { listOrders } from '../../../server/admin';
+import { findOrders, listOrders } from '../../../server/admin';
+import { normalizeBdMobile } from '../../../domain/bd';
+import { hmacHex } from '../../../domain/crypto';
 
 const raw = Astro.url.searchParams.get('status') ?? 'pending';
 const status = (ORDER_STATUSES as readonly string[]).includes(raw) ? (raw as (typeof ORDER_STATUSES)[number]) : '';
 const page = Math.max(1, Number(Astro.url.searchParams.get('page')) || 1);
 const { orders, counts } = await listOrders(env.DB, status, page);
+const q = Astro.url.searchParams.get('q')?.trim().slice(0, 30) ?? '';
+const phone = q ? normalizeBdMobile(q) : null;
+const found = q ? await findOrders(env.DB, q, phone ? await hmacHex(env.PHONE_HASH_SECRET, phone) : null) : null;
 const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
 ---
 
 <Admin title="Orders">
-  <h1>Orders</h1>
+  <div class="head">
+    <h1>Orders</h1>
+    <a class="button" href="/admin/orders/new">+ New order</a>
+  </div>
+  <form class="search" method="get">
+    <input name="q" value={q} placeholder="Order number or customer phone" aria-label="Search orders" />
+    <button class="button button--ghost" type="submit">Search</button>
+  </form>
+  {
+    found && (
+      <section>
+        <h2 class="label">Search results</h2>
+        {found.length ? (
+          <ul class="found">
+            {found.map((o) => (
+              <li><a href={`/admin/orders/${o.reference}`}><strong>{o.reference}</strong></a> · {dhaka(o.createdAt)} · {formatBdt(o.totalMinor)} · <span class="pill">{o.status}</span></li>
+            ))}
+          </ul>
+        ) : (
+          <p class="muted">No orders found.</p>
+        )}
+      </section>
+    )
+  }
   <nav class="tabs" aria-label="Filter by status">
     {ORDER_STATUSES.map((s) => <a href={`?status=${s}`} aria-current={s === status ? 'true' : undefined}>{s} ({counts[s] ?? 0})</a>)}
     <a href="?status=all" aria-current={status === '' ? 'true' : undefined}>all</a>
@@ -47,3 +75,23 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
   }
   {orders.length === 30 && <a href={`?status=${status || 'all'}&page=${page + 1}`}>Next page</a>}
 </Admin>
+
+<style>
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .search {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .search input {
+    flex: 1;
+    max-width: 24rem;
+  }
+  .found li {
+    padding-block: var(--space-1);
+  }
+</style>

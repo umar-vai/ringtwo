@@ -8,11 +8,15 @@ import { listProductsAdmin } from '../../../server/admin';
 const q = Astro.url.searchParams.get('q')?.trim().slice(0, 60) ?? '';
 const raw = Astro.url.searchParams.get('filter');
 const filter = raw === 'no-stock' || raw === 'draft' ? raw : 'all';
-const products = await listProductsAdmin(env.DB, { q, filter });
+const category = Astro.url.searchParams.get('category') ?? '';
+const products = await listProductsAdmin(env.DB, { q, filter, category: category || undefined });
 ---
 
 <Admin title="Products">
-  <h1>Products</h1>
+  <div class="head">
+    <h1>Products</h1>
+    <a class="button" href="/admin/products/new">+ New product</a>
+  </div>
   <form class="search" method="get">
     <input type="hidden" name="filter" value={filter} />
     <input name="q" value={q} placeholder="Search title or slug" aria-label="Search products" />
@@ -46,6 +50,12 @@ const products = await listProductsAdmin(env.DB, { q, filter });
 </Admin>
 
 <style>
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+  }
   .search {
     display: flex;
     gap: var(--space-2);

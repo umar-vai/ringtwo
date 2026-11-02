@@ -63,12 +63,16 @@ export async function getOrder(db: D1Database, reference: string, customerKey: s
   return { ...rest, district: DISTRICTS[order.districtCode], customer, lines: lines.results, events: events.results };
 }
 
-export async function listProductsAdmin(db: D1Database, opts: { q?: string; filter?: 'all' | 'no-stock' | 'draft' } = {}) {
+export async function listProductsAdmin(db: D1Database, opts: { q?: string; filter?: 'all' | 'no-stock' | 'draft'; category?: string } = {}) {
   const where: string[] = [];
   const binds: unknown[] = [];
   if (opts.q) {
     where.push('(p.title LIKE ? OR p.slug LIKE ?)');
     binds.push(`%${opts.q}%`, `%${opts.q}%`);
+  }
+  if (opts.category) {
+    where.push('p.id IN (SELECT product_id FROM product_categories WHERE category_id = ?)');
+    binds.push(opts.category);
   }
   if (opts.filter === 'no-stock') where.push("p.in_stock = 0 AND p.status = 'active'");
   if (opts.filter === 'draft') where.push("p.status = 'draft'");
@@ -92,14 +96,112 @@ export async function getProductAdmin(db: D1Database, id: string) {
     .bind(id)
     .first<{ id: string; slug: string; title: string; description: string; status: string; featured: number; wooId: number | null }>();
   if (!product) return null;
-  const [variants, images] = await Promise.all([
+  const [variants, images, cats] = await Promise.all([
     db
-      .prepare('SELECT id, sku, ring_size AS ringSize, price_minor AS priceMinor, compare_at_minor AS compareAtMinor, stock FROM variants WHERE product_id = ? ORDER BY position')
+      .prepare(
+        `SELECT id, sku, ring_size AS ringSize, price_minor AS priceMinor, compare_at_minor AS compareAtMinor, stock,
+                EXISTS (SELECT 1 FROM order_lines l WHERE l.variant_id = variants.id) AS ordered
+         FROM variants WHERE product_id = ? ORDER BY position`,
+      )
       .bind(id)
-      .all<{ id: string; sku: string; ringSize: string | null; priceMinor: number; compareAtMinor: number | null; stock: number }>(),
-    db.prepare('SELECT r2_key AS key FROM product_images WHERE product_id = ? ORDER BY position').bind(id).all<{ key: string }>(),
+      .all<{ id: string; sku: string; ringSize: string | null; priceMinor: number; compareAtMinor: number | null; stock: number; ordered: number }>(),
+    db.prepare('SELECT id, r2_key AS key FROM product_images WHERE product_id = ? ORDER BY position').bind(id).all<{ id: string; key: string }>(),
+    db.prepare('SELECT category_id AS id FROM product_categories WHERE product_id = ?').bind(id).all<{ id: string }>(),
   ]);
-  return { ...product, variants: variants.results, images: images.results };
+  return { ...product, variants: variants.results, images: images.results, categoryIds: cats.results.map((c) => c.id) };
+}
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
+}
+
+/** Creates a draft product with no sizes yet; returns its id. */
+export async function createProduct(db: D1Database, title: string, description: string, categoryIds: string[]) {
+  const id = `p${Date.now().toString(36)}${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36)}`;
+  let slug = slugify(title) || id;
+  const taken = await db.prepare('SELECT 1 FROM products WHERE slug = ?').bind(slug).first();
+  if (taken) slug = `${slug}-${id.slice(-4)}`;
+  await db.batch([
+    db.prepare(`INSERT INTO products (id, slug, title, description, status) VALUES (?, ?, ?, ?, 'draft')`).bind(id, slug, title, description),
+    ...categoryIds.map((c, i) => db.prepare('INSERT INTO product_categories (product_id, category_id, position) VALUES (?, ?, ?)').bind(id, c, i)),
+  ]);
+  return id;
+}
+
+const SIZE_LABEL = /^(?:\d{2}|US \d{1,2}(?:\.5)?|Free Size|One size)$/;
+
+export function isSizeLabel(value: string): boolean {
+  return SIZE_LABEL.test(value);
+}
+
+/** Adds sizes that the product does not have yet, at the given price and stock 0. */
+export async function addSizes(db: D1Database, productId: string, sizes: string[], priceMinor: number) {
+  const existing = await db.prepare('SELECT ring_size AS s, MAX(position) OVER () AS maxPos FROM variants WHERE product_id = ?').bind(productId).all<{ s: string | null; maxPos: number }>();
+  const have = new Set(existing.results.map((r) => r.s));
+  let pos = (existing.results[0]?.maxPos ?? -1) + 1;
+  const fresh = [...new Set(sizes)].filter((s) => isSizeLabel(s) && !have.has(s));
+  if (!fresh.length) return 0;
+  const product = await db.prepare('SELECT legacy_woo_id AS woo, id FROM products WHERE id = ?').bind(productId).first<{ woo: number | null; id: string }>();
+  const prefix = `RH-${product?.woo ?? productId.slice(1).toUpperCase()}`;
+  await db.batch([
+    ...fresh.map((s) =>
+      db
+        .prepare('INSERT INTO variants (id, product_id, sku, ring_size, price_minor, stock, position) VALUES (?, ?, ?, ?, ?, 0, ?)')
+        .bind(`${productId}-${crypto.randomUUID().slice(0, 8)}`, productId, `${prefix}-${s.replace(/\s+/g, '')}`, s, priceMinor, pos++),
+    ),
+    summary(db, productId),
+  ]);
+  return fresh.length;
+}
+
+/** Removes a size that was never ordered. Ordered sizes are kept for order history; set their stock to 0 instead. */
+export async function deleteSize(db: D1Database, productId: string, variantId: string) {
+  const res = await db
+    .prepare('DELETE FROM variants WHERE id = ? AND product_id = ? AND NOT EXISTS (SELECT 1 FROM order_lines WHERE variant_id = ?)')
+    .bind(variantId, productId, variantId)
+    .run();
+  if (res.meta.changes) {
+    await db.batch([db.prepare('DELETE FROM stock_movements WHERE variant_id = ?').bind(variantId), summary(db, productId)]);
+  }
+  return res.meta.changes === 1;
+}
+
+export async function addImage(db: D1Database, productId: string, key: string, width: number, height: number, alt: string) {
+  await db
+    .prepare(
+      `INSERT INTO product_images (id, product_id, r2_key, width, height, alt, position)
+       VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(position) + 1 FROM product_images WHERE product_id = ?), 0))`,
+    )
+    .bind(crypto.randomUUID(), productId, key, width, height, alt, productId)
+    .run();
+}
+
+/** Moves a photo one place earlier or later. Position 0 is the main photo. */
+export async function moveImage(db: D1Database, productId: string, imageId: string, dir: -1 | 1) {
+  const { results } = await db.prepare('SELECT id FROM product_images WHERE product_id = ? ORDER BY position').bind(productId).all<{ id: string }>();
+  const ids = results.map((r) => r.id);
+  const i = ids.indexOf(imageId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+  await db.batch(ids.map((id, pos) => db.prepare('UPDATE product_images SET position = ? WHERE id = ?').bind(pos, id)));
+}
+
+/** Removes a photo from the product; returns its R2 key base so the files can be deleted. */
+export async function deleteImage(db: D1Database, productId: string, imageId: string) {
+  const row = await db.prepare('SELECT r2_key AS key FROM product_images WHERE id = ? AND product_id = ?').bind(imageId, productId).first<{ key: string }>();
+  if (!row) return null;
+  await db.prepare('DELETE FROM product_images WHERE id = ?').bind(imageId).run();
+  const { results } = await db.prepare('SELECT id FROM product_images WHERE product_id = ? ORDER BY position').bind(productId).all<{ id: string }>();
+  if (results.length) await db.batch(results.map((r, pos) => db.prepare('UPDATE product_images SET position = ? WHERE id = ?').bind(pos, r.id)));
+  // Other products may share the same photo (imported data); only report it unused.
+  const shared = await db.prepare('SELECT 1 FROM product_images WHERE r2_key = ?').bind(row.key).first();
+  return shared ? null : row.key;
 }
 
 const summary = (db: D1Database, productId: string) =>
@@ -125,7 +227,7 @@ export type VariantEdit = { id: string; priceMinor: number; compareAtMinor: numb
 export async function saveProduct(
   db: D1Database,
   staff: string,
-  p: { id: string; title: string; description: string; status: string; featured: boolean },
+  p: { id: string; title: string; description: string; status: string; featured: boolean; slug?: string; categoryIds?: string[] },
   variants: (VariantEdit & { stockShown: number })[],
 ) {
   const now = new Date().toISOString();
@@ -134,6 +236,13 @@ export async function saveProduct(
       .prepare('UPDATE products SET title = ?, description = ?, status = ?, featured = ?, published_at = COALESCE(published_at, ?) WHERE id = ?')
       .bind(p.title, p.description, p.status, p.featured ? 1 : 0, p.status === 'active' ? now : null, p.id),
   ];
+  if (p.slug) stmts.push(db.prepare('UPDATE products SET slug = ? WHERE id = ?').bind(p.slug, p.id));
+  if (p.categoryIds) {
+    stmts.push(db.prepare('DELETE FROM product_categories WHERE product_id = ?').bind(p.id));
+    p.categoryIds.forEach((c, i) =>
+      stmts.push(db.prepare('INSERT INTO product_categories (product_id, category_id, position) VALUES (?, ?, ?)').bind(p.id, c, i)),
+    );
+  }
   for (const v of variants) {
     stmts.push(
       db
@@ -162,4 +271,74 @@ export async function shippingZones(db: D1Database) {
 
 export async function setShippingFee(db: D1Database, code: string, feeMinor: number) {
   await db.prepare('UPDATE shipping_zones SET fee_minor = ? WHERE code = ?').bind(feeMinor, code).run();
+}
+
+export type CategoryRow = { id: string; slug: string; name: string; kind: 'stone' | 'collection'; description: string | null; position: number; products: number };
+
+export async function listCategoriesAdmin(db: D1Database) {
+  return (
+    await db
+      .prepare(
+        `SELECT c.id, c.slug, c.name, c.kind, c.description, c.position,
+                (SELECT COUNT(*) FROM product_categories pc WHERE pc.category_id = c.id) AS products
+         FROM categories c ORDER BY c.kind DESC, c.position`,
+      )
+      .all<CategoryRow>()
+  ).results;
+}
+
+export async function saveCategory(
+  db: D1Database,
+  c: { id?: string; slug: string; name: string; kind: 'stone' | 'collection'; description: string; position: number },
+) {
+  if (c.id) {
+    await db
+      .prepare('UPDATE categories SET slug = ?, name = ?, kind = ?, description = ?, position = ? WHERE id = ?')
+      .bind(c.slug, c.name, c.kind, c.description || null, c.position, c.id)
+      .run();
+  } else {
+    await db
+      .prepare('INSERT INTO categories (id, slug, name, kind, description, position) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(`cat-${c.slug}`, c.slug, c.name, c.kind, c.description || null, c.position)
+      .run();
+  }
+}
+
+/** Deletes a category that has no products. */
+export async function deleteCategory(db: D1Database, id: string) {
+  const res = await db
+    .prepare('DELETE FROM categories WHERE id = ? AND NOT EXISTS (SELECT 1 FROM product_categories WHERE category_id = ?)')
+    .bind(id, id)
+    .run();
+  return res.meta.changes === 1;
+}
+
+/** Finds orders by reference, or by phone number through its HMAC. */
+export async function findOrders(db: D1Database, query: string, phoneHash: string | null) {
+  const ref = query.trim().toUpperCase();
+  const { results } = await db
+    .prepare(
+      `SELECT reference, status, total_minor AS totalMinor, created_at AS createdAt FROM orders
+       WHERE reference = ? OR (? IS NOT NULL AND phone_hash = ?) ORDER BY created_at DESC LIMIT 50`,
+    )
+    .bind(ref, phoneHash, phoneHash)
+    .all<{ reference: string; status: string; totalMinor: number; createdAt: string }>();
+  return results;
+}
+
+/** Sizes in stock for the manual order form, searchable by title or SKU. */
+export async function searchSellable(db: D1Database, q: string) {
+  if (q.trim().length < 2) return [];
+  const like = `%${q.trim()}%`;
+  return (
+    await db
+      .prepare(
+        `SELECT v.id, v.sku, v.ring_size AS ringSize, v.price_minor AS priceMinor, v.stock, p.title
+         FROM variants v JOIN products p ON p.id = v.product_id
+         WHERE p.status = 'active' AND v.stock > 0 AND (p.title LIKE ? OR v.sku LIKE ?)
+         ORDER BY p.title, v.position LIMIT 40`,
+      )
+      .bind(like, like)
+      .all<{ id: string; sku: string; ringSize: string | null; priceMinor: number; stock: number; title: string }>()
+  ).results;
 }

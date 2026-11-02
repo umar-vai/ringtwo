@@ -1,0 +1,64 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { createProduct, listCategoriesAdmin } from '../../../server/admin';
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const title = String(form.get('title') ?? '').trim();
+  if (title.length < 3) error = 'Enter a product title.';
+  else {
+    const id = await createProduct(env.DB, title.slice(0, 200), String(form.get('description') ?? '').trim(), form.getAll('category').map(String));
+    return Astro.redirect(`/admin/products/${id}?created=1`, 303);
+  }
+}
+const categories = await listCategoriesAdmin(env.DB);
+---
+
+<Admin title="New product">
+  <p><a href="/admin/products">← Products</a></p>
+  <h1>New product</h1>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+  <form method="post" class="new">
+    <label>Title <input name="title" required maxlength="200" placeholder="Black Onyx 925 Silver Ring for Men #250" /></label>
+    <label>Description <textarea name="description" rows="5" placeholder="Material: 925 Silver&#10;Stone: Black Onyx&#10;Origin: Turkey"></textarea></label>
+    <fieldset>
+      <legend>Categories</legend>
+      {categories.map((c) => <label class="check"><input type="checkbox" name="category" value={c.id} /> {c.name}</label>)}
+    </fieldset>
+    <p class="muted">The product starts as a draft. Next you add photos and sizes, then set it active.</p>
+    <button class="button" type="submit">Create and continue</button>
+  </form>
+</Admin>
+
+<style>
+  .new {
+    display: grid;
+    gap: var(--space-4);
+    max-width: 40rem;
+  }
+  .new label {
+    display: grid;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  legend {
+    font-weight: 600;
+    margin-bottom: var(--space-2);
+  }
+  .new .check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 400;
+  }
+</style>

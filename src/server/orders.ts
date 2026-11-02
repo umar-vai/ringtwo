@@ -11,6 +11,8 @@ import {
   type QuoteProblem,
 } from '../domain/order';
 
+export type OrderSource = 'website' | 'whatsapp' | 'messenger' | 'direct';
+
 export type OrderSecrets = { CUSTOMER_DATA_KEY?: string; PHONE_HASH_SECRET?: string };
 
 export type CreateOrderResult =
@@ -88,7 +90,10 @@ export async function createOrder(
   secrets: OrderSecrets,
   req: CheckoutRequest,
   idempotencyKey: string,
+  opts: { source?: OrderSource; actor?: string } = {},
 ): Promise<CreateOrderResult> {
+  const source = opts.source ?? 'website';
+  const actor = opts.actor ?? 'checkout';
   if (!isIdempotencyKey(idempotencyKey)) throw new Error('invalid_idempotency_key');
   const requestHash = await sha256Hex(JSON.stringify(req));
 
@@ -119,10 +124,10 @@ export async function createOrder(
       .prepare(
         `INSERT INTO orders (id, reference, status, source, payment_method, subtotal_minor, shipping_minor,
            discount_minor, total_minor, shipping_zone, district_code, customer_cipher, phone_hash, created_at, updated_at)
-         VALUES (?, ?, 'pending', 'website', 'cod', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, 'pending', ?, 'cod', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
-        orderId, reference, quote.subtotalMinor, quote.shippingMinor, quote.discountMinor, quote.totalMinor,
+        orderId, reference, source, quote.subtotalMinor, quote.shippingMinor, quote.discountMinor, quote.totalMinor,
         zone, req.customer.districtCode, customerCipher, phoneHash, now, now,
       ),
     db
@@ -142,9 +147,9 @@ export async function createOrder(
       db
         .prepare(
           `INSERT INTO stock_movements (id, variant_id, delta, reason, order_id, actor, created_at)
-           VALUES (?, ?, ?, 'order', ?, 'checkout', ?)`,
+           VALUES (?, ?, ?, 'order', ?, ?, ?)`,
         )
-        .bind(crypto.randomUUID(), line.variantId, -line.quantity, orderId, now),
+        .bind(crypto.randomUUID(), line.variantId, -line.quantity, orderId, actor, now),
     );
   });
 
@@ -152,9 +157,9 @@ export async function createOrder(
     db
       .prepare(
         `INSERT INTO order_events (id, order_id, from_status, to_status, actor, created_at)
-         VALUES (?, ?, NULL, 'pending', 'checkout', ?)`,
+         VALUES (?, ?, NULL, 'pending', ?, ?)`,
       )
-      .bind(crypto.randomUUID(), orderId, now),
+      .bind(crypto.randomUUID(), orderId, actor, now),
     refreshInStock(db, quote.lines.map((l) => l.variantId)),
   );
 
