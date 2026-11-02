@@ -72,6 +72,10 @@ api.post('/api/cart/quote', async (c) => {
 api.post('/api/orders', async (c) => {
   const key = c.req.header('Idempotency-Key');
   if (!isIdempotencyKey(key)) return c.json({ error: 'missing_idempotency_key' }, 400);
+  // Slows down scripted fake orders. Retries of the same order still replay.
+  const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
+  const { success } = await c.env.ORDER_LIMITER.limit({ key: ip });
+  if (!success) return c.json({ error: 'rate_limited' }, 429);
   const parsed = parseCheckout(await c.req.json().catch(() => null));
   if (!parsed.ok) return c.json({ error: 'invalid', fields: parsed.errors }, 422);
 

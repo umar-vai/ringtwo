@@ -450,6 +450,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           this.problems = data.problems;
           this.renderLines();
           this.showProblem('কিছু সাইজের স্টক শেষ বা কমে গেছে। কার্ট থেকে ঠিক করে আবার চেষ্টা করুন।');
+        } else if (data.error === 'rate_limited') {
+          this.showProblem('অল্প সময়ে অনেকবার চেষ্টা হয়েছে। এক মিনিট পরে আবার "Place order" চাপুন।');
         } else if (data.error === 'coupon') {
           this.coupon = '';
           await this.quote();
