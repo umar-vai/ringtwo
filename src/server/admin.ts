@@ -28,14 +28,14 @@ export async function getOrder(db: D1Database, reference: string, customerKey: s
     .prepare(
       `SELECT id, reference, status, version, source, subtotal_minor AS subtotalMinor, shipping_minor AS shippingMinor,
               discount_minor AS discountMinor, total_minor AS totalMinor, shipping_zone AS zone, district_code AS districtCode,
-              customer_cipher AS cipher, created_at AS createdAt
+              customer_cipher AS cipher, coupon_code AS couponCode, created_at AS createdAt
        FROM orders WHERE reference = ?`,
     )
     .bind(reference)
     .first<{
       id: string; reference: string; status: OrderStatus; version: number; source: string; subtotalMinor: number;
       shippingMinor: number; discountMinor: number; totalMinor: number; zone: string; districtCode: DistrictCode;
-      cipher: string; createdAt: string;
+      cipher: string; couponCode: string | null; createdAt: string;
     }>();
   if (!order) return null;
   const [lines, events] = await Promise.all([
@@ -341,4 +341,57 @@ export async function searchSellable(db: D1Database, q: string) {
       .bind(like, like)
       .all<{ id: string; sku: string; ringSize: string | null; priceMinor: number; stock: number; title: string }>()
   ).results;
+}
+
+export type CouponRow = {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minSubtotalMinor: number;
+  maxDiscountMinor: number | null;
+  categoryId: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  usageLimit: number | null;
+  usedCount: number;
+  oncePerCustomer: number;
+  active: number;
+};
+
+export async function listCoupons(db: D1Database) {
+  return (
+    await db
+      .prepare(
+        `SELECT code, type, value, min_subtotal_minor AS minSubtotalMinor, max_discount_minor AS maxDiscountMinor,
+                category_id AS categoryId, starts_at AS startsAt, ends_at AS endsAt, usage_limit AS usageLimit,
+                used_count AS usedCount, once_per_customer AS oncePerCustomer, active
+         FROM coupons ORDER BY active DESC, created_at DESC`,
+      )
+      .all<CouponRow>()
+  ).results;
+}
+
+/** Creates or updates a coupon. used_count is never written here. */
+export async function saveCoupon(db: D1Database, c: Omit<CouponRow, 'usedCount'>, isNew: boolean) {
+  const values = [
+    c.type, c.value, c.minSubtotalMinor, c.maxDiscountMinor, c.categoryId, c.startsAt, c.endsAt,
+    c.usageLimit, c.oncePerCustomer, c.active,
+  ];
+  if (isNew) {
+    await db
+      .prepare(
+        `INSERT INTO coupons (type, value, min_subtotal_minor, max_discount_minor, category_id, starts_at, ends_at,
+           usage_limit, once_per_customer, active, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(...values, c.code)
+      .run();
+  } else {
+    await db
+      .prepare(
+        `UPDATE coupons SET type = ?, value = ?, min_subtotal_minor = ?, max_discount_minor = ?, category_id = ?,
+           starts_at = ?, ends_at = ?, usage_limit = ?, once_per_customer = ?, active = ? WHERE code = ?`,
+      )
+      .bind(...values, c.code)
+      .run();
+  }
 }

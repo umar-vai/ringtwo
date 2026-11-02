@@ -1,0 +1,168 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { normalizeCouponCode } from '../../domain/coupon';
+import { formatBdt } from '../../domain/money';
+import { listCategoriesAdmin, listCoupons, saveCoupon, type CouponRow } from '../../server/admin';
+
+// Dates are picked as Dhaka calendar days; stored as UTC instants.
+// Start = 00:00 that day in Dhaka, end = 00:00 the day after (so the end day is included).
+const DHAKA_OFFSET_MS = 6 * 3600_000;
+const dayToIso = (day: string, addDays = 0) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(Date.parse(`${day}T00:00:00Z`) - DHAKA_OFFSET_MS + addDays * 86400_000).toISOString() : null;
+const isoToDay = (iso: string | null, minusDays = 0) =>
+  iso ? new Date(Date.parse(iso) + DHAKA_OFFSET_MS - minusDays * 86400_000).toISOString().slice(0, 10) : '';
+const taka = (v: FormDataEntryValue | null) => {
+  const s = String(v ?? '').replace(/,/g, '').trim();
+  return s === '' ? null : /^\d{1,7}$/.test(s) ? Number(s) * 100 : NaN;
+};
+
+let error = '';
+let draft: Record<string, string> = {};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  draft = Object.fromEntries([...form].map(([k, v]) => [k, String(v)]));
+  const isNew = form.get('mode') === 'new';
+  const code = normalizeCouponCode(form.get('code'));
+  const type = form.get('type') === 'percent' ? 'percent' : 'fixed';
+  const rawValue = Number(String(form.get('value') ?? '').trim());
+  const value = type === 'percent' ? rawValue : rawValue * 100;
+  const minSubtotal = taka(form.get('min')) ?? 0;
+  const maxDiscount = taka(form.get('max'));
+  const usage = String(form.get('limit') ?? '').trim();
+  const usageLimit = usage === '' ? null : Number(usage);
+  const categoryId = String(form.get('category') ?? '') || null;
+  const startsAt = dayToIso(String(form.get('starts') ?? ''));
+  const endsAt = dayToIso(String(form.get('ends') ?? ''), 1);
+
+  if (!code) error = 'Code must be 3 to 30 letters, numbers, - or _.';
+  else if (!Number.isInteger(rawValue) || (type === 'percent' ? rawValue < 1 || rawValue > 90 : rawValue < 1)) error = 'Percent must be 1 to 90; fixed amount must be at least Tk 1.';
+  else if (Number.isNaN(minSubtotal) || Number.isNaN(maxDiscount)) error = 'Minimum order and maximum discount must be whole Taka.';
+  else if (usageLimit !== null && (!Number.isInteger(usageLimit) || usageLimit < 1)) error = 'Usage limit must be a whole number, or empty for no limit.';
+  else if (startsAt && endsAt && endsAt <= startsAt) error = 'End date must be after the start date.';
+  else {
+    try {
+      await saveCoupon(
+        env.DB,
+        {
+          code, type, value, minSubtotalMinor: minSubtotal, maxDiscountMinor: maxDiscount, categoryId, startsAt, endsAt,
+          usageLimit, oncePerCustomer: form.get('once') === 'on' ? 1 : 0, active: form.get('active') === 'on' ? 1 : 0,
+        },
+        isNew,
+      );
+      return Astro.redirect('/admin/coupons?saved=1', 303);
+    } catch (e) {
+      error = String(e).includes('UNIQUE') || String(e).includes('PRIMARY')
+        ? 'A coupon with this code already exists.'
+        : String(e).includes('coupons_usage_check')
+          ? 'Usage limit cannot be lower than the number of times it was already used.'
+          : 'Could not save the coupon.';
+    }
+  }
+}
+
+const [coupons, categories] = await Promise.all([listCoupons(env.DB), listCategoriesAdmin(env.DB)]);
+const editing = Astro.url.searchParams.get('edit');
+const current = coupons.find((c) => c.code === editing);
+const describe = (c: CouponRow) =>
+  `${c.type === 'percent' ? `${c.value}% off` : `${formatBdt(c.value)} off`}${c.maxDiscountMinor ? `, up to ${formatBdt(c.maxDiscountMinor)}` : ''}${
+    c.minSubtotalMinor ? `, min order ${formatBdt(c.minSubtotalMinor)}` : ''
+  }${c.categoryId ? `, only ${categories.find((x) => x.id === c.categoryId)?.name ?? c.categoryId}` : ''}`;
+const v = (k: string, fallback: string | number | null | undefined) => draft[k] ?? (fallback ?? '').toString();
+---
+
+<Admin title="Coupons">
+  <h1>Coupons</h1>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Code</th><th>Discount</th><th>Dates (Dhaka)</th><th>Used</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        {
+          coupons.length ? (
+            coupons.map((c) => (
+              <tr>
+                <td><strong>{c.code}</strong>{c.oncePerCustomer ? <><br /><span class="muted">once per customer</span></> : null}</td>
+                <td>{describe(c)}</td>
+                <td>{isoToDay(c.startsAt) || 'any'} to {isoToDay(c.endsAt, 1) || 'no end'}</td>
+                <td>{c.usedCount}{c.usageLimit !== null && ` / ${c.usageLimit}`}</td>
+                <td><span class={c.active ? 'pill' : 'pill pill--warn'}>{c.active ? 'active' : 'off'}</span></td>
+                <td><a href={`?edit=${c.code}`}>Edit</a></td>
+              </tr>
+            ))
+          ) : (
+            <tr><td colspan="6" class="muted">No coupons yet.</td></tr>
+          )
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post" class="coupon-form">
+    <h2 class="label">{current ? `Edit ${current.code}` : 'New coupon'}</h2>
+    <input type="hidden" name="mode" value={current ? 'edit' : 'new'} />
+    <label>Code
+      <input name="code" value={v('code', current?.code)} required readonly={Boolean(current)} placeholder="EID10" style="text-transform: uppercase" />
+    </label>
+    <div class="row">
+      <label>Type
+        <select name="type">
+          <option value="percent" selected={v('type', current?.type) === 'percent'}>Percent (%)</option>
+          <option value="fixed" selected={v('type', current?.type) === 'fixed'}>Fixed amount (Tk)</option>
+        </select>
+      </label>
+      <label>Amount <input name="value" inputmode="numeric" required size="6" value={v('value', current ? (current.type === 'percent' ? current.value : current.value / 100) : '')} /></label>
+      <label>Max discount (Tk) <input name="max" inputmode="numeric" size="7" placeholder="optional" value={v('max', current?.maxDiscountMinor ? current.maxDiscountMinor / 100 : '')} /></label>
+      <label>Min order (Tk) <input name="min" inputmode="numeric" size="7" placeholder="0" value={v('min', current?.minSubtotalMinor ? current.minSubtotalMinor / 100 : '')} /></label>
+    </div>
+    <div class="row">
+      <label>Only for category
+        <select name="category">
+          <option value="">All rings</option>
+          {categories.map((c) => <option value={c.id} selected={v('category', current?.categoryId) === c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      <label>Starts <input type="date" name="starts" value={v('starts', isoToDay(current?.startsAt ?? null))} /></label>
+      <label>Ends (last day) <input type="date" name="ends" value={v('ends', isoToDay(current?.endsAt ?? null, 1))} /></label>
+      <label>Total uses <input name="limit" inputmode="numeric" size="6" placeholder="no limit" value={v('limit', current?.usageLimit)} /></label>
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" name="once" checked={draft.once ? true : Boolean(current?.oncePerCustomer)} /> Once per customer (by phone number)</label>
+      <label class="check"><input type="checkbox" name="active" checked={draft.mode ? draft.active === 'on' : current ? Boolean(current.active) : true} /> Active</label>
+    </div>
+    <p class="muted">The discount applies to ring prices only, not delivery, and is rounded down to whole Taka.</p>
+    <div class="row">
+      <button class="button" type="submit">{current ? 'Save coupon' : 'Create coupon'}</button>
+      {current && <a href="/admin/coupons">Cancel</a>}
+    </div>
+  </form>
+</Admin>
+
+<style>
+  .coupon-form {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .coupon-form label {
+    display: grid;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    align-items: end;
+  }
+  .coupon-form .check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 400;
+  }
+</style>

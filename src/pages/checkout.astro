@@ -66,8 +66,17 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       <aside class="summary" data-summary hidden aria-label="Order summary">
         <h2 class="label">Your order</h2>
         <ul class="summary__lines" data-lines></ul>
+        <div class="coupon" data-coupon-box>
+          <label for="coupon">কুপন কোড</label>
+          <div class="coupon__row">
+            <input id="coupon" autocomplete="off" autocapitalize="characters" maxlength="30" />
+            <button class="button button--ghost" type="button" data-apply-coupon>Apply</button>
+          </div>
+          <p class="coupon__msg" data-coupon-msg aria-live="polite"></p>
+        </div>
         <dl class="summary__totals">
           <div><dt>Subtotal</dt><dd data-subtotal>…</dd></div>
+          <div data-discount-row hidden><dt>Discount <span class="muted" data-coupon-code></span></dt><dd data-discount></dd></div>
           <div><dt>Delivery</dt><dd data-shipping>জেলা বেছে নিন</dd></div>
           <div class="summary__total"><dt>Total</dt><dd data-total>…</dd></div>
         </dl>
@@ -195,6 +204,42 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .summary__lines :global(.bad) {
     color: var(--color-error);
   }
+  .coupon {
+    display: grid;
+    gap: var(--space-1);
+    margin-bottom: var(--space-4);
+    font-size: var(--text-sm);
+  }
+  .coupon label {
+    font-weight: 600;
+  }
+  .coupon__row {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .coupon__row input {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0 var(--space-3);
+    background: var(--color-bg);
+    color: var(--color-text);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: 1rem;
+    text-transform: uppercase;
+  }
+  .coupon__row .button {
+    min-height: 2.75rem;
+    font-size: 1.05rem;
+  }
+  .coupon__msg:empty {
+    display: none;
+  }
+  .coupon__msg[data-bad] {
+    color: var(--color-error);
+  }
   .summary__totals {
     display: grid;
     gap: var(--space-2);
@@ -258,6 +303,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       this.renderLines();
       this.quote();
       this.form.elements.namedItem('districtCode')!.addEventListener('change', () => this.quote());
+      this.querySelector('[data-apply-coupon]')!.addEventListener('click', () => this.applyCoupon());
+      this.querySelector('#coupon')!.addEventListener('keydown', (e) => {
+        if ((e as KeyboardEvent).key === 'Enter') {
+          e.preventDefault();
+          this.applyCoupon();
+        }
+      });
       this.form.addEventListener('submit', (e) => {
         e.preventDefault();
         this.submit();
@@ -289,16 +341,44 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         .join('');
     }
 
+    coupon = '';
+
+    async applyCoupon() {
+      const input = this.querySelector<HTMLInputElement>('#coupon')!;
+      this.coupon = input.value.trim().toUpperCase();
+      await this.quote();
+    }
+
+    showCoupon(message: string, bad: boolean) {
+      const el = this.querySelector<HTMLElement>('[data-coupon-msg]')!;
+      el.textContent = message;
+      el.toggleAttribute('data-bad', bad);
+    }
+
     async quote() {
       const districtCode = (this.form.elements.namedItem('districtCode') as HTMLSelectElement).value;
       const res = await fetch('/api/cart/quote', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ lines: this.lines(), districtCode }),
+        body: JSON.stringify({ lines: this.lines(), districtCode, couponCode: this.coupon || undefined }),
       }).catch(() => null);
       if (!res?.ok) return;
       const data = await res.json();
       const set = (k: string, v: string) => (this.querySelector(`[data-${k}]`)!.textContent = v);
+      if (data.couponError) {
+        // A bad code is dropped so the order can still go through without it.
+        this.showCoupon(data.couponError, true);
+        this.coupon = '';
+        if (!data.quote) return this.quote();
+      } else if (this.coupon) {
+        this.showCoupon(`কুপন যোগ হয়েছে: ${this.coupon}`, false);
+      }
+      const discountRow = this.querySelector<HTMLElement>('[data-discount-row]')!;
+      discountRow.hidden = !(data.quote?.discountMinor > 0);
+      if (data.quote?.discountMinor > 0) {
+        set('discount', '− ' + formatBdt(data.quote.discountMinor));
+        set('coupon-code', `(${this.coupon})`);
+      }
       if (data.problems) {
         this.problems = data.problems;
         this.renderLines();
@@ -309,12 +389,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       cart.reprice(new Map(data.quote.lines.map((l: { variantId: string; unitPriceMinor: number }) => [l.variantId, l.unitPriceMinor])));
       this.renderLines();
       set('subtotal', formatBdt(data.quote.subtotalMinor));
+      const itemsAfterDiscount = data.quote.subtotalMinor - (data.quote.discountMinor ?? 0);
       if (districtCode) {
         set('shipping', formatBdt(data.quote.shippingMinor));
         set('total', formatBdt(data.quote.totalMinor));
       } else {
         set('shipping', 'জেলা বেছে নিন');
-        set('total', formatBdt(data.quote.subtotalMinor) + ' + delivery');
+        set('total', formatBdt(itemsAfterDiscount) + ' + delivery');
       }
     }
 
@@ -344,6 +425,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           note: val('note'),
         },
         lines: this.lines(),
+        ...(this.coupon ? { couponCode: this.coupon } : {}),
       });
       const button = this.querySelector<HTMLButtonElement>('[data-submit]')!;
       button.disabled = true;
@@ -368,6 +450,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           this.problems = data.problems;
           this.renderLines();
           this.showProblem('কিছু সাইজের স্টক শেষ বা কমে গেছে। কার্ট থেকে ঠিক করে আবার চেষ্টা করুন।');
+        } else if (data.error === 'coupon') {
+          this.coupon = '';
+          await this.quote();
+          this.showCoupon(data.message, true);
+          this.showProblem('কুপনটি আর কাজ করছে না। কুপন ছাড়া নতুন মোট দেখে আবার অর্ডার দিন।');
         } else if (data.error === 'price_changed') {
           await this.quote();
           this.showProblem('একটি পণ্যের দাম বদলেছে। নতুন দাম দেখে আবার অর্ডার দিন।');

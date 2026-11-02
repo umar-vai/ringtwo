@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { parseCheckout } from '../domain/checkout';
+import { COUPON_MESSAGES, normalizeCouponCode } from '../domain/coupon';
 import { parseCartLines } from '../domain/order';
 import { zoneForDistrict, isDistrictCode } from '../domain/bd';
 import { availableSizes, getDb, getProductBySlug, listCategories, listProducts, SORTS, type Sort } from '../server/catalog';
@@ -57,9 +58,15 @@ api.post('/api/cart/quote', async (c) => {
     return c.json({ error: 'invalid_cart' }, 400);
   }
   const zone = isDistrictCode(body?.districtCode) ? zoneForDistrict(body.districtCode) : 'inside-dhaka';
-  const result = await quoteForCheckout(c.env.DB, { lines }, zone);
+  const couponCode = body?.couponCode ? normalizeCouponCode(body.couponCode) : undefined;
+  if (couponCode === null) return c.json({ couponError: COUPON_MESSAGES.not_found }, 200);
+  const result = await quoteForCheckout(c.env.DB, { lines, couponCode }, zone);
   if (!result.shipping) return c.json({ error: 'shipping_unavailable' }, 503);
-  return c.json(result.ok ? { quote: result.quote } : { problems: result.problems });
+  if (!result.ok) return c.json({ problems: result.problems });
+  if ('couponProblem' in result && result.couponProblem) {
+    return c.json({ quote: result.quote, couponError: COUPON_MESSAGES[result.couponProblem] });
+  }
+  return c.json({ quote: result.quote, coupon: 'coupon' in result ? result.coupon?.code : undefined });
 });
 
 api.post('/api/orders', async (c) => {
@@ -81,6 +88,8 @@ api.post('/api/orders', async (c) => {
       return c.json({ error: 'key_conflict' }, 409);
     case 'shipping_unavailable':
       return c.json({ error: 'shipping_unavailable' }, 503);
+    case 'coupon':
+      return c.json({ error: 'coupon', message: COUPON_MESSAGES[result.reason] }, 409);
   }
 });
 

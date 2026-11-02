@@ -99,6 +99,7 @@ const phoneLocal = order.customer?.phone.replace(/^\+88/, '');
         </tbody>
         <tfoot>
           <tr><td colspan="5">Subtotal</td><td>{formatBdt(order.subtotalMinor)}</td></tr>
+          {order.discountMinor > 0 && <tr><td colspan="5">Discount (coupon {order.couponCode})</td><td>− {formatBdt(order.discountMinor)}</td></tr>}
           <tr><td colspan="5">Delivery ({order.zone})</td><td>{formatBdt(order.shippingMinor)}</td></tr>
           <tr><td colspan="5"><strong>Collect on delivery</strong></td><td><strong>{formatBdt(order.totalMinor)}</strong></td></tr>
         </tfoot>

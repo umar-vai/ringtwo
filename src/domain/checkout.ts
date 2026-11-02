@@ -1,4 +1,5 @@
 import { isDistrictCode, normalizeBdMobile, type DistrictCode } from './bd';
+import { normalizeCouponCode } from './coupon';
 import { parseCartLines, type CartLine } from './order';
 
 export type Customer = {
@@ -9,9 +10,9 @@ export type Customer = {
   note: string;
 };
 
-export type CheckoutRequest = { customer: Customer; lines: CartLine[] };
+export type CheckoutRequest = { customer: Customer; lines: CartLine[]; couponCode?: string };
 
-export type FieldErrors = Partial<Record<'name' | 'phone' | 'districtCode' | 'address' | 'note' | 'lines', string>>;
+export type FieldErrors = Partial<Record<'name' | 'phone' | 'districtCode' | 'address' | 'note' | 'lines' | 'coupon', string>>;
 
 function cleanText(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
@@ -54,12 +55,19 @@ export function parseCheckout(input: unknown): { ok: true; value: CheckoutReques
     errors.lines = 'কার্টে কোনো সমস্যা হয়েছে, আবার চেষ্টা করুন';
   }
 
+  let couponCode: string | undefined;
+  if (body.couponCode !== undefined && body.couponCode !== '') {
+    couponCode = normalizeCouponCode(body.couponCode) ?? undefined;
+    if (!couponCode) errors.coupon = 'এই কুপন কোডটি সঠিক নয়।';
+  }
+
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,
     value: {
       customer: { name: name!, phone: phone!, districtCode: c.districtCode as DistrictCode, address: address!, note: note! },
       lines,
+      ...(couponCode ? { couponCode } : {}),
     },
   };
 }

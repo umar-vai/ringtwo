@@ -29,6 +29,20 @@
       "when": 1793565925869,
       "tag": "0003_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1793594918784,
+      "tag": "0004_coupons",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1793594933378,
+      "tag": "0005_coupon_guards",
+      "breakpoints": true
     }
   ]
 }

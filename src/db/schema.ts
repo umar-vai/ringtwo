@@ -155,6 +155,7 @@ export const orders = sqliteTable(
     // HMAC of the normalised phone, so staff can find a customer's orders
     // without storing the number in plain text.
     phoneHash: text('phone_hash').notNull(),
+    couponCode: text('coupon_code'),
     createdAt: timestamp('created_at'),
     updatedAt: timestamp('updated_at'),
   },
@@ -242,3 +243,46 @@ export const shippingZones = sqliteTable('shipping_zones', {
   feeMinor: integer('fee_minor').notNull(),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
 });
+
+export const coupons = sqliteTable(
+  'coupons',
+  {
+    code: text('code').primaryKey(), // stored upper case
+    type: text('type', { enum: ['percent', 'fixed'] }).notNull(),
+    // percent: 1..90; fixed: poisha
+    value: integer('value').notNull(),
+    minSubtotalMinor: integer('min_subtotal_minor').notNull().default(0),
+    maxDiscountMinor: integer('max_discount_minor'),
+    // Only items in this category count towards (and get) the discount.
+    categoryId: text('category_id').references(() => categories.id),
+    startsAt: text('starts_at'),
+    endsAt: text('ends_at'),
+    usageLimit: integer('usage_limit'),
+    usedCount: integer('used_count').notNull().default(0),
+    oncePerCustomer: integer('once_per_customer', { mode: 'boolean' }).notNull().default(false),
+    active: integer('active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: timestamp('created_at'),
+  },
+  (t) => [
+    check('coupons_value_check', sql`(${t.type} = 'percent' AND ${t.value} BETWEEN 1 AND 90) OR (${t.type} = 'fixed' AND ${t.value} > 0)`),
+    // The database refuses to hand out more uses than the limit, even under races.
+    check('coupons_usage_check', sql`${t.usedCount} >= 0 AND (${t.usageLimit} IS NULL OR ${t.usedCount} <= ${t.usageLimit})`),
+  ],
+);
+
+export const couponRedemptions = sqliteTable(
+  'coupon_redemptions',
+  {
+    orderId: text('order_id')
+      .primaryKey()
+      .references(() => orders.id),
+    couponCode: text('coupon_code')
+      .notNull()
+      .references(() => coupons.code),
+    // phone hash for once-per-customer coupons, otherwise the order id
+    customerKey: text('customer_key').notNull(),
+    discountMinor: integer('discount_minor').notNull(),
+    createdAt: timestamp('created_at'),
+  },
+  (t) => [uniqueIndex('coupon_redemptions_customer_unique').on(t.couponCode, t.customerKey)],
+);

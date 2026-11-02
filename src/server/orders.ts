@@ -1,5 +1,6 @@
 import type { CheckoutRequest } from '../domain/checkout';
 import { zoneForDistrict } from '../domain/bd';
+import { evaluateCoupon, type Coupon, type CouponProblem } from '../domain/coupon';
 import { hmacHex, sealCustomer, sha256Hex } from '../domain/crypto';
 import {
   canTransition,
@@ -20,7 +21,8 @@ export type CreateOrderResult =
   | { status: 'unavailable'; problems: QuoteProblem[] }
   | { status: 'price_changed' }
   | { status: 'key_conflict' }
-  | { status: 'shipping_unavailable' };
+  | { status: 'shipping_unavailable' }
+  | { status: 'coupon'; reason: CouponProblem };
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,100}$/;
 
@@ -51,11 +53,60 @@ export async function shippingFee(db: D1Database, zone: string): Promise<number 
   return row ? row.fee : null;
 }
 
-export async function quoteForCheckout(db: D1Database, req: Pick<CheckoutRequest, 'lines'>, zone: string) {
+export async function loadCoupon(db: D1Database, code: string): Promise<Coupon | null> {
+  const row = await db
+    .prepare(
+      `SELECT code, type, value, min_subtotal_minor AS minSubtotalMinor, max_discount_minor AS maxDiscountMinor,
+              category_id AS categoryId, starts_at AS startsAt, ends_at AS endsAt, usage_limit AS usageLimit,
+              used_count AS usedCount, once_per_customer AS oncePerCustomer, active
+       FROM coupons WHERE code = ?`,
+    )
+    .bind(code)
+    .first<Omit<Coupon, 'oncePerCustomer' | 'active'> & { oncePerCustomer: number; active: number }>();
+  return row ? { ...row, oncePerCustomer: Boolean(row.oncePerCustomer), active: Boolean(row.active) } : null;
+}
+
+/**
+ * Prices a cart with delivery and, if given, a coupon. Everything comes from
+ * the database; the request only names variants, quantities and a code.
+ */
+export async function quoteForCheckout(
+  db: D1Database,
+  req: Pick<CheckoutRequest, 'lines'> & { couponCode?: string },
+  zone: string,
+  phoneHash?: string,
+) {
   const fee = await shippingFee(db, zone);
   if (fee === null) return { ok: false as const, shipping: false as const };
   const variants = await loadPricedVariants(db, req.lines.map((l) => l.variantId));
-  return { ...quoteCart(req.lines, variants, fee), shipping: true as const };
+  const result = quoteCart(req.lines, variants, fee);
+  if (!result.ok || !req.couponCode) return { ...result, shipping: true as const };
+
+  const coupon = await loadCoupon(db, req.couponCode);
+  const ids = result.quote.lines.map((l) => l.variantId);
+  const { results: cats } = await db
+    .prepare(
+      `SELECT v.id AS variantId, pc.category_id AS categoryId FROM variants v
+       JOIN product_categories pc ON pc.product_id = v.product_id
+       WHERE v.id IN (${ids.map(() => '?').join(',')})`,
+    )
+    .bind(...ids)
+    .all<{ variantId: string; categoryId: string }>();
+  const evaluated = evaluateCoupon(
+    coupon,
+    result.quote.lines.map((l) => ({ lineTotalMinor: l.lineTotalMinor, categoryIds: cats.filter((c) => c.variantId === l.variantId).map((c) => c.categoryId) })),
+  );
+  if (!evaluated.ok) return { ...result, shipping: true as const, couponProblem: evaluated.reason };
+  if (coupon!.oncePerCustomer && phoneHash) {
+    const used = await db.prepare('SELECT 1 FROM coupon_redemptions WHERE coupon_code = ? AND customer_key = ?').bind(coupon!.code, phoneHash).first();
+    if (used) return { ...result, shipping: true as const, couponProblem: 'already_used' as CouponProblem };
+  }
+  const quote: Quote = {
+    ...result.quote,
+    discountMinor: evaluated.discountMinor,
+    totalMinor: result.quote.subtotalMinor + result.quote.shippingMinor - evaluated.discountMinor,
+  };
+  return { ok: true as const, quote, shipping: true as const, coupon: coupon! };
 }
 
 function newReference(): string {
@@ -108,32 +159,45 @@ export async function createOrder(
   if (earlier) return earlier;
 
   const zone = zoneForDistrict(req.customer.districtCode);
-  const priced = await quoteForCheckout(db, req, zone);
+  const phoneHash = await hmacHex(secrets.PHONE_HASH_SECRET, req.customer.phone);
+  const priced = await quoteForCheckout(db, req, zone, phoneHash);
   if (!priced.shipping) return { status: 'shipping_unavailable' };
   if (!priced.ok) return { status: 'unavailable', problems: priced.problems };
+  if ('couponProblem' in priced && priced.couponProblem) return { status: 'coupon', reason: priced.couponProblem };
   const quote: Quote = priced.quote;
+  const coupon = 'coupon' in priced ? priced.coupon : undefined;
 
   const orderId = crypto.randomUUID();
   const reference = newReference();
   const now = new Date().toISOString();
   const customerCipher = await sealCustomer(req.customer, orderId, secrets.CUSTOMER_DATA_KEY);
-  const phoneHash = await hmacHex(secrets.PHONE_HASH_SECRET, req.customer.phone);
 
   const stmts: D1PreparedStatement[] = [
     db
       .prepare(
         `INSERT INTO orders (id, reference, status, source, payment_method, subtotal_minor, shipping_minor,
-           discount_minor, total_minor, shipping_zone, district_code, customer_cipher, phone_hash, created_at, updated_at)
-         VALUES (?, ?, 'pending', ?, 'cod', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           discount_minor, total_minor, shipping_zone, district_code, customer_cipher, phone_hash, coupon_code, created_at, updated_at)
+         VALUES (?, ?, 'pending', ?, 'cod', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         orderId, reference, source, quote.subtotalMinor, quote.shippingMinor, quote.discountMinor, quote.totalMinor,
-        zone, req.customer.districtCode, customerCipher, phoneHash, now, now,
+        zone, req.customer.districtCode, customerCipher, phoneHash, coupon?.code ?? null, now, now,
       ),
     db
       .prepare('INSERT INTO order_requests (key, request_hash, order_id, created_at) VALUES (?, ?, ?, ?)')
       .bind(idempotencyKey, requestHash, orderId, now),
   ];
+
+  if (coupon) {
+    // CHECK (used_count <= usage_limit) and the unique (code, customer) index
+    // make the database refuse a coupon that ran out or was already used.
+    stmts.push(
+      db.prepare('UPDATE coupons SET used_count = used_count + 1 WHERE code = ?').bind(coupon.code),
+      db
+        .prepare('INSERT INTO coupon_redemptions (order_id, coupon_code, customer_key, discount_minor, created_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(orderId, coupon.code, coupon.oncePerCustomer ? phoneHash : orderId, quote.discountMinor, now),
+    );
+  }
 
   quote.lines.forEach((line, i) => {
     stmts.push(
@@ -172,8 +236,11 @@ export async function createOrder(
     if (raced) return raced;
     const message = String((err as Error)?.message ?? err);
     if (message.includes('price_changed')) return { status: 'price_changed' };
+    if (message.includes('coupons_usage_check')) return { status: 'coupon', reason: 'used_up' };
+    if (message.includes('coupon_redemptions.coupon_code')) return { status: 'coupon', reason: 'already_used' };
+    if (message.includes('coupon_invalid')) return { status: 'coupon', reason: 'expired' };
     if (message.includes('variants_stock_check') || message.includes('CHECK constraint failed')) {
-      const again = await quoteForCheckout(db, req, zone);
+      const again = await quoteForCheckout(db, { lines: req.lines }, zone);
       if (again.shipping && !again.ok) return { status: 'unavailable', problems: again.problems };
     }
     throw err;
@@ -243,6 +310,14 @@ export async function transitionOrder(
            WHERE id IN (SELECT v.product_id FROM order_lines l JOIN variants v ON v.id = l.variant_id WHERE l.order_id = ?)`,
         )
         .bind(orderId),
+      // A cancelled order gives its coupon use back.
+      db
+        .prepare(
+          `UPDATE coupons SET used_count = used_count - 1
+           WHERE code = (SELECT coupon_code FROM coupon_redemptions WHERE order_id = ?) AND ${gate}`,
+        )
+        .bind(orderId, ...g),
+      db.prepare(`DELETE FROM coupon_redemptions WHERE order_id = ? AND ${gate}`).bind(orderId, ...g),
     );
   }
 
