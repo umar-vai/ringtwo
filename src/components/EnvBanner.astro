@@ -1,0 +1,25 @@
+---
+import { env } from 'cloudflare:workers';
+
+// A loud banner on the test site so nobody mistakes it for the real shop.
+const isStaging = env.ENVIRONMENT === 'staging';
+---
+
+{
+  isStaging && (
+    <div class="env-banner" role="note" lang="bn">
+      TEST SITE: এটা পরীক্ষার সাইট। এখানের অর্ডার আসল নয়, আসল অ্যাডমিনে বা Telegram এ যায় না।
+    </div>
+  )
+}
+
+<style>
+  .env-banner {
+    padding: var(--space-2) var(--gutter);
+    background: #c62828;
+    color: #fff;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-align: center;
+  }
+</style>

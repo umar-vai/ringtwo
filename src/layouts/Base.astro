@@ -4,6 +4,7 @@ import Header from '../components/Header.astro';
 import Drawers from '../components/Drawers.astro';
 import Footer from '../components/Footer.astro';
 import WhatsAppButton from '../components/WhatsAppButton.astro';
+import EnvBanner from '../components/EnvBanner.astro';
 
 interface Props {
   title: string;
@@ -40,6 +41,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <slot name="head" />
   </head>
   <body>
+    <EnvBanner />
     <a class="skip-link" href="#main">Skip to content</a>
     <Header />
     <main id="main">

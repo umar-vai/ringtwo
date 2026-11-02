@@ -1,5 +1,6 @@
 ---
 import '../styles/base.css';
+import EnvBanner from '../components/EnvBanner.astro';
 
 interface Props {
   title: string;
@@ -26,6 +27,7 @@ const flash = Astro.url.searchParams.get('saved');
     <title>{title} | Ring Hut admin</title>
   </head>
   <body class="admin">
+    <EnvBanner />
     <header class="admin__bar">
       <a class="admin__logo" href="/admin/orders">RING<span>HUT</span> admin</a>
       <nav>
