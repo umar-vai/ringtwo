@@ -5,13 +5,17 @@ import Icon from '../../components/Icon.astro';
 import ProductRail from '../../components/ProductRail.astro';
 import SizeGuide from '../../components/SizeGuide.astro';
 import { whatsappUrl } from '../../lib/shop';
+import { movedProductSlug } from '../../lib/legacy-paths';
 import { formatBdt } from '../../domain/money';
 import { imgSrcset, imgUrl } from '../../lib/img';
 import { getDb, getProductBySlug, listProducts } from '../../server/catalog';
 
 const db = getDb(env.DB);
 const product = await getProductBySlug(db, Astro.params.slug ?? '');
-if (!product) return new Response('Not found', { status: 404 });
+if (!product) {
+  const moved = movedProductSlug(Astro.params.slug ?? '');
+  return moved ? Astro.redirect(`/product/${moved}`, 301) : new Response('Not found', { status: 404 });
+}
 
 const primary = product.categories[0];
 const related = primary

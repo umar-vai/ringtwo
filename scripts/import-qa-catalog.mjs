@@ -5,6 +5,9 @@
 //   node scripts/import-qa-catalog.mjs load --local  load into the local D1 / R2
 //   node scripts/import-qa-catalog.mjs load --remote --env staging
 //
+// Never run 'load' against production once the shop is live: it replaces the
+// catalogue (and sizes added later, e.g. local-data/live/sync-sizes.sql).
+//
 // Rules:
 // - Only Woo "publish" products and variations. Private/trash sizes were not
 //   for sale on the live site.

@@ -72,27 +72,34 @@ export async function listProducts(db: Db, f: ProductFilters = {}): Promise<{ it
     );
   }
   if (f.size) {
+    // Every ring made in this size; whether it is in stock decides the order.
     where.push(
-      inArray(
-        s.products.id,
-        db
-          .select({ id: s.variants.productId })
-          .from(s.variants)
-          .where(and(eq(s.variants.ringSize, f.size), sql`${s.variants.stock} > 0`)),
-      ),
+      inArray(s.products.id, db.select({ id: s.variants.productId }).from(s.variants).where(eq(s.variants.ringSize, f.size))),
     );
   }
   if (f.minMinor !== undefined) where.push(gte(s.products.minPriceMinor, f.minMinor));
   if (f.maxMinor !== undefined) where.push(lte(s.products.minPriceMinor, f.maxMinor));
-  if (f.inStockOnly) where.push(eq(s.products.inStock, true));
+  if (f.inStockOnly) {
+    where.push(
+      f.size
+        ? sql`EXISTS (SELECT 1 FROM variants sv WHERE sv.product_id = ${s.products.id} AND sv.ring_size = ${f.size} AND sv.stock > 0)`
+        : eq(s.products.inStock, true),
+    );
+  }
   if (f.featured) where.push(eq(s.products.featured, true));
 
-  const order =
+  // Rings you can buy right now come first, then the chosen sort.
+  const available = f.size
+    ? desc(sql`EXISTS (SELECT 1 FROM variants sv WHERE sv.product_id = ${s.products.id} AND sv.ring_size = ${f.size} AND sv.stock > 0)`)
+    : desc(s.products.inStock);
+  const order = [
+    available,
     f.sort === 'price-asc'
-      ? [asc(s.products.minPriceMinor)]
+      ? asc(s.products.minPriceMinor)
       : f.sort === 'price-desc'
-        ? [desc(s.products.minPriceMinor)]
-        : [desc(s.products.publishedAt)];
+        ? desc(s.products.minPriceMinor)
+        : desc(s.products.publishedAt),
+  ];
 
   const filter = and(...where);
   const [rows, [count]] = await Promise.all([
@@ -228,13 +235,13 @@ export async function listCategories(db: Db, kind?: 'stone' | 'collection') {
     .orderBy(asc(s.categories.position));
 }
 
-/** Sizes that currently have stock somewhere, for the shop size filter. */
+/** Every size offered by an active ring, for the shop size filter. */
 export async function availableSizes(db: Db): Promise<string[]> {
   const rows = await db
     .selectDistinct({ size: s.variants.ringSize })
     .from(s.variants)
     .innerJoin(s.products, eq(s.products.id, s.variants.productId))
-    .where(and(eq(s.products.status, 'active'), sql`${s.variants.stock} > 0`, sql`${s.variants.ringSize} IS NOT NULL`));
+    .where(and(eq(s.products.status, 'active'), sql`${s.variants.ringSize} IS NOT NULL`));
   return rows.map((r) => r.size!).sort((a, b) => sizeRank(a) - sizeRank(b));
 }
 

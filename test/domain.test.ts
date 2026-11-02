@@ -108,3 +108,13 @@ describe('legacy spam paths', () => {
     }
   });
 });
+
+describe('moved product links', async () => {
+  const { movedProductSlug } = await import('../src/lib/legacy-paths');
+  it('maps the old encoded #141 link to the current one', () => {
+    expect(movedProductSlug('turk-%f0%90%b1%85%f0%90%b0%87%f0%90%b0%bc%f0%90%b0%b0-symbolize-black-aqeeq-silver-ring-141')).toBe(
+      'tu-rk-symbolize-black-aqeeq-925-silver-ring-for-men-141',
+    );
+    expect(movedProductSlug('some-other-ring')).toBeNull();
+  });
+});
