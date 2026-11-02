@@ -4,7 +4,7 @@
  * Never add a second stylesheet that overrides these.
  */
 :root {
-  /* Colour: dark ink with silver */
+  /* Colour: dark ink with silver, one warm gold accent */
   --ink-950: #0a0a0b;
   --ink-900: #121214;
   --ink-850: #18181b;
@@ -16,6 +16,17 @@
   --silver-300: #c3c5c8;
   --silver-500: #9a9ca2;
   --silver-600: #7a7c82;
+  /* Antique gold: used sparingly for labels, the main button and highlights. */
+  --gold-200: #f1dcab;
+  --gold-300: #e2c07c;
+  --gold-400: #d4a956;
+  --gold-600: #9c7633;
+
+  /* Stone colours, only as soft glows behind the shop-by-stone tiles. */
+  --stone-aqeeq: #8f1d22;
+  --stone-onyx: #3a3a42;
+  --stone-zircon: #1f3f8f;
+  --stone-band: #6d6f75;
 
   --color-bg: var(--ink-950);
   --color-surface: var(--ink-900);
@@ -23,11 +34,13 @@
   --color-line: var(--ink-700);
   --color-text: var(--silver-50);
   --color-text-muted: var(--silver-500);
-  --color-accent: var(--silver-100);
+  --color-accent: var(--gold-300);
   --color-accent-ink: var(--ink-950);
+  --color-highlight: var(--gold-300);
+  --gradient-gold: linear-gradient(100deg, var(--gold-200) 0%, var(--gold-400) 45%, var(--gold-200) 100%);
   /* Product photos are shot on light backgrounds; their tiles sit on this. */
   --color-photo: #eeedea;
-  --color-sale: #e4b363;
+  --color-sale: var(--gold-300);
   --color-error: #ff7a6b;
   --color-focus: #ffffff;
 

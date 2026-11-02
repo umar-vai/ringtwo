@@ -4,15 +4,34 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import ProductRail from '../components/ProductRail.astro';
 import HeroSlider from '../components/HeroSlider.astro';
+import Spotlight from '../components/Spotlight.astro';
+import KineticBand from '../components/KineticBand.astro';
+import ReviewStrip from '../components/ReviewStrip.astro';
+import { listReviews } from '../server/reviews';
 import { imgSrcset, imgUrl } from '../lib/img';
 import { bestsellers, getDb, listProducts, stoneTiles } from '../server/catalog';
 
 const db = getDb(env.DB);
-const [stones, newIn, best] = await Promise.all([
+const [stones, newIn, best, reviews] = await Promise.all([
   stoneTiles(db),
-  listProducts(db, { perPage: 10, inStockOnly: true }),
+  listProducts(db, { perPage: 12, inStockOnly: true }),
   bestsellers(db, 10),
+  listReviews(env.DB, { publishedOnly: true, limit: 10 }),
 ]);
+
+// Top 5: real bestsellers once there are orders; before that, rings marked
+// featured, topped up with the newest rings. The title says which it is.
+const top5 = [...best.items];
+for (const p of newIn.items) if (top5.length < 5 && !top5.some((t) => t.id === p.id)) top5.push(p);
+const top5Title = best.fromOrders ? 'Top 5 bestsellers' : 'Top 5 picks';
+
+// Each stone tile glows in its stone's colour.
+const STONE_COLOR: Record<string, string> = {
+  aqeeq: 'var(--stone-aqeeq)',
+  'black-onyx': 'var(--stone-onyx)',
+  zircon: 'var(--stone-zircon)',
+  'thumb-band': 'var(--stone-band)',
+};
 
 const sizes = ['16', '18', '20', '22', '24', '26', '28', '30'];
 
@@ -39,6 +58,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     </ul>
   </section>
 
+  <Spotlight title={top5Title} products={top5.slice(0, 5)} />
+
   <section class="section container" aria-labelledby="stones-title">
     <div class="section-head">
       <h2 id="stones-title" class="display display-md" data-reveal>Choose the<br />stone first.</h2>
@@ -47,7 +68,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
       {
         stones.map((c) => (
           <li>
-            <a class="stone" href={`/shop?category=${c.slug}`}>
+            <a class="stone" href={`/shop?category=${c.slug}`} style={`--stone: ${STONE_COLOR[c.slug] ?? "var(--ink-700)"}`}>
               {c.image && <img src={imgUrl(c.image.key, 400)} srcset={imgSrcset(c.image.key, [400, 800])} sizes="(min-width: 64rem) 25vw, 50vw" alt="" width={c.image.width} height={c.image.height} loading="lazy" decoding="async" />}
               <span class="stone__name display">{c.name}</span>
               <span class="stone__cta">
@@ -60,7 +81,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     </ul>
   </section>
 
+  <KineticBand />
+
   <ProductRail id="new-in" title="New in" products={newIn.items} href="/shop?sort=new" />
+
+  <ReviewStrip reviews={reviews} />
 
   <section class="statement">
     <div class="container statement__inner" data-reveal>
@@ -101,7 +126,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     display: flex;
     gap: var(--space-3);
     align-items: center;
-    color: var(--silver-300);
+    color: var(--gold-300);
   }
   .trust strong {
     display: block;
@@ -110,6 +135,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   }
   .trust span {
     font-size: var(--text-sm);
+    color: var(--silver-300);
   }
   @media (min-width: 48rem) {
     .trust__list {
@@ -145,7 +171,26 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(to top, rgb(10 10 11 / 0.85), transparent 55%);
+    background: linear-gradient(to top, color-mix(in srgb, var(--stone) 70%, var(--ink-950)) 0%, color-mix(in srgb, var(--stone) 35%, transparent) 38%, transparent 62%);
+    transition: opacity calc(var(--duration) * 2) var(--ease);
+  }
+  .stone::before {
+    /* A thin line of the stone's colour that grows on hover. */
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 100%;
+    height: 3px;
+    background: var(--gradient-gold);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform calc(var(--duration) * 2) var(--ease);
+  }
+  .stone:hover::before,
+  .stone:focus-visible::before {
+    transform: scaleX(1);
   }
   .stone:hover img {
     transform: scale(1.05);
@@ -167,7 +212,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     gap: var(--space-1);
     font-size: var(--text-sm);
     font-weight: 600;
-    color: var(--silver-200);
+    color: var(--gold-200);
   }
 
   .statement {
@@ -239,7 +284,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     color: var(--silver-300);
   }
   .size-scale__free {
-    background: var(--silver-100);
+    background: var(--gradient-gold);
     color: var(--ink-950) !important;
   }
   @media (min-width: 64rem) {

@@ -1,0 +1,82 @@
+---
+// Two lines of large type sliding in opposite directions. Decorative only.
+const top = ['925 Sterling Silver', 'Turkish Craft', 'Aqeeq', 'Black Onyx', 'Zircon'];
+const bottom = ['Cash on Delivery', 'Sizes 16 to 30', 'Made to be noticed', '7 day size exchange'];
+---
+
+<div class="band-clip" aria-hidden="true">
+<section class="band">
+  <div class="band__row band__row--left">
+    {[0, 1].map(() => <span>{top.map((t, i) => <><b class={i % 2 ? 'outline' : ''}>{t}</b><i>✦</i></>)}</span>)}
+  </div>
+  <div class="band__row band__row--right">
+    {[0, 1].map(() => <span>{bottom.map((t, i) => <><b class={i % 2 ? '' : 'outline'}>{t}</b><i>✦</i></>)}</span>)}
+  </div>
+</section>
+</div>
+
+<style>
+  /* The band is tilted; this keeps its corners from widening the page. */
+  .band-clip {
+    overflow: hidden;
+    padding-block: var(--space-5);
+    margin-block: calc(var(--section-gap) - var(--space-5));
+  }
+  .band {
+    overflow: hidden;
+    padding-block: var(--space-6);
+    border-block: 1px solid var(--color-line);
+    background: linear-gradient(180deg, var(--ink-950), var(--ink-900), var(--ink-950));
+    transform: rotate(-2deg) scale(1.04);
+  }
+  .band__row {
+    display: flex;
+    width: max-content;
+    white-space: nowrap;
+    font-family: var(--font-display);
+    font-size: clamp(2.5rem, 1.5rem + 5vw, 6rem);
+    font-weight: 600;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .band__row--left {
+    animation: band-left 40s linear infinite;
+  }
+  .band__row--right {
+    animation: band-right 46s linear infinite;
+    margin-top: var(--space-2);
+  }
+  .band__row b {
+    font-weight: 600;
+    color: var(--silver-100);
+  }
+  .band__row b.outline {
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--gold-300);
+  }
+  .band__row i {
+    font-style: normal;
+    margin-inline: 0.4em;
+    color: var(--gold-400);
+    font-size: 0.5em;
+    vertical-align: middle;
+  }
+  @keyframes band-left {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes band-right {
+    from {
+      transform: translateX(-50%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .band__row {
+      animation: none;
+    }
+  }
+</style>

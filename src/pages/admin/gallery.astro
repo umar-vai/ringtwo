@@ -1,0 +1,143 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { IMAGE_WIDTHS, imgUrl } from '../../lib/img';
+import { deleteGalleryItem, listGallery, moveGalleryItem, updateGalleryItem } from '../../server/reviews';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const id = String(form.get('id') ?? '');
+  const action = String(form.get('action'));
+  if (action === 'save') await updateGalleryItem(env.DB, id, String(form.get('caption') ?? '').trim().slice(0, 160), form.get('published') === 'on');
+  if (action === 'up' || action === 'down') await moveGalleryItem(env.DB, id, action === 'up' ? -1 : 1);
+  if (action === 'delete') {
+    const key = await deleteGalleryItem(env.DB, id);
+    if (key) await env.MEDIA.delete(IMAGE_WIDTHS.map((w) => `${key}-${w}.webp`));
+  }
+  return Astro.redirect('/admin/gallery?saved=1', 303);
+}
+const items = await listGallery(env.DB);
+---
+
+<Admin title="Gallery">
+  <div class="head">
+    <h1>Gallery</h1>
+    <a class="button button--ghost" href="/reviews#gallery" target="_blank">View page</a>
+  </div>
+  <p class="muted">Customer photos for the gallery on the Reviews page. New photos appear first.</p>
+
+  <gallery-upload class="uploader">
+    <label class="upload"><input type="file" accept="image/*" multiple /> <span>+ Add photos</span></label>
+    <p class="muted" data-status>Pick one or more photos. They are resized in your browser before upload.</p>
+  </gallery-upload>
+
+  <ul class="grid">
+    {
+      items.map((g, i) => (
+        <li>
+          <img src={imgUrl(g.imageKey, 400)} alt="" width="200" height="250" loading="lazy" />
+          <form method="post" class="item">
+            <input type="hidden" name="id" value={g.id} />
+            <input name="caption" value={g.caption} placeholder="Caption (optional)" maxlength="160" aria-label="Caption" />
+            <label class="check"><input type="checkbox" name="published" checked={Boolean(g.published)} /> Show</label>
+            <div class="actions">
+              <button name="action" value="save" class="button button--ghost">Save</button>
+              <button name="action" value="up" disabled={i === 0} aria-label="Move earlier">←</button>
+              <button name="action" value="down" disabled={i === items.length - 1} aria-label="Move later">→</button>
+              <button name="action" value="delete" data-confirm="Delete this photo?" aria-label="Delete">✕</button>
+            </div>
+          </form>
+        </li>
+      ))
+    }
+  </ul>
+  {items.length === 0 && <p class="muted">No photos yet.</p>}
+</Admin>
+
+<style>
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .uploader {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .upload {
+    justify-self: start;
+    cursor: pointer;
+    padding: var(--space-3) var(--space-4);
+    border: 1px dashed var(--silver-500);
+    font-weight: 600;
+  }
+  .upload input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: var(--space-4);
+  }
+  .grid img {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+  }
+  .item {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  .check {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .actions {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .actions button:not(.button) {
+    min-width: 2.25rem;
+    border: 1px solid var(--color-line);
+  }
+  .actions button:disabled {
+    opacity: 0.3;
+  }
+</style>
+
+<script>
+  import { uploadPhoto } from '../../client/upload';
+
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-confirm]');
+    if (btn && !confirm(btn.dataset.confirm!)) e.preventDefault();
+  });
+
+  class GalleryUpload extends HTMLElement {
+    connectedCallback() {
+      const input = this.querySelector('input')!;
+      const status = this.querySelector<HTMLElement>('[data-status]')!;
+      input.addEventListener('change', async () => {
+        const files = [...(input.files ?? [])].filter((f) => f.type.startsWith('image/'));
+        if (!files.length) return;
+        input.disabled = true;
+        try {
+          for (const [i, file] of files.entries()) {
+            status.textContent = `Uploading ${i + 1} of ${files.length}…`;
+            await uploadPhoto(file, { kind: 'gallery' });
+          }
+          location.reload();
+        } catch (err) {
+          status.textContent = `Upload failed: ${(err as Error).message}`;
+          input.disabled = false;
+        }
+      });
+    }
+  }
+  customElements.define('gallery-upload', GalleryUpload);
+</script>

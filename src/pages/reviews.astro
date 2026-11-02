@@ -1,0 +1,208 @@
+---
+import { env } from 'cloudflare:workers';
+import Base from '../layouts/Base.astro';
+import ReviewCard from '../components/ReviewCard.astro';
+import { imgSrcset, imgUrl } from '../lib/img';
+import { whatsappUrl } from '../lib/shop';
+import { listGallery, listReviews } from '../server/reviews';
+
+const [reviews, gallery] = await Promise.all([listReviews(env.DB, { publishedOnly: true }), listGallery(env.DB, { publishedOnly: true })]);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
+---
+
+<Base title="Customer Reviews | Ring Hut BD" description="What Ring Hut customers say about their 925 silver rings, with their photos.">
+  <section class="container head">
+    <p class="label"><a href="/">Home</a> / Reviews</p>
+    <h1 class="display display-lg" data-reveal>Happy customers.</h1>
+    <p class="muted" lang="bn">যারা Ring Hut থেকে রিং নিয়েছেন, তাদের নিজেদের কথা আর ছবি।</p>
+  </section>
+
+  {
+    reviews.length > 0 ? (
+      <section class="container reviews" aria-label="Reviews">
+        {reviews.map((r) => <ReviewCard review={r} />)}
+      </section>
+    ) : (
+      <section class="container empty">
+        <p lang="bn">রিভিউ শিগগিরই যোগ হবে।</p>
+      </section>
+    )
+  }
+
+  {
+    gallery.length > 0 && (
+      <section class="container gallery-wrap" id="gallery" aria-labelledby="gallery-title">
+        <h2 id="gallery-title" class="display display-md" data-reveal>Worn by you.</h2>
+        <ul class="gallery" data-reveal-stagger>
+          {gallery.map((g, i) => (
+            <li>
+              <button type="button" class="shot" data-index={i} aria-label={g.caption || `Customer photo ${i + 1}`}>
+                <img src={imgUrl(g.imageKey, 400)} srcset={imgSrcset(g.imageKey, [400, 800])} sizes="(min-width: 64rem) 25vw, 50vw" alt={g.caption} width={g.width} height={g.height} loading="lazy" decoding="async" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+
+  <section class="container share">
+    <p lang="bn">আপনার রিংয়ের ছবি বা অভিজ্ঞতা আমাদের পাঠান, আমরা এখানে যোগ করে দেব।</p>
+    <a class="button" href={whatsappUrl('আসসালামু আলাইকুম, Ring Hut এর রিং নিয়ে আমার রিভিউ আর ছবি পাঠাচ্ছি।')} target="_blank" rel="noopener">Send your review</a>
+  </section>
+
+  {
+    gallery.length > 0 && (
+      <dialog class="viewer" id="viewer" aria-label="Customer photo">
+        <button type="button" class="viewer__close" data-close aria-label="Close">✕</button>
+        <button type="button" class="viewer__nav" data-step="-1" aria-label="Previous photo">‹</button>
+        <figure>
+          <img data-full alt="" />
+          <figcaption data-caption />
+        </figure>
+        <button type="button" class="viewer__nav" data-step="1" aria-label="Next photo">›</button>
+        <script type="application/json" data-photos set:html={JSON.stringify(gallery.map((g) => ({ src: imgUrl(g.imageKey, 1200), caption: g.caption })))} />
+      </dialog>
+    )
+  }
+</Base>
+
+<style>
+  .head {
+    display: grid;
+    gap: var(--space-3);
+    padding-top: var(--space-6);
+    margin-bottom: var(--space-6);
+  }
+  .reviews {
+    columns: 1;
+    column-gap: var(--space-4);
+  }
+  .reviews > :global(*) {
+    margin-bottom: var(--space-4);
+  }
+  @media (min-width: 48rem) {
+    .reviews {
+      columns: 2;
+    }
+  }
+  @media (min-width: 72rem) {
+    .reviews {
+      columns: 3;
+    }
+  }
+  .empty {
+    padding-block: var(--space-6);
+    color: var(--silver-300);
+  }
+  .gallery-wrap {
+    margin-top: var(--section-gap);
+  }
+  .gallery-wrap h2 {
+    margin-bottom: var(--space-5);
+  }
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-2);
+  }
+  @media (min-width: 48rem) {
+    .gallery {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+  .shot {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    background: var(--color-photo);
+  }
+  .shot img {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    transition: transform calc(var(--duration) * 3) var(--ease);
+  }
+  .shot:hover img {
+    transform: scale(1.06);
+  }
+  .share {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+    margin-top: var(--section-gap);
+    padding-block: var(--space-6);
+    border-top: 1px solid var(--color-line);
+    color: var(--silver-300);
+  }
+
+  .viewer {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: rgb(5 5 6 / 0.96);
+    color: var(--color-text);
+  }
+  .viewer[open] {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+  .viewer figure {
+    margin: 0;
+    display: grid;
+    gap: var(--space-3);
+    justify-items: center;
+    padding: var(--space-6) 0;
+  }
+  .viewer img {
+    max-width: min(90vw, 60rem);
+    max-height: 80dvh;
+    object-fit: contain;
+  }
+  .viewer__close {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    width: 3rem;
+    height: 3rem;
+    font-size: 1.5rem;
+  }
+  .viewer__nav {
+    width: 3.5rem;
+    height: 5rem;
+    font-size: 3rem;
+    color: var(--gold-300);
+  }
+</style>
+
+<script>
+  const viewer = document.getElementById('viewer') as HTMLDialogElement | null;
+  if (viewer) {
+    const photos: { src: string; caption: string }[] = JSON.parse(viewer.querySelector('[data-photos]')!.textContent!);
+    const img = viewer.querySelector<HTMLImageElement>('[data-full]')!;
+    const cap = viewer.querySelector<HTMLElement>('[data-caption]')!;
+    let index = 0;
+    const show = (i: number) => {
+      index = (i + photos.length) % photos.length;
+      img.src = photos[index]!.src;
+      img.alt = photos[index]!.caption;
+      cap.textContent = photos[index]!.caption;
+    };
+    document.querySelectorAll<HTMLButtonElement>('.shot').forEach((b) =>
+      b.addEventListener('click', () => {
+        show(Number(b.dataset.index));
+        viewer.showModal();
+      }),
+    );
+    viewer.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) => b.addEventListener('click', () => show(index + Number(b.dataset.step))));
+    viewer.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') show(index + 1);
+      if (e.key === 'ArrowLeft') show(index - 1);
+    });
+  }
+</script>

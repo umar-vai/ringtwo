@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 
-const STATIC = ['/', '/shop', '/size-guide', '/delivery', '/returns', '/contact', '/about', '/privacy-policy'];
+const STATIC = ['/', '/shop', '/size-guide', '/delivery', '/returns', '/contact', '/about', '/privacy-policy', '/reviews', '/terms'];
 
 export const GET: APIRoute = async ({ site }) => {
   const base = site!.origin;

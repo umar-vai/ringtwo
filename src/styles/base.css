@@ -127,7 +127,7 @@ ul {
   font-weight: 600;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  color: var(--color-text-muted);
+  color: var(--color-highlight);
 }
 
 .muted {
@@ -142,9 +142,11 @@ ul {
   gap: var(--space-2);
   min-height: 3rem;
   padding: 0 var(--space-5);
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--gold-400);
   border-radius: var(--radius-sm);
-  background: var(--color-accent);
+  background: var(--gradient-gold);
+  background-size: 200% 100%;
+  background-position: 0 0;
   color: var(--color-accent-ink);
   font-family: var(--font-display);
   font-size: 1.25rem;
@@ -154,12 +156,14 @@ ul {
   line-height: 1;
   padding-top: 0.15em;
   transition:
-    background var(--duration) var(--ease),
+    background-position 600ms var(--ease),
+    box-shadow var(--duration) var(--ease),
     color var(--duration) var(--ease);
 }
+/* A slow sweep of light across the gold on hover. */
 .button:hover {
-  background: transparent;
-  color: var(--color-accent);
+  background-position: 100% 0;
+  box-shadow: 0 0 0 1px var(--gold-300), 0 8px 28px rgb(212 169 86 / 0.25);
 }
 .button--ghost {
   background: transparent;

@@ -1,0 +1,309 @@
+---
+import type { ProductCard } from '../server/catalog';
+import { formatBdt } from '../domain/money';
+import { imgSrcset, imgUrl } from '../lib/img';
+
+// Five rings, one at a time: a big photo, a large rank number and one button.
+// Turns by itself, swipes on phones, pauses on hover and for reduced motion.
+interface Props {
+  title: string;
+  products: ProductCard[];
+}
+const { title, products } = Astro.props;
+const items = products.filter((p) => p.images[0]).slice(0, 5);
+---
+
+{
+  items.length > 1 && (
+    <spotlight-slider class="spot" aria-roledescription="carousel" aria-label={title}>
+      <div class="spot__glow" aria-hidden="true" />
+      <div class="container spot__inner">
+        <div class="spot__head">
+          <p class="label">{title}</p>
+          <h2 class="display display-md">The five to wear now.</h2>
+        </div>
+
+        <div class="spot__stage">
+          {items.map((p, i) => {
+            const img = p.images[0]!;
+            const sizes = p.variants.filter((v) => v.inStock).map((v) => v.ringSize?.replace('Free Size', 'Free')).filter(Boolean);
+            return (
+              <article class="spot__slide" data-active={i === 0 ? '' : undefined} aria-hidden={i === 0 ? undefined : 'true'} aria-roledescription="slide" aria-label={`${i + 1} of ${items.length}`}>
+                <a class="spot__media" href={`/product/${p.slug}`} tabindex="-1">
+                  <img src={imgUrl(img.key, 800)} srcset={imgSrcset(img.key, [400, 800, 1200])} sizes="(min-width: 64rem) 40vw, 90vw" alt={p.title} width={img.width} height={img.height} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+                </a>
+                <div class="spot__copy">
+                  <span class="spot__rank" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                  <h3 class="spot__name">{p.title}</h3>
+                  <p class="spot__price">{formatBdt(p.minPriceMinor)}</p>
+                  {sizes.length > 0 && <p class="spot__sizes muted">Sizes in stock: {sizes.slice(0, 8).join(', ')}{sizes.length > 8 ? '…' : ''}</p>}
+                  <a class="button" href={`/product/${p.slug}`} tabindex={i === 0 ? undefined : -1}>Shop this ring</a>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        <div class="spot__thumbs" role="group" aria-label="Choose a ring">
+          {items.map((p, i) => (
+            <button type="button" data-go={i} aria-label={`Show ${p.title}`} aria-current={i === 0 ? 'true' : undefined}>
+              <img src={imgUrl(p.images[0]!.key, 400)} alt="" width="64" height="80" loading="lazy" />
+              <span class="spot__bar"><span /></span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </spotlight-slider>
+  )
+}
+
+<style>
+  .spot {
+    --spot-time: 5s;
+    position: relative;
+    display: block;
+    overflow: hidden;
+    padding-block: var(--section-gap);
+    background: radial-gradient(120% 80% at 80% 20%, var(--ink-800), var(--ink-950) 60%);
+  }
+  .spot__glow {
+    position: absolute;
+    width: 60vmax;
+    height: 60vmax;
+    right: -20vmax;
+    top: -20vmax;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(212 169 86 / 0.18), transparent 60%);
+    animation: drift 14s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  @keyframes drift {
+    to {
+      transform: translate(-12vmax, 10vmax) scale(1.1);
+    }
+  }
+  .spot__inner {
+    position: relative;
+    display: grid;
+    gap: var(--space-6);
+  }
+  .spot__stage {
+    display: grid;
+  }
+  .spot__slide {
+    grid-area: 1 / 1;
+    display: grid;
+    gap: var(--space-5);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 700ms var(--ease),
+      visibility 0s linear 700ms;
+  }
+  .spot__slide[data-active] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 700ms var(--ease);
+  }
+  .spot__media {
+    display: block;
+    aspect-ratio: 4 / 5;
+    max-height: 55svh;
+    overflow: hidden;
+    background: var(--color-photo);
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(226 192 124 / 0.25);
+  }
+  .spot__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(1.12) translateX(4%);
+    transition: transform 1600ms var(--ease);
+  }
+  .spot__slide[data-active] .spot__media img {
+    transform: none;
+  }
+  .spot__copy {
+    position: relative;
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    align-content: center;
+  }
+  .spot__rank {
+    font-family: var(--font-display);
+    font-size: clamp(6rem, 4rem + 10vw, 13rem);
+    font-weight: 600;
+    line-height: 0.75;
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--gold-400);
+    opacity: 0.9;
+    transform: translateY(30%);
+    transition: transform 900ms var(--ease);
+  }
+  .spot__slide[data-active] .spot__rank {
+    transform: none;
+  }
+  .spot__name {
+    font-family: var(--font-display);
+    font-size: var(--display-sm);
+    font-weight: 500;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .spot__price {
+    font-size: 1.5rem;
+    font-weight: 600;
+    background: var(--gradient-gold);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .spot__name,
+  .spot__price,
+  .spot__sizes,
+  .spot__copy .button {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 600ms var(--ease),
+      transform 600ms var(--ease);
+  }
+  .spot__slide[data-active] :is(.spot__name, .spot__price, .spot__sizes, .button) {
+    opacity: 1;
+    transform: none;
+  }
+  .spot__slide[data-active] .spot__name { transition-delay: 150ms; }
+  .spot__slide[data-active] .spot__price { transition-delay: 250ms; }
+  .spot__slide[data-active] .spot__sizes { transition-delay: 330ms; }
+  .spot__slide[data-active] .button { transition-delay: 420ms; }
+
+  .spot__thumbs {
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .spot__thumbs button {
+    flex: none;
+    display: grid;
+    gap: var(--space-1);
+    width: 4rem;
+    opacity: 0.5;
+    transition: opacity var(--duration) var(--ease);
+  }
+  .spot__thumbs button[aria-current='true'],
+  .spot__thumbs button:hover {
+    opacity: 1;
+  }
+  .spot__thumbs img {
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+  }
+  .spot__bar {
+    height: 2px;
+    background: var(--ink-700);
+  }
+  .spot__bar span {
+    display: block;
+    height: 100%;
+    background: var(--gold-300);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  [aria-current='true'] .spot__bar span {
+    animation: spotfill var(--spot-time) linear forwards;
+  }
+  .spot[data-paused] [aria-current='true'] .spot__bar span {
+    animation-play-state: paused;
+  }
+  @keyframes spotfill {
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .spot__media {
+      max-height: 70svh;
+    }
+    .spot__slide {
+      grid-template-columns: minmax(0, 0.9fr) 1fr;
+      gap: var(--space-8);
+      align-items: center;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spot__glow {
+      animation: none;
+    }
+    .spot__slide,
+    .spot__media img,
+    .spot__rank,
+    .spot__copy > * {
+      transition: none !important;
+      transform: none !important;
+    }
+    .spot__bar span {
+      animation: none !important;
+    }
+    [aria-current='true'] .spot__bar span {
+      transform: scaleX(1);
+    }
+  }
+</style>
+
+<script>
+  class SpotlightSlider extends HTMLElement {
+    index = 0;
+    timer = 0;
+    held = false;
+
+    connectedCallback() {
+      const slides = [...this.querySelectorAll<HTMLElement>('.spot__slide')];
+      const thumbs = [...this.querySelectorAll<HTMLButtonElement>('[data-go]')];
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const go = (n: number) => {
+        this.index = (n + slides.length) % slides.length;
+        slides.forEach((s, i) => {
+          const on = i === this.index;
+          s.toggleAttribute('data-active', on);
+          s.toggleAttribute('aria-hidden', !on);
+          s.querySelector('.button')?.setAttribute('tabindex', on ? '0' : '-1');
+        });
+        thumbs.forEach((t, i) => {
+          t.removeAttribute('aria-current');
+          if (i === this.index) {
+            void t.offsetWidth;
+            t.setAttribute('aria-current', 'true');
+          }
+        });
+        schedule();
+      };
+      const schedule = () => {
+        clearTimeout(this.timer);
+        if (!reduce && !this.held) this.timer = window.setTimeout(() => go(this.index + 1), 5000);
+      };
+      const hold = (on: boolean) => {
+        this.held = on;
+        this.toggleAttribute('data-paused', on);
+        on ? clearTimeout(this.timer) : schedule();
+      };
+      thumbs.forEach((t) => t.addEventListener('click', () => go(Number(t.dataset.go))));
+      this.addEventListener('mouseenter', () => hold(true));
+      this.addEventListener('mouseleave', () => hold(false));
+      this.addEventListener('focusin', () => hold(true));
+      this.addEventListener('focusout', () => hold(false));
+      let x = 0;
+      this.addEventListener('touchstart', (e) => (x = e.touches[0]!.clientX), { passive: true });
+      this.addEventListener('touchend', (e) => {
+        const dx = e.changedTouches[0]!.clientX - x;
+        if (Math.abs(dx) > 50) go(this.index + (dx < 0 ? 1 : -1));
+      });
+      // Start turning only once the section is on screen.
+      new IntersectionObserver(([entry]) => hold(!entry!.isIntersecting), { threshold: 0.3 }).observe(this);
+    }
+  }
+  customElements.define('spotlight-slider', SpotlightSlider);
+</script>

@@ -293,3 +293,42 @@ export const couponRedemptions = sqliteTable(
   },
   (t) => [uniqueIndex('coupon_redemptions_customer_unique').on(t.couponCode, t.customerKey)],
 );
+
+// Customer reviews added by staff from real messages, with an optional photo.
+export const reviews = sqliteTable(
+  'reviews',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    location: text('location'),
+    rating: integer('rating'),
+    body: text('body').notNull(),
+    productId: text('product_id').references(() => products.id),
+    imageKey: text('image_key'),
+    imageWidth: integer('image_width'),
+    imageHeight: integer('image_height'),
+    published: integer('published', { mode: 'boolean' }).notNull().default(true),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at'),
+  },
+  (t) => [
+    index('reviews_published_idx').on(t.published, t.position, t.createdAt),
+    check('reviews_rating_check', sql`${t.rating} IS NULL OR ${t.rating} BETWEEN 1 AND 5`),
+  ],
+);
+
+// Customer photos for the gallery on the reviews page.
+export const galleryItems = sqliteTable(
+  'gallery_items',
+  {
+    id: text('id').primaryKey(),
+    imageKey: text('image_key').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    caption: text('caption').notNull().default(''),
+    published: integer('published', { mode: 'boolean' }).notNull().default(true),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at'),
+  },
+  (t) => [index('gallery_published_idx').on(t.published, t.position)],
+);

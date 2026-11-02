@@ -106,6 +106,10 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     aspect-ratio: 4 / 5;
     overflow: hidden;
     background: var(--color-photo);
+    transition: transform 400ms var(--ease), box-shadow 400ms var(--ease);
+  }
+  .card__media[data-tilt] {
+    box-shadow: 0 18px 40px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(226 192 124 / 0.35);
   }
   .card__img {
     position: absolute;
@@ -290,4 +294,23 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     }
   }
   customElements.define('quick-add', QuickAdd);
+
+  // A slight 3D tilt that follows the mouse, on devices that hover.
+  if (matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
+    document.addEventListener('pointermove', (e) => {
+      const media = (e.target as HTMLElement).closest?.<HTMLElement>('.card__media');
+      document.querySelectorAll<HTMLElement>('.card__media[data-tilt]').forEach((m) => {
+        if (m !== media) {
+          m.style.transform = '';
+          m.removeAttribute('data-tilt');
+        }
+      });
+      if (!media) return;
+      const r = media.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      media.setAttribute('data-tilt', '');
+      media.style.transform = `perspective(700px) rotateY(${x * 6}deg) rotateX(${-y * 6}deg)`;
+    });
+  }
 </script>

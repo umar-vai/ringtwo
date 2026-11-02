@@ -2,17 +2,24 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { IMAGE_WIDTHS } from '../../../lib/img';
 import { addImage } from '../../../server/admin';
+import { addGalleryItem } from '../../../server/reviews';
 
 // Receives one photo already resized in the browser to 400/800/1200 px.
+// kind=product adds it to a product, kind=gallery to the gallery, and
+// kind=review only stores it and returns the key for the review form.
 // Admin access and same-origin are checked by the middleware.
 const MAX_BYTES = 3 * 1024 * 1024;
 const TYPES = new Set(['image/webp', 'image/jpeg']);
 
 export const POST: APIRoute = async ({ request }) => {
   const form = await request.formData();
+  const kind = String(form.get('kind') ?? 'product');
+  if (!['product', 'gallery', 'review'].includes(kind)) return new Response('Unknown kind', { status: 400 });
+
   const productId = String(form.get('product') ?? '');
-  const product = await env.DB.prepare('SELECT id FROM products WHERE id = ?').bind(productId).first();
-  if (!product) return new Response('Unknown product', { status: 400 });
+  if (kind === 'product' && !(await env.DB.prepare('SELECT id FROM products WHERE id = ?').bind(productId).first())) {
+    return new Response('Unknown product', { status: 400 });
+  }
 
   const files = IMAGE_WIDTHS.map((w) => form.get(`w${w}`));
   if (files.some((f) => !(f instanceof File) || !TYPES.has(f.type) || f.size === 0 || f.size > MAX_BYTES)) {
@@ -24,15 +31,18 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response('Bad image size', { status: 400 });
   }
 
-  const base = `products/${productId}-${crypto.randomUUID().slice(0, 12)}`;
+  const id = crypto.randomUUID().slice(0, 12);
+  const base = kind === 'product' ? `products/${productId}-${id}` : kind === 'gallery' ? `gallery/${id}` : `reviews/${id}`;
   await Promise.all(
-    IMAGE_WIDTHS.map((w, i) => {
+    IMAGE_WIDTHS.map(async (w, i) => {
       const file = files[i] as File;
-      return file.arrayBuffer().then((data) => env.MEDIA.put(`${base}-${w}.webp`, data, {
+      await env.MEDIA.put(`${base}-${w}.webp`, await file.arrayBuffer(), {
         httpMetadata: { contentType: file.type, cacheControl: 'public, max-age=31536000, immutable' },
-      }));
+      });
     }),
   );
-  await addImage(env.DB, productId, base, width, height, String(form.get('alt') ?? '').slice(0, 200));
-  return new Response(JSON.stringify({ key: base }), { status: 201, headers: { 'content-type': 'application/json' } });
+  const alt = String(form.get('alt') ?? '').slice(0, 200);
+  if (kind === 'product') await addImage(env.DB, productId, base, width, height, alt);
+  if (kind === 'gallery') await addGalleryItem(env.DB, base, width, height, alt);
+  return new Response(JSON.stringify({ key: base, width, height }), { status: 201, headers: { 'content-type': 'application/json' } });
 };

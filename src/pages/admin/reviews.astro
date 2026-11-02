@@ -1,0 +1,244 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { IMAGE_WIDTHS, imgUrl } from '../../lib/img';
+import { deleteReview, listReviews, saveReview } from '../../server/reviews';
+
+let error = '';
+const clean = (v: FormDataEntryValue | null, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (form.get('action') === 'delete') {
+    const key = await deleteReview(env.DB, String(form.get('id')));
+    if (key) await env.MEDIA.delete(IMAGE_WIDTHS.map((w) => `${key}-${w}.webp`));
+    return Astro.redirect('/admin/reviews?saved=1', 303);
+  }
+  const name = clean(form.get('name'), 80);
+  const body = String(form.get('body') ?? '').trim().slice(0, 1500);
+  const ratingRaw = String(form.get('rating') ?? '');
+  const rating = ratingRaw ? Number(ratingRaw) : null;
+  const imageKey = String(form.get('imageKey') ?? '');
+  const productId = String(form.get('productId') ?? '') || null;
+  if (!name || !body) error = 'Name and review text are required.';
+  else if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= 5)) error = 'Rating must be 1 to 5, or none.';
+  else if (imageKey && !/^reviews\/[a-f0-9-]{12}$/.test(imageKey)) error = 'Photo upload did not finish. Try again.';
+  else {
+    await saveReview(env.DB, {
+      id: String(form.get('id') ?? '') || undefined,
+      name,
+      location: clean(form.get('location'), 60) || null,
+      rating,
+      body,
+      productId,
+      imageKey: imageKey || null,
+      imageWidth: imageKey ? Number(form.get('imageWidth')) || null : null,
+      imageHeight: imageKey ? Number(form.get('imageHeight')) || null : null,
+      published: form.get('published') === 'on',
+      position: Number(form.get('position')) || 0,
+    });
+    return Astro.redirect('/admin/reviews?saved=1', 303);
+  }
+}
+
+const [reviews, products] = await Promise.all([
+  listReviews(env.DB),
+  env.DB.prepare("SELECT id, title FROM products WHERE status = 'active' ORDER BY title").all<{ id: string; title: string }>(),
+]);
+const editing = reviews.find((r) => r.id === Astro.url.searchParams.get('edit'));
+---
+
+<Admin title="Reviews">
+  <div class="head">
+    <h1>Reviews</h1>
+    <a class="button button--ghost" href="/reviews" target="_blank">View page</a>
+  </div>
+  <p class="muted">Add reviews from real customer messages (with their permission). Only published reviews show on the site.</p>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+
+  <form method="post" class="card review-form">
+    <h2 class="label">{editing ? 'Edit review' : 'New review'}</h2>
+    {editing && <input type="hidden" name="id" value={editing.id} />}
+    <div class="row">
+      <label>Customer name <input name="name" required maxlength="80" value={editing?.name ?? ''} /></label>
+      <label>City or district <input name="location" maxlength="60" value={editing?.location ?? ''} placeholder="Dhaka" /></label>
+      <label>Rating
+        <select name="rating">
+          <option value="">None</option>
+          {[5, 4, 3, 2, 1].map((n) => <option value={n} selected={editing?.rating === n}>{'★'.repeat(n)}</option>)}
+        </select>
+      </label>
+    </div>
+    <label>Review <textarea name="body" rows="4" required maxlength="1500">{editing?.body ?? ''}</textarea></label>
+    <label>Ring (optional)
+      <select name="productId">
+        <option value="">None</option>
+        {products.results.map((p) => <option value={p.id} selected={editing?.productId === p.id}>{p.title}</option>)}
+      </select>
+    </label>
+
+    <review-photo class="photo">
+      <input type="hidden" name="imageKey" value={editing?.imageKey ?? ''} />
+      <input type="hidden" name="imageWidth" value={editing?.imageWidth ?? ''} />
+      <input type="hidden" name="imageHeight" value={editing?.imageHeight ?? ''} />
+      <img data-preview src={editing?.imageKey ? imgUrl(editing.imageKey, 400) : ''} alt="" hidden={!editing?.imageKey} width="120" height="150" />
+      <label class="upload"><input type="file" accept="image/*" /> <span>{editing?.imageKey ? 'Change photo' : '+ Customer photo'}</span></label>
+      <button type="button" class="link" data-remove hidden={!editing?.imageKey}>Remove photo</button>
+      <p class="muted" data-status></p>
+    </review-photo>
+
+    <div class="row">
+      <label class="check"><input type="checkbox" name="published" checked={editing ? Boolean(editing.published) : true} /> Published</label>
+      <label>Order <input name="position" type="number" value={editing?.position ?? 0} /> <span class="muted">lower shows first</span></label>
+    </div>
+    <div class="row">
+      <button class="button" type="submit">{editing ? 'Save review' : 'Add review'}</button>
+      {editing && <a href="/admin/reviews">Cancel</a>}
+    </div>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Customer</th><th>Review</th><th>Rating</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        {
+          reviews.length ? (
+            reviews.map((r) => (
+              <tr>
+                <td>{r.imageKey && <img src={imgUrl(r.imageKey, 400)} alt="" width="40" height="50" loading="lazy" class="thumb" />}</td>
+                <td>{r.name}{r.location && <span class="muted"> · {r.location}</span>}</td>
+                <td class="body">{r.body}</td>
+                <td>{r.rating ? '★'.repeat(r.rating) : ''}</td>
+                <td><span class={r.published ? 'pill' : 'pill pill--warn'}>{r.published ? 'published' : 'hidden'}</span></td>
+                <td class="actions">
+                  <a href={`?edit=${r.id}`}>Edit</a>
+                  <form method="post">
+                    <input type="hidden" name="action" value="delete" />
+                    <input type="hidden" name="id" value={r.id} />
+                    <button class="link" data-confirm="Delete this review?">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))
+          ) : (
+            <tr><td colspan="6" class="muted">No reviews yet.</td></tr>
+          )
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>
+
+<style>
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .card {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .card label {
+    display: grid;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    align-items: end;
+  }
+  .card .check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 400;
+  }
+  .photo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    align-items: center;
+  }
+  .photo img,
+  .thumb {
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    background: var(--color-photo);
+  }
+  .photo img {
+    width: 7.5rem;
+  }
+  .thumb {
+    width: 2.5rem;
+  }
+  .upload {
+    cursor: pointer;
+    padding: var(--space-2) var(--space-3);
+    border: 1px dashed var(--silver-500);
+  }
+  .upload input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+  }
+  .link {
+    text-decoration: underline;
+    color: var(--silver-300);
+  }
+  td.body {
+    max-width: 28rem;
+  }
+  td.actions {
+    display: flex;
+    gap: var(--space-3);
+  }
+</style>
+
+<script>
+  import { uploadPhoto } from '../../client/upload';
+
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-confirm]');
+    if (btn && !confirm(btn.dataset.confirm!)) e.preventDefault();
+  });
+
+  class ReviewPhoto extends HTMLElement {
+    connectedCallback() {
+      const file = this.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const set = (name: string, v: string) => (this.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value = v);
+      const preview = this.querySelector<HTMLImageElement>('[data-preview]')!;
+      const remove = this.querySelector<HTMLButtonElement>('[data-remove]')!;
+      const status = this.querySelector<HTMLElement>('[data-status]')!;
+      file.addEventListener('change', async () => {
+        const f = file.files?.[0];
+        if (!f) return;
+        status.textContent = 'Uploading…';
+        try {
+          const r = await uploadPhoto(f, { kind: 'review' });
+          set('imageKey', r.key);
+          set('imageWidth', String(r.width));
+          set('imageHeight', String(r.height));
+          preview.src = `/img/${r.key}-400.webp`;
+          preview.hidden = false;
+          remove.hidden = false;
+          status.textContent = 'Photo ready. Press Save to keep it.';
+        } catch (err) {
+          status.textContent = `Upload failed: ${(err as Error).message}`;
+        }
+      });
+      remove.addEventListener('click', () => {
+        set('imageKey', '');
+        preview.hidden = true;
+        remove.hidden = true;
+        status.textContent = 'Photo will be removed when you save.';
+      });
+    }
+  }
+  customElements.define('review-photo', ReviewPhoto);
+</script>

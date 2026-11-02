@@ -8,6 +8,7 @@ const nav = [
   { href: '/shop?category=zircon', label: 'Zircon' },
   { href: '/shop?category=thumb-band', label: 'Thumb & Band' },
   { href: '/size-guide', label: 'Size guide' },
+  { href: '/reviews', label: 'Reviews' },
 ];
 const messages = ['ক্যাশ অন ডেলিভারি', 'সারা বাংলাদেশে হোম ডেলিভারি', 'আসল ৯২৫ স্টার্লিং সিলভার', '৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ'];
 ---
@@ -67,7 +68,7 @@ const messages = ['ক্যাশ অন ডেলিভারি', 'সার�
 <style>
   .announce {
     overflow: hidden;
-    background: var(--silver-100);
+    background: var(--gradient-gold);
     color: var(--ink-950);
     font-size: var(--text-xs);
     font-weight: 600;
@@ -91,7 +92,7 @@ const messages = ['ক্যাশ অন ডেলিভারি', 'সার�
   .announce li::before {
     content: '✦';
     margin-right: var(--space-6);
-    color: var(--silver-500);
+    color: var(--gold-600);
   }
   @keyframes marquee {
     to { transform: translateX(-50%); }
