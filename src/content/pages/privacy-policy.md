@@ -45,6 +45,6 @@ You have the right to request access to the personal data we hold about you, req
 
 If you have any questions, concerns, or requests regarding this Privacy Policy or how we handle your data, please reach out to us:
 
-- **Email:** support@ringhutbd.com
+- **Email:** ringhut9@gmail.com
 - **Location:** Dhaka, Bangladesh
 - **Website:** [ringhutbd.com/contact](/contact)

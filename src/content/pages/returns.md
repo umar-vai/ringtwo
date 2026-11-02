@@ -31,7 +31,7 @@ We understand that finding the perfect fit can sometimes be challenging. If you 
 ## 5. The Return Process
 
 To initiate a return or exchange, please follow these steps:
-- **Contact Us:** Email us at support@ringhutbd.com with your order number and the reason for the return. Include clear photos of the ring if it arrived defective.
+- **Contact Us:** Email us at ringhut9@gmail.com with your order number and the reason for the return. Include clear photos of the ring if it arrived defective.
 - **Approval:** Once your return request is reviewed and approved, we will provide you with the return shipping address in Dhaka.
 - **Shipping:** Securely package the item. We strongly recommend using a trackable courier service, as we cannot be held responsible for items lost during return transit.
 
@@ -44,5 +44,5 @@ Once your return is received and inspected by our quality control team, we will 
 ## 7. Contact Us
 
 If you have any questions concerning our return policy or need assistance with your order, please reach out to us:
-- **Email:** support@ringhutbd.com
+- **Email:** ringhut9@gmail.com
 - **Website:** [ringhutbd.com/contact](/contact)

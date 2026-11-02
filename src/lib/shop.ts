@@ -5,6 +5,5 @@ export const CONTACT = {
     { display: '01617-128917', tel: '+8801617128917' },
   ],
   email: 'ringhut9@gmail.com',
-  supportEmail: 'support@ringhutbd.com',
   city: 'Dhaka, Bangladesh',
 } as const;
