@@ -45,7 +45,7 @@ node scripts/import-qa-catalog.mjs load --remote --env staging
 
 ## Staging
 
-`env.staging` in `wrangler.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.
+Staging is at https://preview.ringhutbd.com (admin: https://admin.ringhutbd.com). `env.staging` in `wrangler.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.
 
 ```bash
 npx wrangler d1 migrations apply DB --remote --env staging

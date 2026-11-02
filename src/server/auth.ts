@@ -3,7 +3,7 @@
 // refuses requests that somehow bypass Access.
 //
 // Env: ACCESS_TEAM_DOMAIN (e.g. ringhut.cloudflareaccess.com), ACCESS_AUD
-// (the Access application audience tag), ADMIN_EMAILS (comma separated).
+// (Access application audience tags, comma separated), ADMIN_EMAILS (comma separated).
 // ADMIN_DEV_BYPASS=1 is only for local development (.dev.vars).
 
 export type AuthEnv = {
@@ -46,7 +46,9 @@ export async function staffEmail(request: Request, env: AuthEnv, hostname: strin
     if (!ok) return null;
     const claims = JSON.parse(new TextDecoder().decode(b64url(p))) as { aud: string | string[]; exp: number; iss: string; email?: string };
     const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!aud.includes(env.ACCESS_AUD) || claims.exp * 1000 < Date.now() || claims.iss !== `https://${env.ACCESS_TEAM_DOMAIN}`) return null;
+    // ACCESS_AUD may list several Access applications (one per hostname group).
+    const accepted = env.ACCESS_AUD.split(',').map((a) => a.trim()).filter(Boolean);
+    if (!aud.some((a) => accepted.includes(a)) || claims.exp * 1000 < Date.now() || claims.iss !== `https://${env.ACCESS_TEAM_DOMAIN}`) return null;
     const email = claims.email?.toLowerCase();
     if (!email) return null;
     const allowed = (env.ADMIN_EMAILS ?? '').toLowerCase().split(',').map((e) => e.trim()).filter(Boolean);
