@@ -6,6 +6,7 @@ export const ANALYTICS_FIELDS = {
   ga4_id: { label: 'Google Analytics 4 measurement ID', example: 'G-ABC123XYZ9', pattern: /^G-[A-Z0-9]{4,20}$/ },
   gsc_verification: { label: 'Google Search Console verification code', example: 'the content="..." value of the HTML tag', pattern: /^[A-Za-z0-9_-]{10,100}$/ },
   clarity_id: { label: 'Microsoft Clarity project ID', example: 'abcd1234ef', pattern: /^[a-z0-9]{6,20}$/ },
+  meta_pixel_id: { label: 'Meta (Facebook) Pixel ID', example: '1254726996127012', pattern: /^\d{10,20}$/ },
 } as const;
 
 export type AnalyticsKey = keyof typeof ANALYTICS_FIELDS;

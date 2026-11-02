@@ -80,6 +80,12 @@ describe('analytics settings', () => {
     expect(await saveAnalyticsField(db, 'ga4_id', 'G-1"><script>alert(1)</script>')).toBe(false);
     expect(await saveAnalyticsField(db, 'clarity_id', "abc');alert(1)//")).toBe(false);
     expect(await saveAnalyticsField(db, 'gsc_verification', 'x" onload="alert(1)')).toBe(false);
+    expect(await saveAnalyticsField(db, 'meta_pixel_id', "1254726996127012');alert(1)//")).toBe(false);
+  });
+
+  it('accepts a Meta Pixel ID', async () => {
+    expect(await saveAnalyticsField(db, 'meta_pixel_id', ' 1254726996127012 ')).toBe(true);
+    expect((await getAnalytics(db)).meta_pixel_id).toBe('1254726996127012');
   });
 
   it('an empty box turns a tool off', async () => {
