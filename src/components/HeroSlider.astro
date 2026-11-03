@@ -100,7 +100,8 @@ const slides = [
     z-index: 1;
   }
 
-  /* Phones: full photo on top; the words start on its darkened lower part. */
+  /* Phones: the whole photo, clear, with the words below it. Only its very
+     bottom edge fades into the page. */
   .slide__media {
     position: relative;
     aspect-ratio: 4 / 3;
@@ -110,7 +111,7 @@ const slides = [
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(to top, var(--ink-950) 8%, rgb(10 10 11 / 0.55) 38%, transparent 65%);
+    background: linear-gradient(to top, var(--ink-950), transparent 14%);
   }
   .slide__photo {
     position: relative;
@@ -132,12 +133,17 @@ const slides = [
     z-index: 1;
     display: grid;
     justify-items: start;
-    gap: var(--space-4);
-    margin-top: -5.5rem;
-    padding-bottom: var(--space-7);
+    gap: var(--space-3);
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-8);
   }
   .slide__kicker {
     color: var(--silver-300);
+  }
+  @media (max-width: 63.99rem) {
+    .slide__title {
+      font-size: clamp(2.25rem, 11vw, 3.25rem);
+    }
   }
 
   /* Headline lines rise into place one after the other. */
