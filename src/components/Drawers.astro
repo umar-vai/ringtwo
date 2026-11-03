@@ -46,10 +46,20 @@ import Icon from './Icon.astro';
     background: var(--color-surface);
     color: var(--color-text);
     box-shadow: var(--shadow-drawer);
+    /* Long content still scrolls, without a visible scroll bar. */
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .drawer::-webkit-scrollbar {
+    display: none;
   }
   .drawer[open] {
     display: flex;
     flex-direction: column;
+  }
+  /* The page behind an open drawer stays still. */
+  html:has(.drawer[open]) {
+    overflow: hidden;
   }
   .drawer::backdrop {
     background: rgb(0 0 0 / 0.65);
