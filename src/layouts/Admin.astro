@@ -425,6 +425,15 @@ const flash = Astro.url.searchParams.get('saved');
     font-weight: 600;
     text-transform: capitalize;
   }
+  /* A yellow strip pointing at something staff still need to do. */
+  .admin .notice {
+    display: block;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid color-mix(in srgb, var(--status-pending) 50%, transparent);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--status-pending) 10%, transparent);
+    color: var(--status-pending);
+  }
   .admin .pill--good {
     background: color-mix(in srgb, var(--color-good) 15%, transparent);
     color: var(--color-good);

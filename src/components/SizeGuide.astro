@@ -1,8 +1,8 @@
 ---
-import { SIZE_CHART } from '../domain/sizes';
+import { US_CHART } from '../domain/sizes';
 
 interface Props {
-  /** Ring size to highlight, e.g. the one selected on the product page. */
+  /** Ring size to highlight, e.g. "US 10", the one selected on the product page. */
   highlight?: string;
 }
 const { highlight } = Astro.props;
@@ -15,7 +15,7 @@ const { highlight } = Astro.props;
       <li>একটা কাগজের সরু ফালি বা সুতা আঙুলের গোড়ায় পেঁচিয়ে নিন। খুব টাইট বা ঢিলা করবেন না।</li>
       <li>যেখানে দুই মাথা মিলেছে, কলম দিয়ে দাগ দিন।</li>
       <li>স্কেলে মিলিমিটারে মাপুন। এটাই পরিধি (circumference)।</li>
-      <li>চার্টে সবচেয়ে কাছের পরিধি দেখে সাইজ নিন। দুই সাইজের মাঝে পড়লে বড়টা নিন।</li>
+      <li>চার্টে সবচেয়ে কাছের পরিধি দেখে US সাইজ নিন। দুই সাইজের মাঝে পড়লে বড়টা নিন।</li>
     </ol>
   </section>
 
@@ -24,7 +24,6 @@ const { highlight } = Astro.props;
       <caption class="visually-hidden">Ring Hut size chart</caption>
       <thead>
         <tr>
-          <th scope="col">Ring size</th>
           <th scope="col">US size</th>
           <th scope="col">Circumference</th>
           <th scope="col">Diameter</th>
@@ -32,10 +31,9 @@ const { highlight } = Astro.props;
       </thead>
       <tbody>
         {
-          SIZE_CHART.map((r) => (
-            <tr aria-current={highlight === String(r.size) ? 'true' : undefined}>
-              <th scope="row">{r.size}</th>
-              <td>{r.us}</td>
+          US_CHART.map((r) => (
+            <tr aria-current={highlight === `US ${r.us}` ? 'true' : undefined}>
+              <th scope="row">US {r.us}</th>
               <td>{r.circumferenceMm} mm <span class="muted">({(r.circumferenceMm / 10).toFixed(1)} cm)</span></td>
               <td>{r.diameterMm} mm</td>
             </tr>
@@ -45,7 +43,7 @@ const { highlight } = Astro.props;
     </table>
   </div>
   <p class="muted sg__note" lang="bn">
-    <strong>Free Size</strong> রিং খোলা মুখের, হালকা চাপ দিয়ে আঙুলে মানিয়ে নেওয়া যায়। কিছু ডিজাইনে সাইজ US মাপে লেখা, উপরের চার্টে মিলিয়ে নিন। নিশ্চিত না হলে অর্ডারের আগে আমাদের মেসেজ দিন।
+    আমাদের সব রিং US সাইজে, ৭ থেকে ১৩। <strong>Free Size</strong> রিং খোলা মুখের, হালকা চাপ দিয়ে আঙুলে মানিয়ে নেওয়া যায়। নিশ্চিত না হলে অর্ডারের আগে আমাদের মেসেজ দিন।
   </p>
 </div>
 

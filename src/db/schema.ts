@@ -72,13 +72,17 @@ export const variants = sqliteTable(
       .notNull()
       .references(() => products.id),
     sku: text('sku').notNull().unique(),
-    // Turkish ring size "14".."30", or "Free Size". Null for products without sizes.
+    // US ring size "US 7".."US 13", or "Free Size". Null for products without
+    // sizes. Older rows may still hold a Turkish size "14".."30".
     ringSize: text('ring_size'),
     priceMinor: integer('price_minor').notNull(),
     compareAtMinor: integer('compare_at_minor'),
     stock: integer('stock').notNull().default(0),
     position: integer('position').notNull().default(0),
     legacyWooId: integer('legacy_woo_id').unique(),
+    // A size no longer sold (e.g. an old Turkish size after the switch to US
+    // sizes). Kept, never deleted, because past orders point at it.
+    retired: integer('retired', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     index('variants_product_idx').on(t.productId, t.position),

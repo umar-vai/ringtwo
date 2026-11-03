@@ -1,0 +1,1 @@
+ALTER TABLE `variants` ADD `retired` integer DEFAULT false NOT NULL;

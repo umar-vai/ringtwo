@@ -1,0 +1,268 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { US_SIZES } from '../../domain/sizes';
+import { imgUrl } from '../../lib/img';
+import { applySizeSwitch, checkDecision, RETIRE, sizeSwitchList, type SwitchDecision } from '../../server/size-switch';
+
+// One-time page: move every ring from Turkish sizes to whole US sizes 7 to 13.
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const decisions: SwitchDecision[] = [];
+  let skipped = 0;
+  for (const [key, value] of form.entries()) {
+    if (!key.startsWith('t:')) continue;
+    const variantId = key.slice(2);
+    const target = String(value);
+    if (!target) {
+      skipped++;
+      continue;
+    }
+    const d = { variantId, target, stock: Number(form.get(`s:${variantId}`) ?? 0) };
+    const problem = checkDecision(d);
+    if (problem) {
+      error = problem;
+      break;
+    }
+    decisions.push(d);
+  }
+  if (!error) {
+    const moved = await applySizeSwitch(env.DB, Astro.locals.staff!, decisions);
+    return Astro.redirect(`/admin/sizes?moved=${moved}&skipped=${skipped}`, 303);
+  }
+}
+
+const show = Astro.url.searchParams.get('show') === 'all' ? 'all' : 'stock';
+const all = await sizeSwitchList(env.DB);
+const withStock = all.filter((p) => p.sizes.some((s) => s.stock > 0));
+const list = show === 'all' ? all : withStock;
+const moved = Astro.url.searchParams.get('moved');
+const skipped = Number(Astro.url.searchParams.get('skipped') ?? 0);
+---
+
+<Admin title="Size switch">
+  <header class="head">
+    <div>
+      <h1>Switch to US sizes</h1>
+      <p class="muted">Rings that still have old Turkish sizes. Choose the US size each one really is, type the stock you counted, and save.</p>
+    </div>
+  </header>
+
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+  {
+    moved !== null && (
+      <p class="pill pill--good" role="status">
+        {moved} rings moved to US sizes.{skipped > 0 && ` ${skipped} sizes had no choice yet and were left as they were.`}
+      </p>
+    )
+  }
+
+  <section class="panel how">
+    <ol>
+      <li><strong>Green</strong> sizes are filled in from your size chart. Check them.</li>
+      <li><strong>Yellow</strong> sizes fall between two US sizes on the chart (for example 21 = US 9.5). Measure the ring and choose.</li>
+      <li>Type the real number of rings you have counted. When two old sizes become the same US size, their stock is added together.</li>
+      <li>"Not sold any more" hides a size from the shop. Old orders always keep the size they were sold in.</li>
+      <li>A size left on "Choose" is skipped, so you can do this in parts.</li>
+    </ol>
+  </section>
+
+  <nav class="tabs" aria-label="Show">
+    <a href="?show=stock" aria-current={show === 'stock' ? 'true' : undefined}>With stock ({withStock.length})</a>
+    <a href="?show=all" aria-current={show === 'all' ? 'true' : undefined}>All rings ({all.length})</a>
+  </nav>
+
+  {
+    list.length === 0 ? (
+      <p class="panel muted">{all.length === 0 ? 'Every ring is in US sizes now. This page is no longer needed.' : 'No ring with stock is left in Turkish sizes. Check "All rings" for the sold out ones.'}</p>
+    ) : (
+      <form method="post" class="switch">
+        {list.map((p) => (
+          <article class="ring">
+            <a class="ring__photo" href={`/admin/products/${p.productId}`} target="_blank" rel="noopener">
+              {p.image ? <img src={imgUrl(p.image, 400)} alt="" width="72" height="96" loading="lazy" /> : <span />}
+            </a>
+            <div class="ring__body">
+              <h2 class="ring__title">
+                <a href={`/admin/products/${p.productId}`} target="_blank" rel="noopener">{p.title}</a>
+                {p.status !== 'active' && <span class="pill">{p.status}</span>}
+              </h2>
+              {p.usSizes.length > 0 && (
+                <p class="muted ring__has">Already has: {p.usSizes.map((u) => `${u.size} (${u.stock})`).join(', ')}</p>
+              )}
+              <div class="rows">
+                {p.sizes.map((s) => {
+                  const pick = s.suggestion ?? (s.stock === 0 ? RETIRE : '');
+                  return (
+                    <div class:list={['row', s.suggestion ? 'row--sure' : s.stock > 0 ? 'row--ask' : 'row--empty']}>
+                      <span class="row__old">
+                        Old <strong>{s.size}</strong>
+                        <span class="muted"> · {s.stock} in stock</span>
+                      </span>
+                      <label>
+                        <span class="visually-hidden">US size for old size {s.size}</span>
+                        <select name={`t:${s.variantId}`} data-target>
+                          <option value="" selected={pick === ''}>Choose…</option>
+                          {US_SIZES.map((u) => <option value={u} selected={pick === u}>{u}</option>)}
+                          <option value={RETIRE} selected={pick === RETIRE}>Not sold any more</option>
+                        </select>
+                      </label>
+                      <label class="row__stock">
+                        <span>Counted</span>
+                        <input name={`s:${s.variantId}`} type="number" min="0" max="999" value={s.stock} inputmode="numeric" />
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </article>
+        ))}
+        <div class="savebar">
+          <span class="muted" data-left></span>
+          <button class="button" type="submit">Save sizes</button>
+        </div>
+      </form>
+    )
+  }
+</Admin>
+
+<script>
+  // Count the sizes still waiting for a choice, and grey out the stock box of
+  // a size that will not be sold any more.
+  const form = document.querySelector<HTMLFormElement>('.switch');
+  if (form) {
+    const left = form.querySelector<HTMLElement>('[data-left]')!;
+    const update = () => {
+      const selects = [...form.querySelectorAll<HTMLInputElement>('[data-target]')]; // selects; only .value is used
+      const open = selects.filter((s) => !s.value).length;
+      left.textContent = open ? `${open} sizes still to choose (they will be skipped)` : 'Every size has a choice.';
+      for (const s of selects) {
+        const stock = s.closest('.row')!.querySelector<HTMLInputElement>('input')!;
+        stock.disabled = s.value === 'retire';
+        if (stock.disabled) stock.value = '0';
+      }
+    };
+    form.addEventListener('change', update);
+    update();
+  }
+</script>
+
+<style>
+  .head p {
+    margin-top: var(--space-1);
+    max-width: 44rem;
+  }
+  .how ol {
+    display: grid;
+    gap: var(--space-1);
+    padding-left: 1.2rem;
+    list-style: decimal;
+    color: var(--silver-200);
+  }
+  .switch {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .ring {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+  .ring__photo img,
+  .ring__photo span {
+    display: block;
+    width: 4.5rem;
+    max-width: none;
+    aspect-ratio: 3 / 4;
+    object-fit: contain;
+    border-radius: 8px;
+    background: var(--color-photo);
+  }
+  .ring__body {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .ring__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .ring__has {
+    font-size: var(--text-xs);
+  }
+  .rows {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(7rem, 1fr) minmax(9rem, 12rem) 7rem;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--color-line);
+    border-radius: 6px;
+    background: var(--ink-850);
+  }
+  .row--sure {
+    border-left-color: var(--color-good);
+  }
+  .row--ask {
+    border-left-color: var(--status-pending);
+    background: color-mix(in srgb, var(--status-pending) 8%, var(--ink-850));
+  }
+  .row select {
+    width: 100%;
+  }
+  .row__stock {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  .row__stock input {
+    width: 4rem;
+  }
+  @media (max-width: 40rem) {
+    .ring {
+      grid-template-columns: 3.5rem minmax(0, 1fr);
+      gap: var(--space-3);
+    }
+    .ring__photo img,
+    .ring__photo span {
+      width: 3.5rem;
+    }
+    .row {
+      grid-template-columns: 1fr 1fr;
+    }
+    .row__old {
+      grid-column: 1 / -1;
+    }
+  }
+  /* The save button stays in view while scrolling a long list. */
+  .savebar {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: rgb(18 18 20 / 0.95);
+    backdrop-filter: blur(8px);
+  }
+</style>

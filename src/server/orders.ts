@@ -36,7 +36,7 @@ export async function loadPricedVariants(db: D1Database, ids: string[]): Promise
   const { results } = await db
     .prepare(
       `SELECT v.id, v.sku, p.title, v.ring_size AS ringSize, v.price_minor AS priceMinor,
-              v.stock, p.status = 'active' AS active
+              v.stock, p.status = 'active' AND v.retired = 0 AS active
        FROM variants v JOIN products p ON p.id = v.product_id
        WHERE v.id IN (${ids.map(() => '?').join(',')})`,
     )
@@ -252,7 +252,7 @@ function refreshInStock(db: D1Database, variantIds: string[]): D1PreparedStateme
   const marks = variantIds.map(() => '?').join(',');
   return db
     .prepare(
-      `UPDATE products SET in_stock = EXISTS (SELECT 1 FROM variants v WHERE v.product_id = products.id AND v.stock > 0)
+      `UPDATE products SET in_stock = EXISTS (SELECT 1 FROM variants v WHERE v.product_id = products.id AND v.retired = 0 AND v.stock > 0)
        WHERE id IN (SELECT product_id FROM variants WHERE id IN (${marks}))`,
     )
     .bind(...variantIds);
@@ -306,7 +306,7 @@ export async function transitionOrder(
         .bind(orderId, ...g),
       db
         .prepare(
-          `UPDATE products SET in_stock = EXISTS (SELECT 1 FROM variants v WHERE v.product_id = products.id AND v.stock > 0)
+          `UPDATE products SET in_stock = EXISTS (SELECT 1 FROM variants v WHERE v.product_id = products.id AND v.retired = 0 AND v.stock > 0)
            WHERE id IN (SELECT v.product_id FROM order_lines l JOIN variants v ON v.id = l.variant_id WHERE l.order_id = ?)`,
         )
         .bind(orderId),

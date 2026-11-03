@@ -10,7 +10,7 @@ These terms apply when you order from Ringhut at ringhutbd.com. By placing an or
 
 - Our rings are made of 925 sterling silver. Stones are natural or crafted as described on each product page.
 - We photograph the actual designs we sell. Small differences in colour or stone pattern can happen, because natural stones are never exactly alike and screens show colours differently.
-- Sizes are Turkish ring sizes unless a product says otherwise. Please check our [size chart](/size-guide) before ordering.
+- Sizes are US ring sizes (7 to 13) or Free Size. Please check our [size chart](/size-guide) before ordering.
 
 ## 2. Prices
 

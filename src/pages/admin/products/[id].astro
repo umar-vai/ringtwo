@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import { imgUrl } from '../../../lib/img';
 import { IMAGE_WIDTHS } from '../../../lib/img';
+import { FREE_SIZE, isTurkishSize, US_SIZES } from '../../../domain/sizes';
 import {
   addSizes,
   deleteImage,
@@ -27,7 +28,7 @@ const toMinor = (v: FormDataEntryValue | null): number | null => {
   return Math.round(Number(s) * 100);
 };
 
-const STANDARD_SIZES = [...Array.from({ length: 15 }, (_, i) => String(16 + i)), 'Free Size'];
+const STANDARD_SIZES = [...US_SIZES, FREE_SIZE];
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -74,10 +75,10 @@ if (Astro.request.method === 'POST') {
       }
     }
   } else if (action === 'add-sizes') {
-    const custom = String(form.get('custom') ?? '').trim();
-    const sizes = [...form.getAll('size').map(String), ...(custom ? custom.split(',').map((s) => s.trim()) : [])];
+    const sizes = form.getAll('size').map(String);
     const price = toMinor(form.get('price'));
-    if (sizes.some((s) => !isSizeLabel(s))) error = 'Sizes must look like 22, US 10, US 10.5 or Free Size.';
+    if (!sizes.length) error = 'Tick at least one size to add.';
+    else if (sizes.some((s) => !isSizeLabel(s))) error = 'Sizes are US 7 to US 13 or Free Size.';
     else if (price === null || Number.isNaN(price)) error = 'Enter a price for the new sizes.';
     else {
       await addSizes(env.DB, id, sizes, price);
@@ -171,7 +172,7 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
               <tbody>
                 {product.variants.map((v) => (
                   <tr>
-                    <td><strong>{v.ringSize ?? 'One size'}</strong><br /><span class="muted">{v.sku}</span></td>
+                    <td><strong>{v.ringSize ?? 'One size'}</strong>{isTurkishSize(v.ringSize) && <> <a class="pill pill--warn" href="/admin/sizes">old size, switch to US</a></>}<br /><span class="muted">{v.sku}</span></td>
                     <td><input name={`price_${v.id}`} value={taka(v.priceMinor)} inputmode="decimal" required size="7" /></td>
                     <td><input name={`compare_${v.id}`} value={taka(v.compareAtMinor)} inputmode="decimal" size="7" /></td>
                     <td>
@@ -211,17 +212,16 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
         STANDARD_SIZES.map((s) => (
           <label class="chip">
             <input type="checkbox" name="size" value={s} disabled={haveSizes.has(s)} />
-            <span>{s.replace('Free Size', 'Free')}</span>
+            <span>{s.replace('Free Size', 'Free').replace('US ', 'US ')}</span>
           </label>
         ))
       }
     </div>
     <div class="row">
-      <label>Other sizes <input name="custom" placeholder="e.g. US 10, US 11" /></label>
       <label>Price for new sizes (Tk) <input name="price" value={firstPrice} inputmode="decimal" required size="7" /></label>
       <button class="button button--ghost" type="submit">Add sizes</button>
     </div>
-    <p class="muted">New sizes start with stock 0.</p>
+    <p class="muted">Rings are sold in US sizes 7 to 13. New sizes start with stock 0.</p>
   </form>
 </Admin>
 

@@ -11,6 +11,7 @@ import { DISTRICTS } from '../../domain/bd';
 import { imgUrl } from '../../lib/img';
 import { listOrders } from '../../server/admin';
 import { dashboard, growth, lowStock } from '../../server/dashboard';
+import { ringsLeftToSwitch } from '../../server/size-switch';
 
 const RANGES = [
   { days: 7, label: '7D' },
@@ -21,7 +22,7 @@ const RANGES = [
 ] as const;
 const asked = Number(Astro.url.searchParams.get('days'));
 const days = RANGES.some((r) => r.days === asked) ? asked : 30;
-const [d, recent, low] = await Promise.all([dashboard(env.DB, days), listOrders(env.DB, '', 1), lowStock(env.DB, 7)]);
+const [d, recent, low, toSwitch] = await Promise.all([dashboard(env.DB, days), listOrders(env.DB, '', 1), lowStock(env.DB, 7), ringsLeftToSwitch(env.DB)]);
 const recentOrders = recent.orders.slice(0, 7);
 
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
@@ -85,6 +86,8 @@ const actions = [
       <a class="button" href="/admin/orders/new">+ New order</a>
     </div>
   </header>
+
+  {toSwitch > 0 && <a class="notice" href="/admin/sizes"><strong>{toSwitch} rings</strong> still have old Turkish sizes. Move them to US sizes →</a>}
 
   <section class="actions" aria-label="Needs attention">
     {

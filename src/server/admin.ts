@@ -1,6 +1,7 @@
 import { openCustomer } from '../domain/crypto';
 import { DISTRICTS, type DistrictCode } from '../domain/bd';
 import type { OrderStatus } from '../domain/order';
+import { isShopSize } from '../domain/sizes';
 
 // Admin reads and writes. Every stock change writes a stock_movements row
 // with the staff email, so there is always a record of who changed what.
@@ -79,8 +80,8 @@ export async function listProductsAdmin(db: D1Database, opts: { q?: string; filt
   const { results } = await db
     .prepare(
       `SELECT p.id, p.slug, p.title, p.status, p.featured, p.min_price_minor AS minPriceMinor, p.in_stock AS inStock,
-              (SELECT SUM(stock) FROM variants v WHERE v.product_id = p.id) AS stock,
-              (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id) AS sizes,
+              (SELECT SUM(stock) FROM variants v WHERE v.product_id = p.id AND v.retired = 0) AS stock,
+              (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id AND v.retired = 0) AS sizes,
               (SELECT r2_key FROM product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image
        FROM products p ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
        ORDER BY p.status = 'active' DESC, p.published_at DESC LIMIT 300`,
@@ -101,7 +102,7 @@ export async function getProductAdmin(db: D1Database, id: string) {
       .prepare(
         `SELECT id, sku, ring_size AS ringSize, price_minor AS priceMinor, compare_at_minor AS compareAtMinor, stock,
                 EXISTS (SELECT 1 FROM order_lines l WHERE l.variant_id = variants.id) AS ordered
-         FROM variants WHERE product_id = ? ORDER BY position`,
+         FROM variants WHERE product_id = ? AND retired = 0 ORDER BY position`,
       )
       .bind(id)
       .all<{ id: string; sku: string; ringSize: string | null; priceMinor: number; compareAtMinor: number | null; stock: number; ordered: number }>(),
@@ -133,26 +134,34 @@ export async function createProduct(db: D1Database, title: string, description: 
   return id;
 }
 
-const SIZE_LABEL = /^(?:\d{2}|US \d{1,2}(?:\.5)?|Free Size|One size)$/;
-
+/** A size that can be added to a product today: US 7 to 13, Free Size or One size. */
 export function isSizeLabel(value: string): boolean {
-  return SIZE_LABEL.test(value);
+  return isShopSize(value) || value === 'One size';
 }
 
-/** Adds sizes that the product does not have yet, at the given price and stock 0. */
+/**
+ * Adds sizes that the product does not have yet, at the given price and stock 0.
+ * A size that was retired earlier comes back instead of being added twice.
+ */
 export async function addSizes(db: D1Database, productId: string, sizes: string[], priceMinor: number) {
-  const existing = await db.prepare('SELECT ring_size AS s, MAX(position) OVER () AS maxPos FROM variants WHERE product_id = ?').bind(productId).all<{ s: string | null; maxPos: number }>();
-  const have = new Set(existing.results.map((r) => r.s));
+  const existing = await db
+    .prepare('SELECT id, ring_size AS s, retired, MAX(position) OVER () AS maxPos FROM variants WHERE product_id = ?')
+    .bind(productId)
+    .all<{ id: string; s: string | null; retired: number; maxPos: number }>();
+  const live = new Set(existing.results.filter((r) => !r.retired).map((r) => r.s));
+  const retired = new Map(existing.results.filter((r) => r.retired).map((r) => [r.s, r.id]));
   let pos = (existing.results[0]?.maxPos ?? -1) + 1;
-  const fresh = [...new Set(sizes)].filter((s) => isSizeLabel(s) && !have.has(s));
+  const fresh = [...new Set(sizes)].filter((s) => isSizeLabel(s) && !live.has(s));
   if (!fresh.length) return 0;
   const product = await db.prepare('SELECT legacy_woo_id AS woo, id FROM products WHERE id = ?').bind(productId).first<{ woo: number | null; id: string }>();
   const prefix = `RH-${product?.woo ?? productId.slice(1).toUpperCase()}`;
   await db.batch([
     ...fresh.map((s) =>
-      db
-        .prepare('INSERT INTO variants (id, product_id, sku, ring_size, price_minor, stock, position) VALUES (?, ?, ?, ?, ?, 0, ?)')
-        .bind(`${productId}-${crypto.randomUUID().slice(0, 8)}`, productId, `${prefix}-${s.replace(/\s+/g, '')}`, s, priceMinor, pos++),
+      retired.has(s)
+        ? db.prepare('UPDATE variants SET retired = 0, price_minor = ?, stock = 0, position = ? WHERE id = ?').bind(priceMinor, pos++, retired.get(s)!)
+        : db
+            .prepare('INSERT INTO variants (id, product_id, sku, ring_size, price_minor, stock, position) VALUES (?, ?, ?, ?, ?, 0, ?)')
+            .bind(`${productId}-${crypto.randomUUID().slice(0, 8)}`, productId, `${prefix}-${s.replace(/\s+/g, '')}`, s, priceMinor, pos++),
     ),
     summary(db, productId),
   ]);
@@ -204,14 +213,14 @@ export async function deleteImage(db: D1Database, productId: string, imageId: st
   return shared ? null : row.key;
 }
 
-const summary = (db: D1Database, productId: string) =>
+export const summary = (db: D1Database, productId: string) =>
   db
     .prepare(
       `UPDATE products SET
-         min_price_minor = COALESCE((SELECT MIN(price_minor) FROM variants v WHERE v.product_id = products.id), 0),
-         max_price_minor = COALESCE((SELECT MAX(price_minor) FROM variants v WHERE v.product_id = products.id), 0),
-         compare_at_minor = (SELECT MIN(compare_at_minor) FROM variants v WHERE v.product_id = products.id),
-         in_stock = EXISTS (SELECT 1 FROM variants v WHERE v.product_id = products.id AND v.stock > 0),
+         min_price_minor = COALESCE((SELECT MIN(price_minor) FROM variants v WHERE v.product_id = products.id AND v.retired = 0), 0),
+         max_price_minor = COALESCE((SELECT MAX(price_minor) FROM variants v WHERE v.product_id = products.id AND v.retired = 0), 0),
+         compare_at_minor = (SELECT MIN(compare_at_minor) FROM variants v WHERE v.product_id = products.id AND v.retired = 0),
+         in_stock = EXISTS (SELECT 1 FROM variants v WHERE v.product_id = products.id AND v.retired = 0 AND v.stock > 0),
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
        WHERE id = ?`,
     )
@@ -336,7 +345,7 @@ export async function searchSellable(db: D1Database, q: string) {
       .prepare(
         `SELECT v.id, v.sku, v.ring_size AS ringSize, v.price_minor AS priceMinor, v.stock, p.title
          FROM variants v JOIN products p ON p.id = v.product_id
-         WHERE p.status = 'active' AND v.stock > 0 AND (p.title LIKE ? OR v.sku LIKE ?)
+         WHERE p.status = 'active' AND v.retired = 0 AND v.stock > 0 AND (p.title LIKE ? OR v.sku LIKE ?)
          ORDER BY p.title, v.position LIMIT 40`,
       )
       .bind(like, like)

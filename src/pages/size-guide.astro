@@ -5,14 +5,14 @@ import SizeGuide from '../components/SizeGuide.astro';
 Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=86400');
 ---
 
-<Base title="Ring Size Chart | Ring Hut BD" description="Ring Hut size chart: Turkish ring sizes 16 to 30 with US size, circumference and diameter, and how to measure at home.">
+<Base title="Ring Size Chart | Ring Hut BD" description="Ring Hut size chart: US ring sizes 7 to 13 with circumference and diameter, and how to measure at home.">
   <div class="container guide">
     <p class="label"><a href="/">Home</a> / Size guide</p>
     <h1 class="display display-lg">Size chart.</h1>
     <SizeGuide />
     <figure class="guide__image">
-      <img src="/size-chart.webp" alt="Ring Hut size chart" width="720" height="1280" loading="lazy" decoding="async" />
-      <figcaption class="muted"><a href="/size-chart.webp" download>Download the chart</a> to keep on your phone.</figcaption>
+      <img src="/size-chart.webp" alt="Ring Hut chart from Turkish to US ring sizes" width="720" height="1280" loading="lazy" decoding="async" />
+      <figcaption class="muted" lang="bn">আগে টার্কিশ সাইজে রিং নিয়েছিলেন? এই চার্টে আপনার US সাইজ মিলিয়ে নিন। <a href="/size-chart.webp" download>চার্টটা ডাউনলোড করুন</a>।</figcaption>
     </figure>
     <a class="button" href="/shop">Shop rings</a>
   </div>

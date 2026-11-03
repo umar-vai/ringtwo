@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, like, lte, sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import * as s from '../db/schema';
+import { sizeRank } from '../domain/sizes';
 
 export type Db = ReturnType<typeof drizzle<typeof s>>;
 export const getDb = (d1: D1Database): Db => drizzle(d1, { schema: s });
@@ -152,7 +153,7 @@ async function withCardDetails(
         stock: s.variants.stock,
       })
       .from(s.variants)
-      .where(inArray(s.variants.productId, ids))
+      .where(and(inArray(s.variants.productId, ids), eq(s.variants.retired, false)))
       .orderBy(asc(s.variants.position)),
   ]);
   return rows.map((r) => ({
@@ -171,7 +172,11 @@ export async function getProductBySlug(db: Db, slug: string) {
   if (!product) return null;
   const [images, variants, cats] = await Promise.all([
     db.select().from(s.productImages).where(eq(s.productImages.productId, product.id)).orderBy(asc(s.productImages.position)),
-    db.select().from(s.variants).where(eq(s.variants.productId, product.id)).orderBy(asc(s.variants.position)),
+    db
+      .select()
+      .from(s.variants)
+      .where(and(eq(s.variants.productId, product.id), eq(s.variants.retired, false)))
+      .orderBy(asc(s.variants.position)),
     db
       .select({ slug: s.categories.slug, name: s.categories.name })
       .from(s.productCategories)
@@ -280,12 +285,13 @@ export async function availableSizes(db: Db): Promise<string[]> {
     .selectDistinct({ size: s.variants.ringSize })
     .from(s.variants)
     .innerJoin(s.products, eq(s.products.id, s.variants.productId))
-    .where(and(eq(s.products.status, 'active'), eq(s.products.inStock, true), sql`${s.variants.ringSize} IS NOT NULL`));
+    .where(
+      and(
+        eq(s.products.status, 'active'),
+        eq(s.products.inStock, true),
+        eq(s.variants.retired, false),
+        sql`${s.variants.ringSize} IS NOT NULL`,
+      ),
+    );
   return rows.map((r) => r.size!).sort((a, b) => sizeRank(a) - sizeRank(b));
-}
-
-/** Turkish sizes first, then US sizes, then Free Size. */
-export function sizeRank(size: string): number {
-  if (size.startsWith('US ')) return 100 + Number(size.slice(3));
-  return Number(size) || 1000;
 }

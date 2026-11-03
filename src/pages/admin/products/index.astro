@@ -4,12 +4,13 @@ import Admin from '../../../layouts/Admin.astro';
 import { formatBdt } from '../../../domain/money';
 import { imgUrl } from '../../../lib/img';
 import { listProductsAdmin } from '../../../server/admin';
+import { ringsLeftToSwitch } from '../../../server/size-switch';
 
 const q = Astro.url.searchParams.get('q')?.trim().slice(0, 60) ?? '';
 const raw = Astro.url.searchParams.get('filter');
 const filter = raw === 'no-stock' || raw === 'draft' ? raw : 'all';
 const category = Astro.url.searchParams.get('category') ?? '';
-const products = await listProductsAdmin(env.DB, { q, filter, category: category || undefined });
+const [products, toSwitch] = await Promise.all([listProductsAdmin(env.DB, { q, filter, category: category || undefined }), ringsLeftToSwitch(env.DB)]);
 ---
 
 <Admin title="Products">
@@ -17,6 +18,7 @@ const products = await listProductsAdmin(env.DB, { q, filter, category: category
     <h1>Products</h1>
     <a class="button" href="/admin/products/new">+ New product</a>
   </div>
+  {toSwitch > 0 && <a class="notice" href="/admin/sizes"><strong>{toSwitch} rings</strong> still have old Turkish sizes. Move them to US sizes →</a>}
   <form class="search" method="get">
     <input type="hidden" name="filter" value={filter} />
     <input name="q" value={q} placeholder="Search title or slug" aria-label="Search products" />

@@ -20,21 +20,21 @@ describe('product management', () => {
   });
 
   it('adds only new, valid sizes and updates the price summary', async () => {
-    expect(await addSizes(db, pid, ['20', '22', 'US 10', 'Free Size'], 450000)).toBe(4);
-    expect(await addSizes(db, pid, ['20', '24'], 500000)).toBe(1);
+    expect(await addSizes(db, pid, ['US 8', 'US 10', 'Free Size', '22'], 450000)).toBe(3);
+    expect(await addSizes(db, pid, ['US 8', 'US 12'], 500000)).toBe(1);
     const n = await db.prepare('SELECT COUNT(*) AS n, MIN(stock) AS s FROM variants WHERE product_id = ?').bind(pid).first<{ n: number; s: number }>();
-    expect(n).toEqual({ n: 5, s: 0 });
+    expect(n).toEqual({ n: 4, s: 0 });
     const p = await db.prepare('SELECT min_price_minor AS mn, max_price_minor AS mx FROM products WHERE id = ?').bind(pid).first();
     expect(p).toEqual({ mn: 450000, mx: 500000 });
   });
 
-  it('accepts sensible size labels only', () => {
-    for (const ok of ['16', '30', 'US 10', 'US 10.5', 'Free Size']) expect(isSizeLabel(ok)).toBe(true);
-    for (const bad of ['', '7', 'size 20', '<b>', 'US']) expect(isSizeLabel(bad)).toBe(false);
+  it('accepts whole US sizes 7 to 13 and Free Size only', () => {
+    for (const ok of ['US 7', 'US 10', 'US 13', 'Free Size', 'One size']) expect(isSizeLabel(ok)).toBe(true);
+    for (const bad of ['', '7', '22', 'US 10.5', 'US 6', 'US 14', 'size 20', '<b>', 'US']) expect(isSizeLabel(bad)).toBe(false);
   });
 
   it('keeps sizes that have orders, deletes others', async () => {
-    await addSizes(db, pid, ['20', '22'], 300000);
+    await addSizes(db, pid, ['US 9', 'US 10'], 300000);
     await db.batch([
       db.prepare("UPDATE products SET status = 'active' WHERE id = ?").bind(pid),
       db.prepare('UPDATE variants SET stock = 3 WHERE product_id = ?').bind(pid),

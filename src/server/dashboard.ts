@@ -130,7 +130,7 @@ export async function dashboard(db: D1Database, days: number) {
       .prepare(
         `SELECT
            (SELECT COUNT(*) FROM products WHERE status = 'active' AND in_stock = 0) AS soldOut,
-           (SELECT COUNT(*) FROM variants v JOIN products p ON p.id = v.product_id WHERE p.status = 'active' AND v.stock = 1) AS lastOne`,
+           (SELECT COUNT(*) FROM variants v JOIN products p ON p.id = v.product_id WHERE p.status = 'active' AND v.retired = 0 AND v.stock = 1) AS lastOne`,
       )
       .first<{ soldOut: number; lastOne: number }>(),
   ]);
@@ -182,7 +182,7 @@ export async function lowStock(db: D1Database, limit = 8): Promise<LowStockRow[]
       `SELECT p.id AS productId, p.title, v.ring_size AS size, v.stock,
               (SELECT r2_key FROM product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image
        FROM variants v JOIN products p ON p.id = v.product_id
-       WHERE p.status = 'active' AND v.stock <= 1
+       WHERE p.status = 'active' AND v.retired = 0 AND v.stock <= 1
        ORDER BY v.stock DESC, p.updated_at DESC LIMIT ?`,
     )
     .bind(limit)
