@@ -5,6 +5,7 @@ import Icon from '../../components/Icon.astro';
 import ProductRail from '../../components/ProductRail.astro';
 import SizeGuide from '../../components/SizeGuide.astro';
 import { whatsappUrl } from '../../lib/shop';
+import { jsonForScript } from '../../lib/html';
 import { movedProductSlug } from '../../lib/legacy-paths';
 import { formatBdt } from '../../domain/money';
 import { imgSrcset, imgUrl } from '../../lib/img';
@@ -61,7 +62,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
   image={image ? imgUrl(image.r2Key, 1200) : undefined}
   whatsapp={waMessage}
 >
-  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+  <script type="application/ld+json" slot="head" set:html={jsonForScript(jsonLd)} />
 
   <div class="container pdp">
     <nav class="label crumbs" aria-label="Breadcrumb">

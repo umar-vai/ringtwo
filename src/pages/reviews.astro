@@ -4,6 +4,7 @@ import Base from '../layouts/Base.astro';
 import ReviewCard from '../components/ReviewCard.astro';
 import { imgSrcset, imgUrl } from '../lib/img';
 import { whatsappUrl } from '../lib/shop';
+import { jsonForScript } from '../lib/html';
 import { listGallery, listReviews } from '../server/reviews';
 
 const [reviews, gallery] = await Promise.all([listReviews(env.DB, { publishedOnly: true }), listGallery(env.DB, { publishedOnly: true })]);
@@ -66,7 +67,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
           <figcaption data-caption />
         </figure>
         <button type="button" class="viewer__nav" data-step="1" aria-label="Next photo">›</button>
-        <script type="application/json" data-photos set:html={JSON.stringify(gallery.map((g) => ({ src: imgUrl(g.imageKey, 1200), caption: g.caption })))} />
+        <script type="application/json" data-photos set:html={jsonForScript(gallery.map((g) => ({ src: imgUrl(g.imageKey, 1200), caption: g.caption })))} />
       </dialog>
     )
   }

@@ -68,6 +68,9 @@ api.get('/api/products/:slug', async (c) => {
 
 // Prices a cart on the server. The browser only ever sends ids and quantities.
 api.post('/api/cart/quote', async (c) => {
+  // Also stops guessing coupon codes one after another.
+  const { success } = await c.env.QUOTE_LIMITER.limit({ key: c.req.header('CF-Connecting-IP') ?? 'unknown' });
+  if (!success) return c.json({ error: 'rate_limited' }, 429);
   const body = await c.req.json().catch(() => null);
   let lines;
   try {

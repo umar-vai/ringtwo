@@ -23,7 +23,7 @@
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-local" }],
   // Checkout submissions per client IP per minute. Generous because many
   // mobile users in Bangladesh share one carrier IP. Bindings are per environment.
-  "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
+  "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }, { "name": "QUOTE_LIMITER", "namespace_id": "1011", "simple": { "limit": 60, "period": 60 } }],
   "vars": {
     "SHOP_NAME": "Ring Hut BD",
     "ENVIRONMENT": "local",
@@ -53,7 +53,7 @@
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-staging" }],
       // Order status emails (Cloudflare Email Sending, domain enabled 2 Nov 2026).
       "send_email": [{ "name": "EMAIL" }],
-      "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }],
+      "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }, { "name": "QUOTE_LIMITER", "namespace_id": "1012", "simple": { "limit": 60, "period": 60 } }],
       "vars": {
         "SHOP_NAME": "Ring Hut BD (staging)",
         "MAIL_FROM_NAME": "Ring Hut BD (test)",
@@ -84,7 +84,7 @@
       ],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ringhut-media-prod" }],
       "send_email": [{ "name": "EMAIL" }],
-      "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }],
+      "ratelimits": [{ "name": "ORDER_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }, { "name": "QUOTE_LIMITER", "namespace_id": "1013", "simple": { "limit": 60, "period": 60 } }],
       "vars": {
         "SHOP_NAME": "Ring Hut BD",
         "ENVIRONMENT": "production",

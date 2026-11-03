@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { IMAGE_WIDTHS } from '../../../lib/img';
+import { isJpegOrWebp } from '../../../lib/html';
 import { addImage } from '../../../server/admin';
 import { addGalleryItem } from '../../../server/reviews';
 
@@ -31,12 +32,18 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response('Bad image size', { status: 400 });
   }
 
+  // The browser's claimed type can be faked, so look at the bytes themselves.
+  const bodies = await Promise.all(files.map((f) => (f as File).arrayBuffer()));
+  if (!bodies.every((b) => isJpegOrWebp(new Uint8Array(b, 0, Math.min(12, b.byteLength))))) {
+    return new Response('Each photo must be a WebP or JPEG under 3 MB', { status: 400 });
+  }
+
   const id = crypto.randomUUID().slice(0, 12);
   const base = kind === 'product' ? `products/${productId}-${id}` : kind === 'gallery' ? `gallery/${id}` : `reviews/${id}`;
   await Promise.all(
     IMAGE_WIDTHS.map(async (w, i) => {
       const file = files[i] as File;
-      await env.MEDIA.put(`${base}-${w}.webp`, await file.arrayBuffer(), {
+      await env.MEDIA.put(`${base}-${w}.webp`, bodies[i]!, {
         httpMetadata: { contentType: file.type, cacheControl: 'public, max-age=31536000, immutable' },
       });
     }),
