@@ -1,0 +1,427 @@
+---
+import type { Review } from '../server/reviews';
+import { imgUrl } from '../lib/img';
+
+// Real customer reviews as a 3D carousel: the chosen review sits large in the
+// middle, its neighbours tilt away on each side. Moves on its own, by swipe or
+// drag, by the arrows and by the dots. Stars fill and the quote rises when a
+// review comes to the front.
+interface Props {
+  reviews: Review[];
+}
+const { reviews } = Astro.props;
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+---
+
+<review-slider class="rs" aria-roledescription="carousel" aria-label="Customer reviews">
+  <div class="rs__glow" aria-hidden="true"></div>
+  <ul class="rs__stage">
+    {
+      reviews.map((r, i) => (
+        <li class="rs__card" aria-roledescription="slide" aria-label={`${i + 1} of ${reviews.length}`} data-i={i}>
+          <article class="rs__inner">
+            <span class="rs__mark" aria-hidden="true">“</span>
+            <div class="rs__top">
+              {r.imageKey ? (
+                <img class="rs__photo" src={imgUrl(r.imageKey, 400)} alt={`Photo from ${r.name}`} width="400" height="500" loading="lazy" decoding="async" />
+              ) : (
+                <span class="rs__avatar" aria-hidden="true">{initials(r.name)}</span>
+              )}
+              <div class="rs__who">
+                <strong>{r.name}</strong>
+                {r.location && <span>{r.location}</span>}
+                {r.rating && (
+                  <span class="rs__stars" aria-label={`${r.rating} out of 5`} style={`--n:${r.rating}`}>
+                    {[1, 2, 3, 4, 5].map((n) => <i class:list={{ on: n <= r.rating! }} style={`--d:${n}`}>★</i>)}
+                  </span>
+                )}
+              </div>
+            </div>
+            <blockquote class="rs__body">{r.body}</blockquote>
+            {r.productSlug && (
+              <a class="rs__ring" href={`/product/${r.productSlug}`}>
+                {r.productTitle} <span aria-hidden="true">→</span>
+              </a>
+            )}
+          </article>
+        </li>
+      ))
+    }
+  </ul>
+
+  {
+    reviews.length > 1 && (
+      <div class="rs__controls container">
+        <button type="button" class="rs__arrow" data-step="-1" aria-label="Previous review">‹</button>
+        <div class="rs__dots" role="group" aria-label="Choose review">
+          {reviews.map((r, i) => (
+            <button type="button" class="rs__dot" data-go={i} aria-label={`Review from ${r.name}`}>
+              <span />
+            </button>
+          ))}
+        </div>
+        <button type="button" class="rs__arrow" data-step="1" aria-label="Next review">›</button>
+      </div>
+    )
+  }
+</review-slider>
+
+<style>
+  .rs {
+    --rs-time: 5.5s;
+    position: relative;
+    display: block;
+    overflow: hidden;
+    padding-block: var(--space-4) var(--space-2);
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+  }
+  /* A slow gold light behind the front card. */
+  .rs__glow {
+    position: absolute;
+    left: 50%;
+    top: 45%;
+    width: min(46rem, 120vw);
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    background: radial-gradient(circle, rgb(226 192 124 / 0.22), transparent 62%);
+    animation: rs-breathe 7s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  @keyframes rs-breathe {
+    from {
+      transform: scale(0.85);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(1.1);
+      opacity: 1;
+    }
+  }
+  .rs__stage {
+    position: relative;
+    display: grid;
+    perspective: 1400px;
+    min-height: 22rem;
+  }
+  .rs__card {
+    --off: 0;
+    grid-area: 1 / 1;
+    justify-self: center;
+    align-self: center;
+    width: min(30rem, 82vw);
+    transform: translateX(calc(var(--off) * var(--rs-shift))) rotateY(calc(var(--off) * -24deg)) scale(calc(1 - min(1, abs(var(--off))) * 0.16));
+    opacity: calc(1 - min(2, abs(var(--off))) * 0.45);
+    filter: brightness(calc(1 - min(1, abs(var(--off))) * 0.45)) blur(calc(min(1, abs(var(--off))) * 2px));
+    z-index: calc(10 - abs(var(--off)));
+    transition:
+      transform 800ms var(--ease),
+      opacity 800ms var(--ease),
+      filter 800ms var(--ease);
+    --rs-shift: 70%;
+  }
+  .rs__card[data-far] {
+    visibility: hidden;
+  }
+  .rs__card:not([data-active]) {
+    pointer-events: none;
+  }
+  @media (min-width: 48rem) {
+    .rs__card {
+      --rs-shift: 78%;
+    }
+  }
+  .rs__inner {
+    position: relative;
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-5) var(--space-5);
+    border: 1px solid rgb(226 192 124 / 0.25);
+    background:
+      linear-gradient(160deg, rgb(255 255 255 / 0.06), transparent 40%),
+      linear-gradient(160deg, var(--ink-850), var(--ink-950));
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.55);
+    overflow: hidden;
+  }
+  /* A shine sweeps across the front card when it arrives. */
+  .rs__inner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 35%, rgb(241 220 171 / 0.16) 50%, transparent 65%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+  .rs__card[data-active] .rs__inner::after {
+    animation: rs-sweep 1.4s var(--ease) 300ms both;
+  }
+  @keyframes rs-sweep {
+    to {
+      transform: translateX(120%);
+    }
+  }
+  .rs__mark {
+    position: absolute;
+    top: -0.15em;
+    right: 0.15em;
+    font-family: var(--font-display);
+    font-size: 9rem;
+    line-height: 1;
+    background: var(--gradient-gold);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    opacity: 0.35;
+  }
+  .rs__top {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .rs__photo,
+  .rs__avatar {
+    flex: none;
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    border: 2px solid var(--gold-300);
+    object-fit: cover;
+  }
+  .rs__avatar {
+    display: grid;
+    place-items: center;
+    background: var(--gradient-gold);
+    color: var(--ink-950);
+    font-weight: 700;
+    font-size: var(--text-lg);
+  }
+  .rs__who {
+    display: grid;
+    gap: 0.1rem;
+    font-size: var(--text-sm);
+    color: var(--silver-300);
+  }
+  .rs__who strong {
+    color: var(--color-text);
+    font-size: var(--text-base);
+  }
+  .rs__stars {
+    display: flex;
+    gap: 0.15rem;
+    font-size: 1.05rem;
+  }
+  .rs__stars i {
+    font-style: normal;
+    color: var(--ink-700);
+  }
+  .rs__stars i.on {
+    color: var(--gold-300);
+    text-shadow: 0 0 10px rgb(226 192 124 / 0.6);
+  }
+  /* Stars pop in one by one on the front card. */
+  .rs__card[data-active] .rs__stars i {
+    animation: rs-star 500ms var(--ease) calc(250ms + var(--d) * 110ms) both;
+  }
+  @keyframes rs-star {
+    from {
+      transform: scale(0) rotate(-90deg);
+      opacity: 0;
+    }
+    60% {
+      transform: scale(1.35) rotate(10deg);
+    }
+  }
+  .rs__body {
+    margin: 0;
+    color: var(--silver-100);
+    font-size: var(--text-lg);
+    line-height: 1.55;
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .rs__card[data-active] .rs__body {
+    animation: rs-rise 800ms var(--ease) 200ms both;
+  }
+  @keyframes rs-rise {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+  }
+  .rs__ring {
+    justify-self: start;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid rgb(226 192 124 / 0.4);
+    border-radius: 2rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--gold-200);
+  }
+  .rs__ring:hover {
+    background: rgb(226 192 124 / 0.12);
+  }
+
+  .rs__controls {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-5);
+  }
+  .rs__arrow {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: 50%;
+    color: var(--gold-200);
+    font-size: 1.6rem;
+    line-height: 1;
+    transition:
+      border-color var(--duration) var(--ease),
+      background var(--duration) var(--ease);
+  }
+  .rs__arrow:hover {
+    border-color: var(--gold-300);
+    background: rgb(226 192 124 / 0.1);
+  }
+  .rs__dots {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .rs__dot {
+    display: grid;
+    align-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .rs__dot span {
+    display: block;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--ink-700);
+    position: relative;
+    overflow: hidden;
+  }
+  .rs__dot span::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--gradient-gold);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .rs__dot[aria-current='true'] {
+    width: 2.75rem;
+  }
+  .rs__dot[aria-current='true'] span::after {
+    animation: rs-fill var(--rs-time) linear forwards;
+  }
+  .rs[data-paused] .rs__dot[aria-current='true'] span::after {
+    animation-play-state: paused;
+  }
+  @keyframes rs-fill {
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rs__glow,
+    .rs__card[data-active] .rs__inner::after,
+    .rs__card[data-active] .rs__stars i,
+    .rs__card[data-active] .rs__body {
+      animation: none;
+    }
+    .rs__card {
+      transition: none;
+    }
+    .rs__dot[aria-current='true'] span::after {
+      animation: none;
+      transform: scaleX(1);
+    }
+  }
+</style>
+
+<script>
+  import { onSwipe } from '../client/swipe';
+
+  class ReviewSlider extends HTMLElement {
+    index = 0;
+    timer = 0;
+    cards: HTMLElement[] = [];
+    dots: HTMLButtonElement[] = [];
+
+    connectedCallback() {
+      this.cards = [...this.querySelectorAll<HTMLElement>('.rs__card')];
+      this.dots = [...this.querySelectorAll<HTMLButtonElement>('[data-go]')];
+      if (this.cards.length === 0) return;
+      this.addEventListener('click', (e) => {
+        const t = e.target as HTMLElement;
+        const step = t.closest<HTMLElement>('[data-step]');
+        const dot = t.closest<HTMLElement>('[data-go]');
+        if (step) this.go(this.index + Number(step.dataset.step));
+        if (dot) this.go(Number(dot.dataset.go));
+      });
+      if (this.cards.length > 1) onSwipe(this, (dir) => this.go(this.index + dir));
+      document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.schedule()));
+      // Only runs on its own while on screen.
+      new IntersectionObserver(([e]) => (e!.isIntersecting ? this.schedule() : this.stop())).observe(this);
+      this.go(0);
+    }
+
+    get auto() {
+      return this.cards.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    stop() {
+      clearTimeout(this.timer);
+      this.toggleAttribute('data-paused', true);
+    }
+
+    schedule() {
+      clearTimeout(this.timer);
+      this.toggleAttribute('data-paused', false);
+      if (this.auto) this.timer = window.setTimeout(() => this.go(this.index + 1), 5500);
+    }
+
+    go(next: number) {
+      const n = this.cards.length;
+      this.index = ((next % n) + n) % n;
+      this.cards.forEach((card, i) => {
+        // Shortest way round, so the last card sits to the left of the first.
+        let off = i - this.index;
+        if (off > n / 2) off -= n;
+        if (off < -n / 2) off += n;
+        card.style.setProperty('--off', String(off));
+        card.toggleAttribute('data-far', Math.abs(off) > 1);
+        const on = off === 0;
+        // Restart the arrival animations on the new front card.
+        if (on && !card.hasAttribute('data-active')) void card.offsetWidth;
+        card.toggleAttribute('data-active', on);
+        card.toggleAttribute('aria-hidden', !on);
+        card.querySelectorAll('a').forEach((a) => (a.tabIndex = on ? 0 : -1));
+      });
+      this.dots.forEach((d, i) => {
+        d.removeAttribute('aria-current');
+        if (i === this.index) {
+          void d.offsetWidth;
+          d.setAttribute('aria-current', 'true');
+        }
+      });
+      this.schedule();
+    }
+  }
+  customElements.define('review-slider', ReviewSlider);
+</script>

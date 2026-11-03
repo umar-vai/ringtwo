@@ -1,9 +1,9 @@
 ---
 import type { GalleryItem, Review } from '../server/reviews';
 import { imgSrcset, imgUrl } from '../lib/img';
-import ReviewCard from './ReviewCard.astro';
+import ReviewSlider from './ReviewSlider.astro';
 
-// Real reviews gliding slowly across the page, then a row of customer photos.
+// Real reviews in a 3D slider, then a row of customer photos.
 // Each part shows only when it has content; with neither, a short line still
 // points people to the reviews page.
 interface Props {
@@ -11,7 +11,6 @@ interface Props {
   gallery: GalleryItem[];
 }
 const { reviews, gallery } = Astro.props;
-const loop = reviews.length >= 3;
 const photos = gallery.slice(0, 8);
 ---
 
@@ -20,16 +19,7 @@ const photos = gallery.slice(0, 8);
     <h2 id="strip-title" class="display display-md">Worn and loved.</h2>
     <a href="/reviews">All reviews</a>
   </div>
-  {
-    reviews.length > 0 && (
-      <div class:list={['strip__viewport', { 'strip__viewport--loop': loop }]}>
-        <ul class="strip__track">
-          {reviews.map((r) => <li><ReviewCard review={r} compact /></li>)}
-          {loop && reviews.map((r) => <li aria-hidden="true"><ReviewCard review={r} compact /></li>)}
-        </ul>
-      </div>
-    )
-  }
+  {reviews.length > 0 && <ReviewSlider reviews={reviews} />}
   {
     photos.length > 0 && (
       <div class="container photos">
@@ -57,39 +47,6 @@ const photos = gallery.slice(0, 8);
 </section>
 
 <style>
-  .strip__viewport {
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-inline: var(--gutter);
-  }
-  .strip__viewport--loop {
-    overflow: hidden;
-    padding-inline: 0;
-    mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
-  }
-  .strip__track {
-    display: flex;
-    gap: var(--space-4);
-    width: max-content;
-  }
-  .strip__viewport--loop .strip__track {
-    animation: glide 60s linear infinite;
-  }
-  .strip__viewport--loop:hover .strip__track,
-  .strip__viewport--loop:focus-within .strip__track {
-    animation-play-state: paused;
-  }
-  .strip__track > li {
-    width: min(22rem, 80vw);
-  }
-  .strip__track :global(.review) {
-    height: 100%;
-  }
-  @keyframes glide {
-    to {
-      transform: translateX(-50%);
-    }
-  }
   .photos {
     display: grid;
     gap: var(--space-4);
@@ -131,13 +88,5 @@ const photos = gallery.slice(0, 8);
     gap: var(--space-4);
     justify-items: start;
     color: var(--silver-300);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .strip__viewport--loop {
-      overflow-x: auto;
-    }
-    .strip__viewport--loop .strip__track {
-      animation: none;
-    }
   }
 </style>
