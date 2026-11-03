@@ -224,7 +224,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     display: grid;
     gap: var(--space-6);
   }
-  @media (min-width: 64rem) {
+  @media (min-width: 48rem) {
     /* The photo column is capped so the thumbnails stay in view. */
     .pdp__layout {
       grid-template-columns: minmax(0, 36rem) minmax(0, 34rem);
@@ -247,7 +247,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     position: relative;
   }
   /* Desktop: thumbnails in a column on the left of the big photo. */
-  @media (min-width: 64rem) {
+  @media (min-width: 48rem) {
     .gallery {
       display: grid;
       grid-template-columns: 4.5rem minmax(0, 1fr);
@@ -322,7 +322,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     padding: var(--space-3) var(--gutter) 0;
     overflow-x: auto;
   }
-  @media (min-width: 64rem) {
+  @media (min-width: 48rem) {
     .gallery__thumbs {
       padding-inline: 0;
     }

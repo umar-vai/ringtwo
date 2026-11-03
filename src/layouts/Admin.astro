@@ -1,5 +1,6 @@
 ---
 import Logo from '../components/Logo.astro';
+import Icon from '../components/Icon.astro';
 import '../styles/base.css';
 import EnvBanner from '../components/EnvBanner.astro';
 
@@ -9,17 +10,18 @@ interface Props {
 const { title } = Astro.props;
 const path = Astro.url.pathname;
 const nav = [
-  { href: '/admin/dashboard', label: 'Dashboard' },
-  { href: '/admin/orders', label: 'Orders' },
-  { href: '/admin/customers', label: 'Customers' },
-  { href: '/admin/products', label: 'Products' },
-  { href: '/admin/categories', label: 'Categories' },
-  { href: '/admin/coupons', label: 'Coupons' },
-  { href: '/admin/reviews', label: 'Reviews' },
-  { href: '/admin/gallery', label: 'Gallery' },
-  { href: '/admin/team', label: 'Team' },
-  { href: '/admin/settings', label: 'Settings' },
-];
+  { href: '/admin/dashboard', label: 'Dashboard', icon: 'grid' },
+  { href: '/admin/orders', label: 'Orders', icon: 'bag' },
+  { href: '/admin/customers', label: 'Customers', icon: 'user' },
+  { href: '/admin/products', label: 'Products', icon: 'ring' },
+  { href: '/admin/categories', label: 'Categories', icon: 'folder' },
+  { href: '/admin/coupons', label: 'Coupons', icon: 'ticket' },
+  { href: '/admin/reviews', label: 'Reviews', icon: 'star' },
+  { href: '/admin/gallery', label: 'Gallery', icon: 'image' },
+  { href: '/admin/team', label: 'Team', icon: 'team' },
+  { href: '/admin/settings', label: 'Settings', icon: 'gear' },
+] as const;
+const current = nav.find((n) => path.startsWith(n.href));
 const flash = Astro.url.searchParams.get('saved');
 ---
 
@@ -34,17 +36,58 @@ const flash = Astro.url.searchParams.get('saved');
   </head>
   <body class="admin">
     <EnvBanner />
-    <header class="admin__bar">
-      <a class="admin__logo" href="/admin/dashboard" aria-label="Ring Hut admin"><Logo size={52} /> <span>admin</span></a>
-      <nav>
-        {nav.map((n) => <a href={n.href} aria-current={path.startsWith(n.href) ? 'page' : undefined}>{n.label}</a>)}
-      </nav>
-      <span class="admin__who muted">{Astro.locals.staff}</span>
-    </header>
-    <main class="admin__main">
-      {flash && <p class="admin__flash" role="status">Saved.</p>}
-      <slot />
-    </main>
+    <div class="admin__shell">
+      <!-- Phones: a top bar with a menu button that slides the sidebar in. -->
+      <header class="admin__top">
+        <button type="button" class="admin__menu-btn" data-side-open aria-label="Open menu" aria-controls="admin-side" aria-expanded="false">
+          <Icon name="menu" />
+        </button>
+        <a class="admin__logo" href="/admin/dashboard" aria-label="Ring Hut admin"><Logo size={44} /></a>
+        <span class="admin__here">{current?.label}</span>
+      </header>
+
+      <aside class="admin__side" id="admin-side">
+        <div class="admin__side-head">
+          <a class="admin__logo" href="/admin/dashboard" aria-label="Ring Hut admin"><Logo size={56} /> <span>admin</span></a>
+          <button type="button" class="admin__close" data-side-close aria-label="Close menu"><Icon name="close" /></button>
+        </div>
+        <nav aria-label="Admin">
+          {
+            nav.map((n) => (
+              <a href={n.href} aria-current={n === current ? 'page' : undefined}>
+                <Icon name={n.icon} size={20} />
+                <span>{n.label}</span>
+              </a>
+            ))
+          }
+        </nav>
+        <div class="admin__side-foot">
+          <a href="/" target="_blank" rel="noopener"><Icon name="store" size={20} /><span>View store</span></a>
+          <a href="/cdn-cgi/access/logout"><Icon name="logout" size={20} /><span>Sign out</span></a>
+          <p class="admin__who" title={Astro.locals.staff}>{Astro.locals.staff}</p>
+        </div>
+      </aside>
+      <div class="admin__scrim" data-side-close hidden></div>
+
+      <main class="admin__main">
+        {flash && <p class="admin__flash" role="status">Saved.</p>}
+        <slot />
+      </main>
+    </div>
+    <script>
+      const side = document.getElementById('admin-side')!;
+      const scrim = document.querySelector<HTMLElement>('.admin__scrim')!;
+      const btn = document.querySelector<HTMLButtonElement>('[data-side-open]')!;
+      const set = (open: boolean) => {
+        side.toggleAttribute('data-open', open);
+        scrim.hidden = !open;
+        btn.setAttribute('aria-expanded', String(open));
+        document.body.style.overflow = open ? 'hidden' : '';
+      };
+      btn.addEventListener('click', () => set(true));
+      document.querySelectorAll('[data-side-close]').forEach((el) => el.addEventListener('click', () => set(false)));
+      document.addEventListener('keydown', (e) => e.key === 'Escape' && set(false));
+    </script>
   </body>
 </html>
 
@@ -52,14 +95,35 @@ const flash = Astro.url.searchParams.get('saved');
   .admin {
     font-size: var(--text-sm);
   }
-  .admin__bar {
+  /* WordPress style: a fixed menu down the left side from tablet width up.
+     On phones the same menu slides in from the left. */
+  .admin {
+    --side-w: 15rem;
+  }
+  .admin__top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4);
-    padding: var(--space-3) var(--gutter);
+    gap: var(--space-3);
+    padding: var(--space-2) var(--gutter);
     border-bottom: 1px solid var(--color-line);
     background: var(--color-surface);
+  }
+  .admin__menu-btn,
+  .admin__close {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    color: var(--silver-100);
+  }
+  .admin__here {
+    margin-left: auto;
+    font-weight: 600;
+    color: var(--silver-300);
   }
   .admin__logo {
     display: flex;
@@ -73,38 +137,88 @@ const flash = Astro.url.searchParams.get('saved');
     letter-spacing: 0.12em;
     text-transform: uppercase;
   }
-  /* On phones the section links scroll sideways in their own row. */
-  .admin__bar nav {
-    order: 3;
+  .admin__side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    width: min(var(--side-w), 84vw);
     display: flex;
-    gap: var(--space-4);
-    width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-    white-space: nowrap;
-    padding-bottom: 2px;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    overflow-y: auto;
+    background: var(--ink-900);
+    border-right: 1px solid var(--color-line);
+    transform: translateX(-100%);
+    transition: transform 300ms var(--ease);
   }
-  @media (min-width: 64rem) {
-    .admin__bar nav {
-      order: 0;
-      width: auto;
-    }
+  .admin__side[data-open] {
+    transform: none;
+    box-shadow: 20px 0 60px rgb(0 0 0 / 0.5);
   }
-  .admin__bar nav a {
+  .admin__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgb(0 0 0 / 0.55);
+  }
+  .admin__side-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-1) var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .admin__side nav,
+  .admin__side-foot {
+    display: grid;
+    gap: 2px;
+  }
+  .admin__side nav a,
+  .admin__side-foot a {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0.65rem var(--space-3);
+    border-radius: var(--radius-md);
     color: var(--silver-300);
     font-weight: 600;
+    transition:
+      background var(--duration) var(--ease),
+      color var(--duration) var(--ease);
   }
-  .admin__bar nav a[aria-current='page'] {
+  .admin__side nav a:hover,
+  .admin__side-foot a:hover {
+    background: var(--ink-800);
     color: var(--color-text);
-    border-bottom: 2px solid var(--silver-100);
+  }
+  .admin__side nav a[aria-current='page'] {
+    background: rgb(226 192 124 / 0.12);
+    color: var(--gold-200);
+  }
+  .admin__side nav a[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 20%;
+    bottom: 20%;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--gradient-gold);
+  }
+  .admin__side-foot {
+    margin-top: auto;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-line);
   }
   .admin__who {
-    margin-left: auto;
+    padding: var(--space-2) var(--space-3) 0;
+    color: var(--color-text-muted);
     font-size: var(--text-xs);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 0;
   }
   .admin__main {
     max-width: 72rem;
@@ -112,6 +226,36 @@ const flash = Astro.url.searchParams.get('saved');
     padding: var(--space-5) var(--gutter) var(--space-8);
     display: grid;
     gap: var(--space-5);
+  }
+  @media (min-width: 48rem) {
+    .admin__top,
+    .admin__close,
+    .admin__scrim {
+      display: none;
+    }
+    .admin__side {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: var(--side-w);
+      transform: none;
+      transition: none;
+    }
+    .admin__shell {
+      display: grid;
+      grid-template-columns: var(--side-w) minmax(0, 1fr);
+      align-items: start;
+    }
+    .admin__main {
+      width: 100%;
+      margin: 0;
+      padding-inline: var(--space-6);
+    }
+  }
+  @media (min-width: 48rem) and (max-width: 63.99rem) {
+    .admin {
+      --side-w: 12.5rem;
+    }
   }
   /* Grid children may shrink, so wide tables scroll inside .table-wrap
      instead of widening the page. */
