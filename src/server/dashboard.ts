@@ -173,6 +173,23 @@ function bucketSeries(points: Point[], monthly: boolean): Point[] {
 }
 
 /** Percent change, or null when there is nothing to compare with. */
+export type LowStockRow = { productId: string; title: string; size: string | null; stock: number; image: string | null };
+
+/** Sizes of live rings down to the last one first (still sellable, restock soon), then sold out sizes. */
+export async function lowStock(db: D1Database, limit = 8): Promise<LowStockRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT p.id AS productId, p.title, v.ring_size AS size, v.stock,
+              (SELECT r2_key FROM product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image
+       FROM variants v JOIN products p ON p.id = v.product_id
+       WHERE p.status = 'active' AND v.stock <= 1
+       ORDER BY v.stock DESC, p.updated_at DESC LIMIT ?`,
+    )
+    .bind(limit)
+    .all<LowStockRow>();
+  return results;
+}
+
 export function growth(now: number, before: number): number | null {
   if (before === 0) return now === 0 ? 0 : null;
   return Math.round(((now - before) / before) * 1000) / 10;

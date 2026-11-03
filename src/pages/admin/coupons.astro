@@ -88,7 +88,7 @@ const v = (k: string, fallback: string | number | null | undefined) => draft[k] 
                 <td>{describe(c)}</td>
                 <td>{isoToDay(c.startsAt) || 'any'} to {isoToDay(c.endsAt, 1) || 'no end'}</td>
                 <td>{c.usedCount}{c.usageLimit !== null && ` / ${c.usageLimit}`}</td>
-                <td><span class={c.active ? 'pill' : 'pill pill--warn'}>{c.active ? 'active' : 'off'}</span></td>
+                <td><span class={c.active ? 'pill pill--good' : 'pill pill--warn'}>{c.active ? 'active' : 'off'}</span></td>
                 <td><a href={`?edit=${c.code}`}>Edit</a></td>
               </tr>
             ))

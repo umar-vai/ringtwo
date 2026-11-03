@@ -4,7 +4,15 @@ import Admin from '../../layouts/Admin.astro';
 import LegacyImport from '../../components/admin/LegacyImport.astro';
 import { setShippingFee, shippingZones } from '../../server/admin';
 import { buildStatusEmail, mailFrom, type MailEnv } from '../../server/mail';
-import { ANALYTICS_FIELDS, getAnalytics, saveAnalyticsField, type AnalyticsKey } from '../../server/site-settings';
+import {
+  ANALYTICS_FIELDS,
+  ANNOUNCE_LIMITS,
+  getAnalytics,
+  getAnnouncements,
+  saveAnalyticsField,
+  saveAnnouncements,
+  type AnalyticsKey,
+} from '../../server/site-settings';
 import { chooseTelegramChat, findTelegramChats, sendTelegram, telegramStatus, type TelegramChat } from '../../server/notify';
 
 let error = '';
@@ -36,6 +44,10 @@ if (Astro.request.method === 'POST') {
     else if (!chat) error = 'That chat was not found any more. Press Find chats again.';
     else if (await chooseTelegramChat(env, env.DB, chat)) note = `Alerts now go to "${chat.name}". A confirmation message was sent there.`;
     else error = `Saved "${chat.name}", but Telegram refused the message. In a group, make sure the bot is still a member and can send messages.`;
+  } else if (action === 'announce') {
+    const problem = await saveAnnouncements(env.DB, String(form.get('messages') ?? ''));
+    if (problem) error = problem;
+    else return Astro.redirect('/admin/settings?saved=1', 303);
   } else if (action === 'analytics') {
     const bad: string[] = [];
     for (const key of Object.keys(ANALYTICS_FIELDS) as AnalyticsKey[]) {
@@ -66,13 +78,39 @@ if (Astro.request.method === 'POST') {
       : 'Could not send. Connect Telegram first.';
   }
 }
-const [zones, tg, analytics] = await Promise.all([shippingZones(env.DB), telegramStatus(env, env.DB), getAnalytics(env.DB)]);
+const [zones, tg, analytics, announcements] = await Promise.all([
+  shippingZones(env.DB),
+  telegramStatus(env, env.DB),
+  getAnalytics(env.DB),
+  getAnnouncements(env.DB),
+]);
 ---
 
 <Admin title="Settings">
   <h1>Settings</h1>
   {error && <p class="pill pill--warn" role="alert">{error}</p>}
   {note && <p class="pill" role="status">{note}</p>}
+
+  <div class="settings">
+  <form method="post" class="card" id="banner">
+    <input type="hidden" name="action" value="announce" />
+    <h2 class="label">Top scrolling banner</h2>
+    <p class="muted">The gold strip that scrolls across the top of every shop page. Write one message per line, in Bangla or English. Leave it empty to hide the banner.</p>
+    <div class="announce-preview" aria-hidden="true"><span data-preview>{announcements.join('  ✦  ') || 'Banner hidden'}</span></div>
+    <label>
+      Messages (up to {ANNOUNCE_LIMITS.lines}, one per line)
+      <textarea name="messages" rows="6" maxlength="1000" data-announce>{announcements.join('\n')}</textarea>
+    </label>
+    <button class="button" type="submit">Save banner</button>
+  </form>
+  <script>
+    const box = document.querySelector<HTMLTextAreaElement>('[data-announce]');
+    const out = document.querySelector<HTMLElement>('[data-preview]');
+    box?.addEventListener('input', () => {
+      const lines = box.value.split('\n').map((l) => l.trim()).filter(Boolean);
+      out!.textContent = lines.join('  ✦  ') || 'Banner hidden';
+    });
+  </script>
 
   <form method="post" class="card">
     <input type="hidden" name="action" value="fees" />
@@ -165,21 +203,38 @@ const [zones, tg, analytics] = await Promise.all([shippingZones(env.DB), telegra
       <p class="muted">If the group does not appear, type <code>/start</code> in the group and press Find chats again. Telegram only shows chats from the last 24 hours.</p>
     </details>
   </section>
+  </div>
 </Admin>
 
 <style>
+  /* Cards side by side on wide screens, one column on phones. */
+  .settings {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr));
+    gap: var(--space-4);
+    align-items: start;
+  }
   .card {
     display: grid;
     gap: var(--space-3);
-    max-width: 36rem;
-    padding: var(--space-5);
-    border: 1px solid var(--color-line);
-    background: var(--color-surface);
+  }
+  .card > .button {
+    justify-self: start;
   }
   .card label {
     display: grid;
     gap: var(--space-1);
     font-weight: 600;
+  }
+  .announce-preview {
+    overflow: hidden;
+    padding: var(--space-2) var(--space-3);
+    background: var(--gradient-gold);
+    color: var(--ink-950);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .row {
     display: flex;

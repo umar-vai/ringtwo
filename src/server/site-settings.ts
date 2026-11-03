@@ -40,4 +40,32 @@ export async function saveAnalyticsField(db: D1Database, key: AnalyticsKey, raw:
   return true;
 }
 
+// The scrolling banner at the top of every shop page. One message per line;
+// with no lines saved yet the shop shows these.
+export const DEFAULT_ANNOUNCEMENTS = ['ক্যাশ অন ডেলিভারি', 'সারা বাংলাদেশে হোম ডেলিভারি', 'আসল ৯২৫ স্টার্লিং সিলভার', '৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ'];
+export const ANNOUNCE_LIMITS = { lines: 8, chars: 120 };
+let announceCache: { at: number; value: string[] } | null = null;
+
+/** The banner messages. An empty list means the owner switched the banner off. */
+export async function getAnnouncements(db: D1Database): Promise<string[]> {
+  if (announceCache && Date.now() - announceCache.at < 60_000) return announceCache.value;
+  const raw = await getSetting(db, 'announcements');
+  const value = raw === null ? DEFAULT_ANNOUNCEMENTS : (JSON.parse(raw) as string[]);
+  announceCache = { at: Date.now(), value };
+  return value;
+}
+
+/** Saves the banner from a textarea. Returns an error message, or null when saved. */
+export async function saveAnnouncements(db: D1Database, text: string): Promise<string | null> {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (lines.length > ANNOUNCE_LIMITS.lines) return `Up to ${ANNOUNCE_LIMITS.lines} messages, one per line.`;
+  if (lines.some((l) => l.length > ANNOUNCE_LIMITS.chars)) return `Each message can be up to ${ANNOUNCE_LIMITS.chars} letters.`;
+  await setSetting(db, 'announcements', JSON.stringify(lines));
+  announceCache = null;
+  return null;
+}
+
 export { getSetting };

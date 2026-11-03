@@ -46,7 +46,7 @@ const products = await listProductsAdmin(env.DB, { q, filter, category: category
                 )}
               </td>
               <td><a href={`/admin/products/${p.id}`}>{p.title}</a>{p.featured ? ' ★' : ''}</td>
-              <td><span class={p.status === 'active' ? 'pill' : 'pill pill--warn'}>{p.status}</span></td>
+              <td><span class={p.status === 'active' ? 'pill pill--good' : 'pill pill--warn'}>{p.status}</span></td>
               <td>{formatBdt(p.minPriceMinor)}</td>
               <td>{p.sizes}</td>
               <td>{p.stock ? p.stock : <span class="pill pill--warn">0</span>}</td>

@@ -1,0 +1,41 @@
+---
+// A small trend line for a number tile. Decorative: the tile states the value.
+interface Props {
+  values: number[];
+}
+const { values } = Astro.props;
+const W = 120;
+const H = 32;
+const max = Math.max(...values, 0);
+const step = values.length > 1 ? W / (values.length - 1) : W;
+const pts = values.map((v, i) => [i * step, H - 2 - (max ? (v / max) * (H - 4) : 0)] as const);
+const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+const area = pts.length ? `${line} L${W},${H} L0,${H} Z` : '';
+---
+
+{
+  values.length > 1 && (
+    <svg class="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+      <path class="spark__area" d={area} />
+      <path class="spark__line" d={line} />
+    </svg>
+  )
+}
+
+<style>
+  .spark {
+    display: block;
+    width: 100%;
+    height: 32px;
+  }
+  .spark__area {
+    fill: rgb(226 192 124 / 0.12);
+  }
+  .spark__line {
+    fill: none;
+    stroke: var(--gold-300);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+  }
+</style>

@@ -140,9 +140,29 @@ const slides = [
   .slide__kicker {
     color: var(--silver-300);
   }
+  /* Phones: the button sits to the right of the headline, not under it. */
   @media (max-width: 47.99rem) {
+    .slide__copy {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'kicker kicker'
+        'title cta';
+      align-items: end;
+      column-gap: var(--space-3);
+    }
+    .slide__kicker {
+      grid-area: kicker;
+    }
     .slide__title {
-      font-size: clamp(2.25rem, 11vw, 3.25rem);
+      grid-area: title;
+      font-size: clamp(2rem, 9.5vw, 3rem);
+    }
+    .slide__cta {
+      grid-area: cta;
+      justify-self: end;
+      margin-bottom: 0.35rem;
+      padding-inline: var(--space-4);
+      white-space: nowrap;
     }
   }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { CheckoutRequest } from '../src/domain/checkout';
 import { customers, dashboard, growth, rangeForDays } from '../src/server/dashboard';
 import { createOrder, transitionOrder } from '../src/server/orders';
-import { getAnalytics, saveAnalyticsField } from '../src/server/site-settings';
+import { DEFAULT_ANNOUNCEMENTS, getAnalytics, getAnnouncements, saveAnalyticsField, saveAnnouncements } from '../src/server/site-settings';
 
 const db = env.DB;
 
@@ -91,5 +91,26 @@ describe('analytics settings', () => {
   it('an empty box turns a tool off', async () => {
     expect(await saveAnalyticsField(db, 'clarity_id', '')).toBe(true);
     expect((await getAnalytics(db)).clarity_id).toBeUndefined();
+  });
+});
+
+describe('top banner messages', () => {
+  it('shows the default messages until the owner saves some', async () => {
+    expect(await getAnnouncements(db)).toEqual(DEFAULT_ANNOUNCEMENTS);
+  });
+
+  it('saves one message per line and drops empty lines', async () => {
+    expect(await saveAnnouncements(db, '  Eid sale 20% off \r\n\n ফ্রি ডেলিভারি  ')).toBeNull();
+    expect(await getAnnouncements(db)).toEqual(['Eid sale 20% off', 'ফ্রি ডেলিভারি']);
+  });
+
+  it('refuses too many or too long messages', async () => {
+    expect(await saveAnnouncements(db, Array.from({ length: 9 }, (_, i) => `m${i}`).join('\n'))).toMatch(/Up to 8/);
+    expect(await saveAnnouncements(db, 'x'.repeat(121))).toMatch(/120/);
+  });
+
+  it('an empty box hides the banner', async () => {
+    expect(await saveAnnouncements(db, '  \n ')).toBeNull();
+    expect(await getAnnouncements(db)).toEqual([]);
   });
 });

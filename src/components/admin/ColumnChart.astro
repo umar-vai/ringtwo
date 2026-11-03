@@ -111,14 +111,14 @@ const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     font-size: 11px;
   }
   .bar {
-    fill: var(--silver-300);
+    fill: var(--gold-400);
   }
   .hit {
     fill: transparent;
   }
   .col:hover .bar,
   .col.is-active .bar {
-    fill: var(--silver-50);
+    fill: var(--gold-200);
   }
   .chart__tip {
     position: absolute;
@@ -126,6 +126,8 @@ const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     padding: var(--space-1) var(--space-2);
     background: var(--ink-950);
     border: 1px solid var(--ink-700);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
     font-size: var(--text-xs);
     white-space: nowrap;
     pointer-events: none;

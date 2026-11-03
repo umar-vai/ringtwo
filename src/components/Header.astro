@@ -1,6 +1,8 @@
 ---
+import { env } from 'cloudflare:workers';
 import Icon from './Icon.astro';
 import Logo from './Logo.astro';
+import { getAnnouncements } from '../server/site-settings';
 
 const nav = [
   { href: '/shop', label: 'Shop all' },
@@ -12,19 +14,26 @@ const nav = [
   { href: '/reviews', label: 'Reviews' },
   { href: '/reviews#gallery', label: 'Customer photos' },
 ];
-const messages = ['ক্যাশ অন ডেলিভারি', 'সারা বাংলাদেশে হোম ডেলিভারি', 'আসল ৯২৫ স্টার্লিং সিলভার', '৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ'];
+// Set by the owner in admin Settings. Short lists repeat so the strip is
+// always wider than the screen.
+const messages = await getAnnouncements(env.DB);
+const loop = messages.length ? Array.from({ length: Math.ceil(6 / messages.length) }, () => messages).flat() : [];
 ---
 
-<div class="announce" lang="bn">
-  <p class="visually-hidden">{messages.join('. ')}</p>
-  <div class="announce__track" aria-hidden="true">
-    {[0, 1].map(() => (
-      <ul>
-        {messages.map((m) => <li>{m}</li>)}
-      </ul>
-    ))}
-  </div>
-</div>
+{
+  messages.length > 0 && (
+    <div class="announce">
+      <p class="visually-hidden">{messages.join('. ')}</p>
+      <div class="announce__track" aria-hidden="true">
+        {[0, 1].map(() => (
+          <ul>
+            {loop.map((m) => <li>{m}</li>)}
+          </ul>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 <header class="header">
   <div class="container header__bar">

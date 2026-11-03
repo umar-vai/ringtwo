@@ -3,12 +3,26 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
 import BarList from '../../components/admin/BarList.astro';
 import ColumnChart from '../../components/admin/ColumnChart.astro';
+import Sparkline from '../../components/admin/Sparkline.astro';
+import StatusPill from '../../components/admin/StatusPill.astro';
+import Icon from '../../components/Icon.astro';
 import { formatBdt } from '../../domain/money';
-import { dashboard, growth } from '../../server/dashboard';
+import { DISTRICTS } from '../../domain/bd';
+import { imgUrl } from '../../lib/img';
+import { listOrders } from '../../server/admin';
+import { dashboard, growth, lowStock } from '../../server/dashboard';
 
-const RANGES = [7, 30, 90, 365, 730] as const;
-const days = RANGES.includes(Number(Astro.url.searchParams.get('days')) as 7) ? Number(Astro.url.searchParams.get('days')) : 30;
-const d = await dashboard(env.DB, days);
+const RANGES = [
+  { days: 7, label: '7D' },
+  { days: 30, label: '30D' },
+  { days: 90, label: '90D' },
+  { days: 365, label: '1Y' },
+  { days: 730, label: '2Y' },
+] as const;
+const asked = Number(Astro.url.searchParams.get('days'));
+const days = RANGES.some((r) => r.days === asked) ? asked : 30;
+const [d, recent, low] = await Promise.all([dashboard(env.DB, days), listOrders(env.DB, '', 1), lowStock(env.DB, 7)]);
+const recentOrders = recent.orders.slice(0, 7);
 
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 const compact = (minor: number) => {
@@ -17,45 +31,71 @@ const compact = (minor: number) => {
 };
 const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const shortMonth = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+const label = (day: string) => (d.bucket === 'month' ? shortMonth(day) : shortDay(day));
+const ago = (iso: string) => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 60) return `${Math.max(m, 1)} min ago`;
+  if (m < 1440) return `${Math.round(m / 60)} h ago`;
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Dhaka' });
+};
+const now = new Date();
+const hour = Number(now.toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Dhaka' }));
+const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+const today = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka' });
+const period = RANGES.find((r) => r.days === days)!;
+const periodText = days === 365 ? 'the last 12 months' : days === 730 ? 'the last 2 years' : `the last ${days} days`;
 
 const aov = d.now.booked ? d.now.revenue / d.now.booked : 0;
 const aovBefore = d.before.booked ? d.before.revenue / d.before.booked : 0;
 const cancelRate = pct(d.now.cancelled, d.now.orders);
 const cancelBefore = pct(d.before.cancelled, d.before.orders);
 
-// Each tile: value, change vs previous period, and whether "up" is good.
+// Each tile: value, change vs previous period, whether "up" is good, and an
+// optional trend line from the chart series.
 const tiles = [
-  { label: 'Sales (booked)', value: formatBdt(d.now.revenue), delta: growth(d.now.revenue, d.before.revenue), upGood: true, sub: `${d.now.booked} orders` },
-  { label: 'Delivered (cash collected)', value: formatBdt(d.now.delivered), delta: growth(d.now.delivered, d.before.delivered), upGood: true, sub: `${d.now.deliveredOrders} orders` },
-  { label: 'Average order', value: formatBdt(Math.round(aov / 100) * 100), delta: growth(aov, aovBefore), upGood: true, sub: `${d.now.items} rings sold` },
-  { label: 'Cancel rate', value: `${cancelRate}%`, delta: Math.round((cancelRate - cancelBefore) * 10) / 10, upGood: false, sub: `${d.now.cancelled} of ${d.now.orders} orders`, points: true },
-  { label: 'Customers', value: String(d.now.customers), delta: growth(d.now.customers, d.before.customers), upGood: true, sub: `${d.now.repeatCustomers} came back` },
-  { label: 'Returns', value: String(d.now.returned), delta: growth(d.now.returned, d.before.returned), upGood: false, sub: `${pct(d.now.returned, d.now.deliveredOrders + d.now.returned)}% of delivered` },
-];
+  { icon: 'cash', label: 'Sales (booked)', value: formatBdt(d.now.revenue), delta: growth(d.now.revenue, d.before.revenue), upGood: true, sub: `${d.now.booked} orders kept`, spark: d.series.map((p) => p.revenue) },
+  { icon: 'bag', label: 'Orders placed', value: String(d.now.orders), delta: growth(d.now.orders, d.before.orders), upGood: true, sub: `${d.now.items} rings`, spark: d.series.map((p) => p.orders) },
+  { icon: 'truck', label: 'Delivered (cash in)', value: formatBdt(d.now.delivered), delta: growth(d.now.delivered, d.before.delivered), upGood: true, sub: `${d.now.deliveredOrders} orders delivered` },
+  { icon: 'ring', label: 'Average order', value: formatBdt(Math.round(aov / 100) * 100), delta: growth(aov, aovBefore), upGood: true, sub: 'per kept order' },
+  { icon: 'user', label: 'Customers', value: String(d.now.customers), delta: growth(d.now.customers, d.before.customers), upGood: true, sub: `${d.now.repeatCustomers} came back` },
+  { icon: 'close', label: 'Cancel rate', value: `${cancelRate}%`, delta: Math.round((cancelRate - cancelBefore) * 10) / 10, upGood: false, sub: `${d.now.cancelled} of ${d.now.orders} orders`, points: true },
+] as const;
+
 const STATUS_ORDER = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled', 'returned'];
-const toDo = ['pending', 'confirmed', 'packed', 'shipped'].map((s) => ({ s, n: d.todo[s] ?? 0 }));
+const actions = [
+  { href: '/admin/orders?status=pending', n: d.todo.pending ?? 0, label: 'New orders to confirm', icon: 'bag', tone: 'pending' },
+  { href: '/admin/orders?status=confirmed', n: d.todo.confirmed ?? 0, label: 'Confirmed, to pack', icon: 'ring', tone: 'confirmed' },
+  { href: '/admin/orders?status=packed', n: d.todo.packed ?? 0, label: 'Packed, to ship', icon: 'truck', tone: 'packed' },
+  { href: '/admin/orders?status=shipped', n: d.todo.shipped ?? 0, label: 'On the way', icon: 'pin', tone: 'shipped' },
+  { href: '/admin/products?filter=no-stock', n: d.stock.soldOut, label: 'Rings sold out', icon: 'grid', tone: 'cancelled' },
+] as const;
 ---
 
 <Admin title="Dashboard">
-  <div class="head">
-    <h1>Dashboard</h1>
-    <nav class="tabs" aria-label="Period">
-      {RANGES.map((r) => <a href={`?days=${r}`} aria-current={r === days ? 'true' : undefined}>{r === 365 ? 'Last year' : r === 730 ? 'Last 2 years' : `Last ${r} days`}</a>)}
-    </nav>
-  </div>
+  <header class="dash-head">
+    <div>
+      <p class="dash-head__hello">{greeting}</p>
+      <h1>Dashboard</h1>
+      <p class="muted">{today} · showing {periodText}</p>
+    </div>
+    <div class="dash-head__actions">
+      <nav class="seg" aria-label="Period">
+        {RANGES.map((r) => <a href={`?days=${r.days}`} aria-current={r.days === days ? 'true' : undefined}>{r.label}</a>)}
+      </nav>
+      <a class="button" href="/admin/orders/new">+ New order</a>
+    </div>
+  </header>
 
-  <section class="todo" aria-label="Orders to handle">
+  <section class="actions" aria-label="Needs attention">
     {
-      toDo.map((t) => (
-        <a href={`/admin/orders?status=${t.s}`} class="todo__item">
-          <strong>{t.n}</strong> <span>{t.s}</span>
+      actions.map((a) => (
+        <a href={a.href} class:list={['action', { 'action--hot': a.n > 0 && a.tone === 'pending' }]} style={`--c: var(--status-${a.tone})`}>
+          <span class="action__icon"><Icon name={a.icon} size={20} /></span>
+          <span class="action__n">{a.n}</span>
+          <span class="action__label">{a.label}</span>
         </a>
       ))
     }
-    <a href="/admin/products?filter=no-stock" class="todo__item">
-      <strong>{d.stock.soldOut}</strong> <span>products sold out</span>
-    </a>
-    <span class="todo__item"><strong>{d.stock.lastOne}</strong> <span>sizes with 1 left</span></span>
   </section>
 
   <section class="tiles" aria-label="Key numbers">
@@ -63,50 +103,137 @@ const toDo = ['pending', 'confirmed', 'packed', 'shipped'].map((s) => ({ s, n: d
       tiles.map((t) => {
         const good = t.delta === null || t.delta === 0 ? null : (t.delta > 0) === t.upGood;
         return (
-          <div class="tile">
-            <p class="tile__label">{t.label}</p>
+          <article class="tile">
+            <div class="tile__top">
+              <p class="tile__label">{t.label}</p>
+              <span class="tile__icon"><Icon name={t.icon} size={18} /></span>
+            </div>
             <p class="tile__value">{t.value}</p>
-            <p class="tile__sub muted">{t.sub}</p>
-            <p class={`tile__delta ${good === true ? 'is-good' : good === false ? 'is-bad' : ''}`}>
-              {t.delta === null ? 'new this period' : t.delta === 0 ? 'no change' : `${t.delta > 0 ? '▲' : '▼'} ${Math.abs(t.delta)}${t.points ? ' pts' : '%'}`}
-              <span class="muted"> vs previous {days} days</span>
-            </p>
-          </div>
+            <div class="tile__foot">
+              <span class:list={['delta', { 'delta--good': good === true, 'delta--bad': good === false }]}>
+                {t.delta === null ? 'New' : t.delta === 0 ? '0%' : `${t.delta > 0 ? '▲' : '▼'} ${Math.abs(t.delta)}${'points' in t ? ' pts' : '%'}`}
+              </span>
+              <span class="muted">{t.sub}</span>
+            </div>
+            {'spark' in t && <Sparkline values={t.spark} />}
+          </article>
         );
       })
     }
   </section>
+  <p class="muted note">Arrows compare with the {period.days} days before. Sales (booked) leaves out cancelled and returned orders.</p>
 
-  <section class="panel">
-    <ColumnChart
-      title={d.bucket === 'month' ? 'Sales per month (Tk)' : 'Sales per day (Tk)'}
-      points={d.series.map((p) => ({ label: d.bucket === 'month' ? shortMonth(p.day) : shortDay(p.day), value: p.revenue, display: formatBdt(p.revenue) }))}
-      tick={(v) => compact(v)}
-    />
-  </section>
-  <section class="panel">
-    <ColumnChart
-      title={d.bucket === 'month' ? 'Orders per month' : 'Orders per day'}
-      points={d.series.map((p) => ({ label: d.bucket === 'month' ? shortMonth(p.day) : shortDay(p.day), value: p.orders, display: `${p.orders} orders${p.cancelled ? `, ${p.cancelled} cancelled` : ''}` }))}
-      tick={(v) => String(v)}
-    />
+  <section class="panel chart-panel" data-chart-tabs>
+    <div class="panel__head">
+      <h2>Performance</h2>
+      <div class="seg seg--small" role="tablist" aria-label="Chart">
+        <button type="button" role="tab" aria-selected="true" data-show="sales">Sales</button>
+        <button type="button" role="tab" aria-selected="false" data-show="orders">Orders</button>
+      </div>
+    </div>
+    <div data-pane="sales">
+      <ColumnChart
+        title={d.bucket === 'month' ? 'Sales per month (Tk)' : 'Sales per day (Tk)'}
+        points={d.series.map((p) => ({ label: label(p.day), value: p.revenue, display: formatBdt(p.revenue) }))}
+        tick={(v) => compact(v)}
+      />
+    </div>
+    <div data-pane="orders" hidden>
+      <ColumnChart
+        title={d.bucket === 'month' ? 'Orders per month' : 'Orders per day'}
+        points={d.series.map((p) => ({ label: label(p.day), value: p.orders, display: `${p.orders} orders${p.cancelled ? `, ${p.cancelled} cancelled` : ''}` }))}
+        tick={(v) => String(v)}
+      />
+    </div>
   </section>
 
-  <div class="grid">
+  <div class="split">
+    <section class="panel">
+      <div class="panel__head">
+        <h2>Latest orders</h2>
+        <a class="panel__link" href="/admin/orders?status=all">View all <Icon name="arrow" size={14} /></a>
+      </div>
+      {
+        recentOrders.length ? (
+          <div class="table-wrap">
+            <table class="recent">
+              <thead>
+                <tr><th>Order</th><th>District</th><th>Total</th><th>Status</th><th>When</th></tr>
+              </thead>
+              <tbody>
+                {recentOrders.map((o) => (
+                  <tr>
+                    <td><a href={`/admin/orders/${o.reference}`}><strong>{o.reference}</strong></a></td>
+                    <td>{DISTRICTS[o.districtCode] ?? o.districtCode}</td>
+                    <td class="num">{formatBdt(o.totalMinor)}</td>
+                    <td><StatusPill status={o.status} /></td>
+                    <td class="muted nowrap">{ago(o.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p class="muted">No orders yet.</p>
+        )
+      }
+    </section>
+
+    <section class="panel">
+      <div class="panel__head">
+        <h2>Low stock</h2>
+        <a class="panel__link" href="/admin/products?filter=no-stock">Products <Icon name="arrow" size={14} /></a>
+      </div>
+      {
+        low.length ? (
+          <ul class="low">
+            {low.map((r) => (
+              <li>
+                <a href={`/admin/products/${r.productId}`}>
+                  {r.image ? <img src={imgUrl(r.image, 400)} alt="" width="40" height="53" loading="lazy" /> : <span class="low__ph" />}
+                  <span class="low__title">{r.title}</span>
+                  <span class="low__meta">
+                    {r.size && <span class="muted">Size {r.size}</span>}
+                    <span class:list={['low__n', { 'low__n--out': r.stock <= 0 }]}>{r.stock <= 0 ? 'Sold out' : '1 left'}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="muted">Every size has 2 or more in stock.</p>
+        )
+      }
+    </section>
+  </div>
+
+  <div class="breakdown">
     <section class="panel">
       <BarList title="Best selling rings" rows={d.topProducts.map((p) => ({ label: p.title, value: p.qty, display: `${p.qty} sold`, note: formatBdt(p.revenue) }))} />
-    </section>
-    <section class="panel">
-      <BarList title="Popular sizes" rows={d.sizes.map((s) => ({ label: s.size, value: s.qty, display: `${s.qty}` }))} />
     </section>
     <section class="panel">
       <BarList title="Orders by district" rows={d.districts.map((x) => ({ label: x.name, value: x.orders, display: `${x.orders}`, note: formatBdt(x.revenue) }))} />
     </section>
     <section class="panel">
-      <BarList
-        title="Order status (this period)"
-        rows={STATUS_ORDER.filter((s) => d.statuses[s]).map((s) => ({ label: s, value: d.statuses[s]!, display: `${d.statuses[s]}`, note: `${pct(d.statuses[s]!, d.now.orders)}%` }))}
-      />
+      <BarList title="Popular sizes" rows={d.sizes.map((s) => ({ label: `Size ${s.size}`, value: s.qty, display: `${s.qty} sold` }))} />
+    </section>
+    <section class="panel">
+      <h3 class="panel__title">Order status</h3>
+      {
+        d.now.orders ? (
+          <ul class="statuses">
+            {STATUS_ORDER.filter((s) => d.statuses[s]).map((s) => (
+              <li>
+                <StatusPill status={s} />
+                <span class="num">{d.statuses[s]}</span>
+                <span class="muted num">{pct(d.statuses[s]!, d.now.orders)}%</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="muted">No orders in this period.</p>
+        )
+      }
     </section>
     <section class="panel">
       <BarList title="Sales channel" rows={d.channels.map((c) => ({ label: c.source, value: c.orders, display: `${c.orders}`, note: formatBdt(c.revenue) }))} />
@@ -117,74 +244,266 @@ const toDo = ['pending', 'confirmed', 'packed', 'shipped'].map((s) => ({ s, n: d
   </div>
 
   <p class="muted note">
-    Days are Dhaka days. Sales (booked) = orders not cancelled or returned. Delivered = cash collected. Cancel rate = cancelled ÷ all
-    orders placed in the period; its change is shown in percentage points.
+    Days are Dhaka days. Delivered = cash collected. Cancel rate = cancelled ÷ all orders placed in the period; its change is in percentage
+    points. Returns this period: {d.now.returned}.
   </p>
 </Admin>
 
+<script>
+  document.querySelectorAll<HTMLElement>('[data-chart-tabs]').forEach((box) => {
+    const tabs = [...box.querySelectorAll<HTMLButtonElement>('[data-show]')];
+    tabs.forEach((t) =>
+      t.addEventListener('click', () => {
+        tabs.forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+        box.querySelectorAll<HTMLElement>('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== t.dataset.show));
+      }),
+    );
+  });
+</script>
+
 <style>
-  .head {
+  .dash-head {
     display: flex;
     flex-wrap: wrap;
+    align-items: end;
     justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .dash-head > div:first-child {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .dash-head__hello {
+    color: var(--gold-300);
+    font-weight: 600;
+  }
+  .dash-head__actions {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
   }
-  .todo {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
+
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: var(--space-3);
   }
-  .todo__item {
-    display: inline-flex;
-    gap: var(--space-2);
-    align-items: baseline;
-    padding: var(--space-2) var(--space-3);
+  .action {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    column-gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
     background: var(--color-surface);
+    transition:
+      border-color var(--duration) var(--ease),
+      transform var(--duration) var(--ease);
   }
-  .todo__item strong {
-    font-size: var(--text-lg);
+  .action:hover {
+    border-color: var(--c);
+    transform: translateY(-2px);
   }
+  .action__icon {
+    grid-row: span 2;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--c) 15%, transparent);
+    color: var(--c);
+  }
+  .action__n {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .action__label {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  /* New orders waiting: the card glows until they are confirmed. */
+  .action--hot {
+    border-color: var(--c);
+    box-shadow: 0 0 0 1px var(--c), 0 0 24px color-mix(in srgb, var(--c) 25%, transparent);
+  }
+
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
     gap: var(--space-3);
+  }
+  @media (min-width: 72rem) {
+    .tiles {
+      grid-template-columns: repeat(3, 1fr);
+    }
   }
   .tile {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--space-2);
+    align-content: start;
     padding: var(--space-4);
     border: 1px solid var(--color-line);
-    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+    background: linear-gradient(160deg, var(--ink-850), var(--ink-900));
+  }
+  .tile__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
   }
   .tile__label {
     color: var(--silver-300);
     font-weight: 600;
   }
-  .tile__value {
-    font-size: 1.75rem;
-    font-weight: 600;
-    line-height: 1.2;
+  .tile__icon {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 8px;
+    background: rgb(226 192 124 / 0.12);
+    color: var(--gold-300);
   }
-  .tile__delta {
+  .tile__value {
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+  .tile__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
     font-size: var(--text-xs);
   }
-  .tile__delta.is-good {
-    color: #0ca30c;
+  .delta {
+    padding: 0.1rem 0.5rem;
+    border-radius: 2rem;
+    background: var(--ink-800);
+    color: var(--silver-300);
+    font-weight: 600;
   }
-  .tile__delta.is-bad {
-    color: #d03b3b;
+  .delta--good {
+    background: color-mix(in srgb, var(--color-good) 15%, transparent);
+    color: var(--color-good);
   }
-  .panel {
-    padding: var(--space-4);
-    border: 1px solid var(--color-line);
-    background: var(--color-surface);
+  .delta--bad {
+    background: color-mix(in srgb, var(--color-bad) 15%, transparent);
+    color: var(--color-bad);
   }
-  .grid {
+
+  .panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+  .panel__head h2,
+  .panel__title {
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .panel__title {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-sm);
+  }
+  .panel__link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--gold-200);
+    font-weight: 600;
+    font-size: var(--text-xs);
+  }
+
+  .split {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
     gap: var(--space-3);
+  }
+  @media (min-width: 64rem) {
+    .split {
+      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+  .recent td,
+  .recent th {
+    white-space: nowrap;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+
+  .low {
+    display: grid;
+  }
+  .low a {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .low li:last-child a {
+    border-bottom: 0;
+  }
+  .low img,
+  .low__ph {
+    width: 2.5rem;
+    aspect-ratio: 3 / 4;
+    object-fit: contain;
+    border-radius: 6px;
+    background: var(--color-photo);
+  }
+  .low__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .low__meta {
+    display: grid;
+    justify-items: end;
+    font-size: var(--text-xs);
+  }
+  .low__n {
+    font-weight: 600;
+    color: var(--status-pending);
+  }
+  .low__n--out {
+    color: var(--status-cancelled);
+  }
+
+  .breakdown {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
+    gap: var(--space-3);
+  }
+  .statuses {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .statuses li {
+    display: grid;
+    grid-template-columns: 1fr auto 3.5rem;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: right;
+  }
+  .statuses li > :first-child {
+    justify-self: start;
   }
   .note {
     font-size: var(--text-xs);

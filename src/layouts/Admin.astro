@@ -265,34 +265,88 @@ const flash = Astro.url.searchParams.get('saved');
     min-width: 0;
   }
   .admin__flash {
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--silver-500);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid color-mix(in srgb, var(--color-good) 45%, transparent);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--color-good) 12%, transparent);
+    color: var(--color-good);
+    font-weight: 600;
+  }
+  .admin__flash::before {
+    content: '✓';
   }
   .admin h1 {
-    font-family: var(--font-display);
-    font-size: clamp(1.75rem, 6vw, 2.25rem);
+    font-size: clamp(1.5rem, 4vw, 1.9rem);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
     overflow-wrap: anywhere;
-    font-weight: 500;
-    text-transform: uppercase;
-    line-height: 1;
   }
+  .admin h2.label {
+    color: var(--color-text);
+    font-size: var(--text-base);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  /* Cards and panels: one look for every boxed area in the admin. */
+  .admin .card,
+  .admin .panel {
+    padding: var(--space-5);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  /* Tables sit in a rounded box; headers are small caps, rows light up on hover. */
   .admin table {
     width: 100%;
     border-collapse: collapse;
   }
   .admin th,
   .admin td {
-    padding: var(--space-2);
+    padding: var(--space-3);
     border-bottom: 1px solid var(--color-line);
     text-align: left;
     vertical-align: middle;
   }
   .admin th {
     color: var(--color-text-muted);
+    font-size: var(--text-xs);
     font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: var(--ink-850);
+  }
+  .admin tbody tr {
+    transition: background var(--duration) var(--ease);
+  }
+  .admin tbody tr:hover {
+    background: rgb(255 255 255 / 0.025);
+  }
+  .admin tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .admin td a:not(.button) {
+    color: var(--gold-200);
   }
   .admin .table-wrap {
     overflow-x: auto;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+  .admin .panel .table-wrap {
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .admin .panel th {
+    background: none;
   }
   .admin input,
   .admin select,
@@ -311,6 +365,13 @@ const flash = Astro.url.searchParams.get('saved');
   .admin input[type='checkbox'] {
     min-height: 0;
   }
+  .admin input:focus-visible,
+  .admin select:focus-visible,
+  .admin textarea:focus-visible {
+    outline: none;
+    border-color: var(--gold-300);
+    box-shadow: 0 0 0 3px rgb(226 192 124 / 0.2);
+  }
   .admin .tabs {
     display: flex;
     flex-wrap: wrap;
@@ -320,22 +381,63 @@ const flash = Astro.url.searchParams.get('saved');
     padding: var(--space-1) var(--space-3);
     border: 1px solid var(--color-line);
     border-radius: 2rem;
+    color: var(--silver-300);
+    text-transform: capitalize;
+    transition:
+      border-color var(--duration) var(--ease),
+      color var(--duration) var(--ease);
+  }
+  .admin .tabs a:hover {
+    border-color: var(--silver-500);
+    color: var(--color-text);
   }
   .admin .tabs a[aria-current='true'] {
-    background: var(--silver-100);
+    border-color: var(--gold-300);
+    background: rgb(226 192 124 / 0.14);
+    color: var(--gold-200);
+  }
+  /* Segmented control, for short choices such as a time period. */
+  .admin .seg {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    background: var(--color-surface);
+  }
+  .admin .seg > * {
+    padding: 0.35rem 0.8rem;
+    border-radius: 7px;
+    color: var(--silver-300);
+    font-weight: 600;
+    font-size: var(--text-xs);
+  }
+  .admin .seg > :is([aria-current='true'], [aria-selected='true']) {
+    background: var(--gradient-gold);
     color: var(--ink-950);
   }
   .admin .pill {
     display: inline-block;
-    padding: 0.1rem 0.5rem;
-    border: 1px solid var(--color-line);
-    border-radius: 1rem;
+    padding: 0.15rem 0.6rem 0.1rem;
+    border-radius: 2rem;
+    background: var(--ink-800);
+    color: var(--silver-200);
     font-size: var(--text-xs);
+    font-weight: 600;
     text-transform: capitalize;
   }
+  .admin .pill--good {
+    background: color-mix(in srgb, var(--color-good) 15%, transparent);
+    color: var(--color-good);
+  }
   .admin .pill--warn {
-    border-color: var(--color-sale);
-    color: var(--color-sale);
+    background: color-mix(in srgb, var(--status-pending) 15%, transparent);
+    color: var(--status-pending);
+  }
+  .admin p.pill {
+    display: block;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-lg);
+    text-transform: none;
   }
   .admin .button {
     min-height: 2.5rem;

@@ -109,7 +109,7 @@ const editing = reviews.find((r) => r.id === Astro.url.searchParams.get('edit'))
                 <td>{r.name}{r.location && <span class="muted"> · {r.location}</span>}</td>
                 <td class="body">{r.body}</td>
                 <td>{r.rating ? '★'.repeat(r.rating) : ''}</td>
-                <td><span class={r.published ? 'pill' : 'pill pill--warn'}>{r.published ? 'published' : 'hidden'}</span></td>
+                <td><span class={r.published ? 'pill pill--good' : 'pill pill--warn'}>{r.published ? 'published' : 'hidden'}</span></td>
                 <td class="actions">
                   <a href={`?edit=${r.id}`}>Edit</a>
                   <form method="post">
@@ -138,9 +138,6 @@ const editing = reviews.find((r) => r.id === Astro.url.searchParams.get('edit'))
   .card {
     display: grid;
     gap: var(--space-4);
-    padding: var(--space-5);
-    border: 1px solid var(--color-line);
-    background: var(--color-surface);
   }
   .card label {
     display: grid;

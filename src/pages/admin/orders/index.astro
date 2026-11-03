@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import StatusPill from '../../../components/admin/StatusPill.astro';
 import Admin from '../../../layouts/Admin.astro';
 import { formatBdt } from '../../../domain/money';
 import { DISTRICTS } from '../../../domain/bd';
@@ -34,7 +35,7 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
         {found.length ? (
           <ul class="found">
             {found.map((o) => (
-              <li><a href={`/admin/orders/${o.reference}`}><strong>{o.reference}</strong></a> · {dhaka(o.createdAt)} · {formatBdt(o.totalMinor)} · <span class="pill">{o.status}</span></li>
+              <li><a href={`/admin/orders/${o.reference}`}><strong>{o.reference}</strong></a> · {dhaka(o.createdAt)} · {formatBdt(o.totalMinor)} · <StatusPill status={o.status} /></li>
             ))}
           </ul>
         ) : (
@@ -63,7 +64,7 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
                 <td>{DISTRICTS[o.districtCode] ?? o.districtCode}</td>
                 <td>{o.items}</td>
                 <td>{formatBdt(o.totalMinor)}</td>
-                <td><span class="pill">{o.status}</span></td>
+                <td><StatusPill status={o.status} /></td>
               </tr>
             ))}
           </tbody>
