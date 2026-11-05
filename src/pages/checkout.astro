@@ -502,7 +502,14 @@ const google = googleConfigured(env);
           headers: { 'content-type': 'application/json', 'Idempotency-Key': await idempotencyKey(body) },
           body,
         });
-        const data = await res.json().catch(() => ({}));
+        const data = (await res.json().catch(() => ({}))) as {
+          reference?: string;
+          totalMinor?: number;
+          error?: string;
+          fields?: Record<string, string>;
+          problems?: typeof this.problems;
+          message?: string;
+        };
         if (res.ok) {
           cart.clear();
           sessionStorage.removeItem('rh-checkout-key');
