@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CheckoutRequest } from '../src/domain/checkout';
-import { createOrder, transitionOrder } from '../src/server/orders';
+import { createOrder, MAX_OPEN_ORDERS_PER_PHONE, transitionOrder } from '../src/server/orders';
 
 const db = env.DB;
 
@@ -132,5 +132,33 @@ describe('transitionOrder', () => {
     expect(await transitionOrder(db, id, 'confirmed', 'packed', 1, 'staff')).toEqual({ status: 'ok' });
     const events = await db.prepare('SELECT COUNT(*) AS n FROM order_events WHERE order_id = ?').bind(id).first<{ n: number }>();
     expect(events!.n).toBe(3);
+  });
+});
+
+describe('fake order protection', () => {
+  beforeEach(async () => {
+    await seed();
+    await db.prepare("UPDATE variants SET stock = 50 WHERE id = 'v20'").run();
+  });
+
+  it('stops a fourth open website order from one phone number within a day', async () => {
+    for (let i = 0; i < MAX_OPEN_ORDERS_PER_PHONE; i++) {
+      expect((await createOrder(db, env, request([{ variantId: 'v20', quantity: 1 }]), key(200 + i))).status).toBe('created');
+    }
+    expect((await createOrder(db, env, request([{ variantId: 'v20', quantity: 1 }]), key(210))).status).toBe('too_many');
+  });
+
+  it('counts only unconfirmed orders, never limits staff, and still replays a retry', async () => {
+    const first = await createOrder(db, env, request([{ variantId: 'v20', quantity: 1 }]), key(220));
+    for (let i = 1; i < MAX_OPEN_ORDERS_PER_PHONE; i++) await createOrder(db, env, request([{ variantId: 'v20', quantity: 1 }]), key(220 + i));
+    // A retry of an order that already went through is answered, not blocked.
+    expect((await createOrder(db, env, request([{ variantId: 'v20', quantity: 1 }]), key(220))).status).toBe('replayed');
+    // Staff entering a WhatsApp order are not limited.
+    const staff = await createOrder(db, env, request([{ variantId: 'v20', quantity: 1 }]), key(230), { source: 'whatsapp', actor: 'staff@test' });
+    expect(staff.status).toBe('created');
+    // Once staff confirm one, the shopper can order again.
+    if (first.status !== 'created') throw new Error(first.status);
+    expect(await transitionOrder(db, first.orderId, 'pending', 'confirmed', 0, 'staff')).toEqual({ status: 'ok' });
+    expect((await createOrder(db, env, request([{ variantId: 'v20', quantity: 1 }]), key(231))).status).toBe('created');
   });
 });

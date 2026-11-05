@@ -24,6 +24,9 @@ const google = googleConfigured(env);
       </div>
 
       <form class="form" data-form novalidate hidden data-clarity-mask="true">
+        <div class="hp" aria-hidden="true">
+          <label>Leave this empty <input name="rh_hp" tabindex="-1" autocomplete="off" /></label>
+        </div>
         {
           google && (
             <div class="form__signin" data-signin hidden>
@@ -104,6 +107,14 @@ const google = googleConfigured(env);
 </Base>
 
 <style>
+  /* Off screen, for bots only (see rh_hp in /api/orders). */
+  .hp {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
   .checkout {
     padding-top: var(--space-6);
   }
@@ -478,6 +489,7 @@ const google = googleConfigured(env);
           note: val('note'),
           email: val('email'),
         },
+        rh_hp: val('rh_hp'),
         lines: this.lines(),
         ...(this.coupon ? { couponCode: this.coupon } : {}),
       });
@@ -504,6 +516,8 @@ const google = googleConfigured(env);
           this.problems = data.problems;
           this.renderLines();
           this.showProblem('কিছু সাইজের স্টক শেষ বা কমে গেছে। কার্ট থেকে ঠিক করে আবার চেষ্টা করুন।');
+        } else if (data.error === 'too_many') {
+          this.showProblem('এই নম্বর থেকে আজ কয়েকটি অর্ডার এখনো কনফার্ম হওয়ার অপেক্ষায় আছে। নতুন অর্ডারের জন্য আমাদের WhatsApp এ মেসেজ দিন।');
         } else if (data.error === 'rate_limited') {
           this.showProblem('অল্প সময়ে অনেকবার চেষ্টা হয়েছে। এক মিনিট পরে আবার "Place order" চাপুন।');
         } else if (data.error === 'coupon') {

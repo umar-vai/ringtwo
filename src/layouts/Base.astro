@@ -14,12 +14,15 @@ interface Props {
   image?: string;
   /** Pre-filled WhatsApp message; false hides the floating button. */
   whatsapp?: string | false;
+  /** Keep this page out of search engines (e.g. search results with visitor text). */
+  noindex?: boolean;
 }
 const {
   title,
   description = 'Turkish 925 sterling silver rings for men. Aqeeq, Black Onyx, Zircon. Cash on Delivery across Bangladesh.',
   image,
   whatsapp,
+  noindex = false,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
@@ -35,6 +38,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex, follow" />}
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />

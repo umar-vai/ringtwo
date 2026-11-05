@@ -42,9 +42,11 @@ describe('sending to Meta', () => {
     ]);
   });
   const order = async () => {
-    const r = await createOrder(db, env, { customer, lines: [{ variantId: 'v-capi', quantity: 1 }] }, `capi-test-${crypto.randomUUID().slice(0, 8)}`);
+    // A new number each time: one number may only have a few open orders.
+    const buyer = { ...customer, phone: `+88017${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}` };
+    const r = await createOrder(db, env, { customer: buyer, lines: [{ variantId: 'v-capi', quantity: 1 }] }, `capi-test-${crypto.randomUUID().slice(0, 8)}`);
     if (r.status !== 'created') throw new Error(r.status);
-    return { orderId: r.orderId, reference: r.reference, totalMinor: r.totalMinor, customer };
+    return { orderId: r.orderId, reference: r.reference, totalMinor: r.totalMinor, customer: buyer };
   };
   const fake = () => {
     const calls: { url: string; body: Record<string, unknown> }[] = [];

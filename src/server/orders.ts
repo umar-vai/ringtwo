@@ -22,7 +22,11 @@ export type CreateOrderResult =
   | { status: 'price_changed' }
   | { status: 'key_conflict' }
   | { status: 'shipping_unavailable' }
-  | { status: 'coupon'; reason: CouponProblem };
+  | { status: 'coupon'; reason: CouponProblem }
+  | { status: 'too_many' };
+
+/** Open website orders one phone number may have within a day, against fake order spam. */
+export const MAX_OPEN_ORDERS_PER_PHONE = 3;
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,100}$/;
 
@@ -160,6 +164,16 @@ export async function createOrder(
 
   const zone = zoneForDistrict(req.customer.districtCode);
   const phoneHash = await hmacHex(secrets.PHONE_HASH_SECRET, req.customer.phone);
+  if (source === 'website') {
+    // A bot can change its IP, but not easily its phone numbers: stop piling up
+    // unconfirmed orders on one number. Staff orders are never limited.
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const open = await db
+      .prepare("SELECT COUNT(*) AS n FROM orders WHERE phone_hash = ? AND status = 'pending' AND source = 'website' AND created_at > ?")
+      .bind(phoneHash, since)
+      .first<{ n: number }>();
+    if ((open?.n ?? 0) >= MAX_OPEN_ORDERS_PER_PHONE) return { status: 'too_many' };
+  }
   const priced = await quoteForCheckout(db, req, zone, phoneHash);
   if (!priced.shipping) return { status: 'shipping_unavailable' };
   if (!priced.ok) return { status: 'unavailable', problems: priced.problems };

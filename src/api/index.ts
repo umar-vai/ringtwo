@@ -98,7 +98,10 @@ api.post('/api/orders', async (c) => {
   const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
   const { success } = await c.env.ORDER_LIMITER.limit({ key: ip });
   if (!success) return c.json({ error: 'rate_limited' }, 429);
-  const parsed = parseCheckout(await c.req.json().catch(() => null));
+  const body = await c.req.json().catch(() => null);
+  // A hidden field people never see; form-filling bots fill it in.
+  if (typeof body?.rh_hp === 'string' && body.rh_hp.trim() !== '') return c.json({ error: 'invalid', fields: {} }, 422);
+  const parsed = parseCheckout(body);
   if (!parsed.ok) return c.json({ error: 'invalid', fields: parsed.errors }, 422);
 
   const signedIn = await currentCustomer(c.env.DB, c.env, c.req.header('Cookie') ?? null);
@@ -134,6 +137,8 @@ api.post('/api/orders', async (c) => {
       return c.json({ error: 'shipping_unavailable' }, 503);
     case 'coupon':
       return c.json({ error: 'coupon', message: COUPON_MESSAGES[result.reason] }, 409);
+    case 'too_many':
+      return c.json({ error: 'too_many' }, 429);
   }
 });
 

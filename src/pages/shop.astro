@@ -55,9 +55,11 @@ function link(changes: Record<string, string | null>) {
 
 const title = q ? `Search: ${q}` : current ? current.name : 'All rings';
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
+if (q) Astro.response.headers.set('X-Robots-Tag', 'noindex');
 ---
 
 <Base
+  noindex={Boolean(q)}
   title={`${title} | Ring Hut BD`}
   description={current?.description ?? 'Shop Turkish 925 sterling silver rings for men by stone, size and price. Cash on Delivery across Bangladesh.'}
 >
