@@ -68,4 +68,16 @@ export async function saveAnnouncements(db: D1Database, text: string): Promise<s
   return null;
 }
 
+/**
+ * Saves the Meta "test event code" (from Events Manager, Test events tab).
+ * While set, server events go to the test view instead of counting as real.
+ * Empty clears it. Returns false if the format is wrong.
+ */
+export async function saveMetaTestCode(db: D1Database, raw: string): Promise<boolean> {
+  const value = raw.trim().toUpperCase();
+  if (value && !/^TEST[A-Z0-9]{2,20}$/.test(value)) return false;
+  await setSetting(db, 'meta_test_event_code', value);
+  return true;
+}
+
 export { getSetting };

@@ -21,6 +21,7 @@ import {
   upsertCustomer,
 } from '../server/customer-auth';
 import { sendOrderEmail, type MailEnv } from '../server/mail';
+import { sendPurchaseToMeta, type CapiEnv } from '../server/meta-capi';
 import { createOrder, isIdempotencyKey, quoteForCheckout } from '../server/orders';
 
 export const api = new Hono<{ Bindings: Env }>();
@@ -107,6 +108,19 @@ api.post('/api/orders', async (c) => {
       // Alert the shop in the background; checkout does not wait for Telegram.
       c.executionCtx.waitUntil(notifyNewOrder(c.env, c.env.DB, result.orderId));
       c.executionCtx.waitUntil(sendOrderEmail(c.env as MailEnv, c.env.DB, result.orderId, 'placed'));
+      c.executionCtx.waitUntil(
+        sendPurchaseToMeta(
+          c.env as CapiEnv,
+          c.env.DB,
+          { orderId: result.orderId, reference: result.reference, totalMinor: result.totalMinor, customer: parsed.value.customer },
+          {
+            ip: c.req.header('CF-Connecting-IP') ?? null,
+            userAgent: c.req.header('User-Agent') ?? null,
+            cookie: c.req.header('Cookie') ?? null,
+            url: c.req.header('Referer') ?? new URL('/checkout', c.req.url).href,
+          },
+        ),
+      );
       return c.json({ reference: result.reference, totalMinor: result.totalMinor }, 201);
     case 'replayed':
       return c.json({ reference: result.reference, totalMinor: result.totalMinor }, 200);

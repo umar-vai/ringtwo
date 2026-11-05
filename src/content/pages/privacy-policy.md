@@ -28,7 +28,7 @@ We do not sell, rent, or trade your personal information. We only share what is 
 - **Our team on Telegram:** New order details, including your name, phone and address, are sent to a private Telegram group of Ring Hut staff so we can process orders quickly.
 - **Email delivery:** Order emails are sent through Cloudflare.
 - **Google:** Only if you choose to sign in with Google.
-- **Analytics and advertising providers:** Google, Meta and Microsoft receive usage data, such as pages viewed, rings added to the cart and order totals, but not your name, phone number or address, through the tools described above.
+- **Analytics and advertising providers:** Google, Meta and Microsoft receive usage data, such as pages viewed, rings added to the cart and order totals, through the tools described above. When you place an order, our server also tells Meta about the purchase (order number, rings and total) so we can measure our ads. With it we send your first name, phone number, email (if given) and district only in a one-way scrambled form (a SHA-256 hash) that Meta can match to a Facebook account but cannot read; your address and note are never sent.
 - **Legal Compliance:** We may disclose your information if required to do so by law, or to protect the rights and safety of Ringhut, our customers, or others.
 
 ## 4. Cookies and Browser Storage

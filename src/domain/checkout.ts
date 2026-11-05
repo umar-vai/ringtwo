@@ -8,7 +8,7 @@ export type Customer = {
   districtCode: DistrictCode;
   address: string;
   note: string;
-  /** Optional; used only for order status emails. */
+  /** Optional; for order status emails, and sent to Meta only as a hash. */
   email?: string;
 };
 

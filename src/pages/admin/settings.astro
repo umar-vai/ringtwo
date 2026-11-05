@@ -9,8 +9,10 @@ import {
   ANNOUNCE_LIMITS,
   getAnalytics,
   getAnnouncements,
+  getSetting,
   saveAnalyticsField,
   saveAnnouncements,
+  saveMetaTestCode,
   type AnalyticsKey,
 } from '../../server/site-settings';
 import { chooseTelegramChat, findTelegramChats, sendTelegram, telegramStatus, type TelegramChat } from '../../server/notify';
@@ -48,6 +50,9 @@ if (Astro.request.method === 'POST') {
     const problem = await saveAnnouncements(env.DB, String(form.get('messages') ?? ''));
     if (problem) error = problem;
     else return Astro.redirect('/admin/settings?saved=1', 303);
+  } else if (action === 'meta-test') {
+    if (await saveMetaTestCode(env.DB, String(form.get('code') ?? ''))) return Astro.redirect('/admin/settings?saved=1#capi', 303);
+    error = 'The test event code looks like TEST12345. Copy it from Events Manager, Test events.';
   } else if (action === 'analytics') {
     const bad: string[] = [];
     for (const key of Object.keys(ANALYTICS_FIELDS) as AnalyticsKey[]) {
@@ -78,12 +83,16 @@ if (Astro.request.method === 'POST') {
       : 'Could not send. Connect Telegram first.';
   }
 }
-const [zones, tg, analytics, announcements] = await Promise.all([
+const [zones, tg, analytics, announcements, metaTestCode] = await Promise.all([
   shippingZones(env.DB),
   telegramStatus(env, env.DB),
   getAnalytics(env.DB),
   getAnnouncements(env.DB),
+  getSetting(env.DB, 'meta_test_event_code'),
 ]);
+// Only whether the secret exists; its value is never shown.
+const capiToken = Boolean((env as unknown as { META_CAPI_TOKEN?: string }).META_CAPI_TOKEN);
+const capiLive = capiToken && Boolean(analytics.meta_pixel_id) && (env.ENVIRONMENT === 'production' || Boolean(metaTestCode));
 ---
 
 <Admin title="Settings">
@@ -141,6 +150,33 @@ const [zones, tg, analytics, announcements] = await Promise.all([
       These load only on the live shop, never in the admin. Leave a box empty to turn that tool off. For Search Console, choose the
       "HTML tag" method and paste the whole tag here.
     </p>
+    <button class="button" type="submit">Save</button>
+  </form>
+
+  <form method="post" class="card" id="capi">
+    <input type="hidden" name="action" value="meta-test" />
+    <h2 class="label">Meta Conversions API</h2>
+    <p>
+      Status:
+      {capiLive ? (
+        <span class="pill pill--good">{metaTestCode ? 'on, test mode' : 'on'}</span>
+      ) : (
+        <span class="pill pill--warn">off</span>
+      )}
+    </p>
+    <ul class="checks">
+      <li>{capiToken ? '✓' : '✗'} Access token saved as a Cloudflare secret</li>
+      <li>{analytics.meta_pixel_id ? '✓' : '✗'} Meta Pixel ID filled in above</li>
+    </ul>
+    <p class="muted">
+      Each order is also sent to Meta from the server, so ads keep learning when a browser blocks the Pixel. Name, phone and email
+      leave only as hashes. The browser and server events share the order number, so Meta counts each order once.
+    </p>
+    <label>
+      Test event code (optional)
+      <input name="code" value={metaTestCode ?? ''} placeholder="TEST12345" autocomplete="off" />
+    </label>
+    <p class="muted">While a test code is saved, orders show in Events Manager under Test events and do not count as sales. Empty it after testing.</p>
     <button class="button" type="submit">Save</button>
   </form>
 
@@ -235,6 +271,10 @@ const [zones, tg, analytics, announcements] = await Promise.all([
     font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .checks {
+    display: grid;
+    gap: var(--space-1);
   }
   .row {
     display: flex;
