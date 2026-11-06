@@ -43,6 +43,15 @@ node scripts/import-qa-catalog.mjs load --remote --env staging
 
 `/admin` (orders, products, stock, delivery fees). Locally it opens without sign-in when `.dev.vars` has `ADMIN_DEV_BYPASS=1`. Elsewhere it requires Cloudflare Access: set `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ADMIN_EMAILS` in the wrangler config.
 
+## Deploying from GitHub
+
+No laptop is needed. GitHub Actions does it with two repository secrets (Settings → Secrets and variables → Actions): `CLOUDFLARE_API_TOKEN` (a Cloudflare API token from the "Edit Cloudflare Workers" template plus D1 Edit) and `CLOUDFLARE_ACCOUNT_ID`.
+
+- **Preview:** every push to `main` that passes the checks (types, tests, build) is deployed to https://preview.ringhutbd.com, migrations first. Workflow `.github/workflows/ci.yml`.
+- **Production:** only by hand. Actions → **Deploy production** → Run workflow, type `deploy production`. It runs the checks again, applies production migrations, deploys, and checks the admin still asks for sign in. Workflow `.github/workflows/deploy-production.yml`. Check the change on preview first.
+
+Cloudflare secrets (`wrangler secret put …`) are never in GitHub; set them from a computer logged in to Cloudflare. The manual commands below still work.
+
 ## Staging
 
 Staging is at https://preview.ringhutbd.com (admin: https://admin.ringhutbd.com). `env.staging` in `wrangler.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.
