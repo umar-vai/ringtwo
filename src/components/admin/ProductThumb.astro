@@ -1,0 +1,67 @@
+---
+import { imgUrl } from '../../lib/img';
+
+// A product photo in admin tables. On a computer, pointing at it shows a large copy.
+interface Props {
+  image: string | null;
+  href: string;
+}
+const { image, href } = Astro.props;
+---
+
+{
+  image ? (
+    <a class="thumb" href={href} tabindex="-1" aria-hidden="true">
+      <img src={imgUrl(image, 400)} alt="" width="300" height="400" loading="lazy" />
+      <img class="thumb__big" src={imgUrl(image, 800)} alt="" width="300" height="400" loading="lazy" />
+    </a>
+  ) : (
+    <span class="thumb__none">No photo</span>
+  )
+}
+
+<style>
+  /* The product photos are 3:4, so the thumbnail keeps that shape and shows
+     the whole ring. On a computer, pointing at it shows a large copy. */
+  .thumb {
+    position: relative;
+    display: block;
+  }
+  .thumb img {
+    display: block;
+    width: 4.5rem;
+    max-width: none;
+    aspect-ratio: 3 / 4;
+    object-fit: contain;
+    border-radius: var(--radius-md);
+    background: var(--color-photo);
+  }
+  .thumb__none {
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    aspect-ratio: 3 / 4;
+    border: 1px dashed var(--color-line);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+  .thumb .thumb__big {
+    display: none;
+  }
+  @media (hover: hover) and (min-width: 48rem) {
+    .thumb:hover .thumb__big {
+      /* Fixed, so the scrolling table around it cannot clip it. */
+      display: block;
+      position: fixed;
+      top: 50%;
+      right: var(--space-6);
+      z-index: 50;
+      width: 20rem;
+      pointer-events: none;
+      transform: translateY(-50%);
+      box-shadow: 0 20px 60px rgb(0 0 0 / 0.6);
+      border: 1px solid var(--color-line);
+    }
+  }
+</style>

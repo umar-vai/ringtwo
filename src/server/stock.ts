@@ -16,15 +16,30 @@ export type StockRow = {
   sku: string;
   size: string | null;
   stock: number;
+  image: string | null;
 };
 
-export type StockSort = 'product' | 'sku' | 'stock';
-const SORT_SQL: Record<StockSort, string> = { product: 'p.title COLLATE NOCASE', sku: 'v.sku', stock: 'v.stock' };
+export type StockSort = 'product' | 'sku' | 'stock' | 'size';
+// Sizes sort by their number ("US 7" before "US 10"); Free Size and One size come first.
+const SIZE_NUMBER = "CAST(REPLACE(COALESCE(v.ring_size, ''), 'US ', '') AS REAL)";
+const SORT_SQL: Record<StockSort, string> = { product: 'p.title COLLATE NOCASE', sku: 'v.sku', stock: 'v.stock', size: SIZE_NUMBER };
+
+/** Every size label still sold, in size order, for the size picker. */
+export async function stockSizes(db: D1Database): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT DISTINCT v.ring_size AS size FROM variants v JOIN products p ON p.id = v.product_id
+       WHERE v.retired = 0 AND p.status != 'archived' AND v.ring_size IS NOT NULL
+       ORDER BY ${SIZE_NUMBER}, v.ring_size`,
+    )
+    .all<{ size: string }>();
+  return results.map((r) => r.size);
+}
 
 /** Every size that is still sold, with its product. Draft and active products both. */
 export async function stockSheet(
   db: D1Database,
-  opts: { q?: string; category?: string; only?: 'all' | 'zero' | 'active'; sort?: StockSort; dir?: 'asc' | 'desc' } = {},
+  opts: { q?: string; category?: string; size?: string; only?: 'all' | 'zero' | 'active'; sort?: StockSort; dir?: 'asc' | 'desc' } = {},
 ): Promise<StockRow[]> {
   const where = ['v.retired = 0', "p.status != 'archived'"];
   const binds: unknown[] = [];
@@ -36,11 +51,16 @@ export async function stockSheet(
     where.push('p.id IN (SELECT product_id FROM product_categories WHERE category_id = ?)');
     binds.push(opts.category);
   }
+  if (opts.size) {
+    where.push('v.ring_size = ?');
+    binds.push(opts.size);
+  }
   if (opts.only === 'zero') where.push('v.stock = 0');
   if (opts.only === 'active') where.push("p.status = 'active'");
   const { results } = await db
     .prepare(
-      `SELECT v.id AS variantId, p.id AS productId, p.title, p.status, v.sku, v.ring_size AS size, v.stock
+      `SELECT v.id AS variantId, p.id AS productId, p.title, p.status, v.sku, v.ring_size AS size, v.stock,
+              (SELECT r2_key FROM product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image
        FROM variants v JOIN products p ON p.id = v.product_id
        WHERE ${where.join(' AND ')} ORDER BY ${SORT_SQL[opts.sort ?? 'product']} ${opts.dir === 'desc' ? 'DESC' : 'ASC'}, p.title COLLATE NOCASE, v.position`,
     )

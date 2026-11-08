@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { listOrders, listProductsAdmin } from '../src/server/admin';
-import { applyStockCounts, checkStockCsv, parseCsv, stockCsv, stockSheet } from '../src/server/stock';
+import { applyStockCounts, checkStockCsv, parseCsv, stockCsv, stockSheet, stockSizes } from '../src/server/stock';
 import { createOrder } from '../src/server/orders';
 
 const db = env.DB;
@@ -77,6 +77,14 @@ describe('batch stock', () => {
     const rows = await stockSheet(db, { q: 'ST-US', sort: 'sku', dir: 'desc' });
     expect(rows.map((r) => r.sku)).toEqual(['ST-US8', 'ST-US7']);
     expect((await stockSheet(db, { q: 'Stock Test', only: 'zero' })).map((r) => r.sku)).toEqual(['ST-US7']);
+    expect((await stockSheet(db, { q: 'Stock Test', size: 'US 8' })).map((r) => r.sku)).toEqual(['ST-US8']);
+  });
+
+  it('sorts sizes by number and lists them for the size picker', async () => {
+    await db.prepare("INSERT OR IGNORE INTO variants (id, product_id, sku, ring_size, price_minor, stock, position) VALUES ('sv3','sp1','ST-US10','US 10',300000,1,2)").run();
+    expect((await stockSheet(db, { q: 'Stock Test', sort: 'size' })).map((r) => r.size)).toEqual(['US 7', 'US 8', 'US 10']);
+    const sizes = await stockSizes(db);
+    expect(sizes.indexOf('US 8')).toBeLessThan(sizes.indexOf('US 10'));
   });
 });
 

@@ -1,9 +1,10 @@
 ---
 import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
+import ProductThumb from '../../components/admin/ProductThumb.astro';
 import SortTh from '../../components/admin/SortTh.astro';
 import { listCategoriesAdmin } from '../../server/admin';
-import { applyStockCounts, checkStockCsv, stockSheet, STOCK_MAX, type CsvCheck, type StockSort } from '../../server/stock';
+import { applyStockCounts, checkStockCsv, stockSheet, stockSizes, STOCK_MAX, type CsvCheck, type StockSort } from '../../server/stock';
 
 // Stock for many sizes at once: type the counted numbers in the table, or
 // download the file, change it in Excel and upload it back.
@@ -54,9 +55,14 @@ const category = p.get('category') ?? '';
 const onlyRaw = p.get('only');
 const only = onlyRaw === 'zero' || onlyRaw === 'active' ? onlyRaw : 'all';
 const sortRaw = p.get('sort');
-const sort: StockSort = sortRaw === 'sku' || sortRaw === 'stock' ? sortRaw : 'product';
+const sort: StockSort = sortRaw === 'sku' || sortRaw === 'stock' || sortRaw === 'size' ? sortRaw : 'product';
+const size = p.get('size') ?? '';
 const dir = p.get('dir') === 'desc' ? 'desc' : 'asc';
-const [rows, categories] = await Promise.all([stockSheet(env.DB, { q, category: category || undefined, only, sort, dir }), listCategoriesAdmin(env.DB)]);
+const [rows, categories, sizes] = await Promise.all([
+  stockSheet(env.DB, { q, category: category || undefined, size: size || undefined, only, sort, dir }),
+  listCategoriesAdmin(env.DB),
+  stockSizes(env.DB),
+]);
 const total = rows.reduce((n, r) => n + r.stock, 0);
 const keep = (extra: Record<string, string>) => {
   const u = new URLSearchParams(p);
@@ -138,10 +144,15 @@ const keep = (extra: Record<string, string>) => {
       <option value="">All categories</option>
       {categories.map((c) => <option value={c.id} selected={c.id === category}>{c.name}</option>)}
     </select>
+    <select name="size" aria-label="Size">
+      <option value="">All sizes</option>
+      {sizes.map((s) => <option value={s} selected={s === size}>{s}</option>)}
+    </select>
     <button class="button button--ghost" type="submit">Search</button>
+    {(q || category || size) && <a href="/admin/stock">Clear</a>}
   </form>
   <nav class="tabs" aria-label="Show">
-    <a href={keep({ only: 'all' })} aria-current={only === 'all' ? 'true' : undefined}>All sizes</a>
+    <a href={keep({ only: 'all' })} aria-current={only === 'all' ? 'true' : undefined}>All</a>
     <a href={keep({ only: 'active' })} aria-current={only === 'active' ? 'true' : undefined}>On sale only</a>
     <a href={keep({ only: 'zero' })} aria-current={only === 'zero' ? 'true' : undefined}>Out of stock</a>
   </nav>
@@ -156,8 +167,9 @@ const keep = (extra: Record<string, string>) => {
       <table>
         <thead>
           <tr>
+            <th></th>
             <SortTh label="Product" col="product" sort={sort} dir={dir} />
-            <th>Size</th>
+            <SortTh label="Size" col="size" sort={sort} dir={dir} />
             <SortTh label="SKU" col="sku" sort={sort} dir={dir} />
             <SortTh label="Stock" col="stock" sort={sort} dir={dir} />
           </tr>
@@ -167,6 +179,7 @@ const keep = (extra: Record<string, string>) => {
             rows.length ? (
               rows.map((r) => (
                 <tr>
+                  <td><ProductThumb image={r.image} href={`/admin/products/${r.productId}`} /></td>
                   <td>
                     <a href={`/admin/products/${r.productId}`}>{r.title}</a>
                     {r.status !== 'active' && <span class="pill pill--warn">{r.status}</span>}
@@ -180,7 +193,7 @@ const keep = (extra: Record<string, string>) => {
                 </tr>
               ))
             ) : (
-              <tr><td colspan="4" class="muted">No sizes match.</td></tr>
+              <tr><td colspan="5" class="muted">No sizes match.</td></tr>
             )
           }
         </tbody>
