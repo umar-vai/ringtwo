@@ -26,7 +26,9 @@ const related = primary
 const available = product.variants.filter((v) => v.inStock);
 const sized = product.variants.length > 1 || Boolean(product.variants[0]?.ringSize);
 // Preselect only when there is a single choice; otherwise make the shopper pick.
-const preselected = available.length === 1 ? available[0] : undefined;
+// A ?size=US 10 link (from the Meta catalog) opens with that size chosen.
+const wanted = Astro.url.searchParams.get('size');
+const preselected = available.length === 1 ? available[0] : available.find((v) => wanted && v.ringSize === wanted);
 const onSale = product.compareAtMinor !== null && product.compareAtMinor > product.minPriceMinor;
 const priceLabel = product.minPriceMinor === product.maxPriceMinor ? formatBdt(product.minPriceMinor) : `From ${formatBdt(product.minPriceMinor)}`;
 const image = product.images[0];

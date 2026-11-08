@@ -52,6 +52,10 @@ No laptop is needed. GitHub Actions does it with two repository secrets (Setting
 
 Cloudflare secrets (`wrangler secret put …`) are never in GitHub; set them from a computer logged in to Cloudflare. The manual commands below still work.
 
+## Meta catalog feed
+
+`https://ringhutbd.com/feed/meta.xml` lists every size of every active ring (id = size id, the same id the Pixel sends), with price and stock. In Commerce Manager add it as a scheduled feed, hourly. It cannot be edited by hand; change products in the admin and the feed follows.
+
 ## Staging
 
 Staging is at https://preview.ringhutbd.com (admin: https://admin.ringhutbd.com). `env.staging` in `wrangler.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.
