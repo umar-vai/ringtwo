@@ -2,6 +2,7 @@ import { handle } from '@astrojs/cloudflare/handler';
 import { api } from './api';
 import { accessEmail, notStaffResponse, staffEmail } from './server/auth';
 import { isLegacySpamPath } from './lib/legacy-paths';
+import { withEdgeCache } from './server/edge-cache';
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -64,10 +65,14 @@ export default {
       return Response.redirect(new URL('/admin/dashboard', url).href, 302);
     }
 
-    const response =
+    // Public pages and photos go through the edge cache. This sits after the
+    // lock check above, so a locked site is never served from cache to a
+    // visitor who has not signed in. Admin pages are no-store and never cached.
+    const response = await withEdgeCache(request, ctx, async () =>
       url.pathname.startsWith('/api/') || url.pathname.startsWith('/img/')
-        ? await api.fetch(request, env, ctx)
-        : await handle(request, env, ctx);
+        ? api.fetch(request, env, ctx)
+        : handle(request, env, ctx),
+    );
 
     // Only the real shop may be indexed; the open test shop never is.
     const hidden = locked || env.ENVIRONMENT !== 'production';

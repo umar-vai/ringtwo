@@ -98,3 +98,7 @@ test/         Vitest tests, run inside workerd
 - An order is one D1 batch (one transaction). Stock has `CHECK (stock >= 0)`, so an order that would oversell fails as a whole.
 - Every checkout carries an `Idempotency-Key`. Submitting twice returns the same order.
 - Customer name, phone and address are encrypted with AES-GCM (`CUSTOMER_DATA_KEY`). The phone is also stored as an HMAC for lookup.
+
+## Caching
+
+Public pages and `/img/*` photos go through the Cloudflare edge cache (`src/server/edge-cache.ts`, used in `src/worker.ts`). A page is cached only if it answers 200, sets no cookie and has `s-maxage` in its `Cache-Control`. Ad click ids (`fbclid`, `utm_*`, `gclid`) are ignored in the cache key. Responses carry `X-Edge-Cache: HIT` or `MISS`. Admin, checkout, account and `/api/me` are `no-store` and never cached. The Cache API does not run on `workers.dev`, only on the real domains.
