@@ -5,14 +5,36 @@ import Admin from '../../../layouts/Admin.astro';
 import { formatBdt } from '../../../domain/money';
 import { DISTRICTS } from '../../../domain/bd';
 import { ORDER_STATUSES } from '../../../db/schema';
-import { findOrders, listOrders } from '../../../server/admin';
-import { normalizeBdMobile } from '../../../domain/bd';
+import SortTh from '../../../components/admin/SortTh.astro';
+import { findOrders, listOrders, type OrderSort } from '../../../server/admin';
+import { isDistrictCode, normalizeBdMobile } from '../../../domain/bd';
 import { hmacHex } from '../../../domain/crypto';
 
 const raw = Astro.url.searchParams.get('status') ?? 'pending';
 const status = (ORDER_STATUSES as readonly string[]).includes(raw) ? (raw as (typeof ORDER_STATUSES)[number]) : '';
 const page = Math.max(1, Number(Astro.url.searchParams.get('page')) || 1);
-const { orders, counts } = await listOrders(env.DB, status, page);
+const sp = Astro.url.searchParams;
+const SORTS: OrderSort[] = ['date', 'total', 'items', 'district'];
+const sort = SORTS.includes(sp.get('sort') as OrderSort) ? (sp.get('sort') as OrderSort) : 'date';
+const dir = sp.get('dir') === 'asc' ? 'asc' : 'desc';
+const from = sp.get('from') ?? '';
+const to = sp.get('to') ?? '';
+const districtRaw = sp.get('district') ?? '';
+const district = isDistrictCode(districtRaw) ? districtRaw : undefined;
+const SOURCES = { website: 'Website', whatsapp: 'WhatsApp', messenger: 'Messenger', direct: 'Direct', 'old site': 'Old site' } as const;
+const sourceRaw = sp.get('source') ?? '';
+const source = sourceRaw in SOURCES ? sourceRaw : undefined;
+const { orders, counts, per } = await listOrders(env.DB, status, page, { sort, dir, from, to, district, source });
+const filtered = Boolean(from || to || district || source);
+// Links that keep every filter and change one thing.
+const link = (extra: Record<string, string>, drop: string[] = []) => {
+  const u = new URLSearchParams(sp);
+  u.delete('q');
+  for (const d of drop) u.delete(d);
+  for (const [k, v] of Object.entries(extra)) u.set(k, v);
+  return `?${u}`;
+};
+const districtList = Object.entries(DISTRICTS).sort((a, b) => a[1].localeCompare(b[1]));
 const q = Astro.url.searchParams.get('q')?.trim().slice(0, 30) ?? '';
 const phone = q ? normalizeBdMobile(q) : null;
 const found = q ? await findOrders(env.DB, q, phone ? await hmacHex(env.PHONE_HASH_SECRET, phone) : null) : null;
@@ -45,16 +67,46 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
     )
   }
   <nav class="tabs" aria-label="Filter by status">
-    {ORDER_STATUSES.map((s) => <a href={`?status=${s}`} aria-current={s === status ? 'true' : undefined}>{s} ({counts[s] ?? 0})</a>)}
-    <a href="?status=all" aria-current={status === '' ? 'true' : undefined}>all</a>
+    {ORDER_STATUSES.map((s) => <a href={link({ status: s }, ['page'])} aria-current={s === status ? 'true' : undefined}>{s} ({counts[s] ?? 0})</a>)}
+    <a href={link({ status: 'all' }, ['page'])} aria-current={status === '' ? 'true' : undefined}>all ({Object.values(counts).reduce((a, b) => a + b, 0)})</a>
   </nav>
+  <form class="filters" method="get">
+    <input type="hidden" name="status" value={status || 'all'} />
+    <input type="hidden" name="sort" value={sort} />
+    <input type="hidden" name="dir" value={dir} />
+    <label>From <input type="date" name="from" value={from} /></label>
+    <label>To <input type="date" name="to" value={to} /></label>
+    <label>
+      District
+      <select name="district">
+        <option value="">All</option>
+        {districtList.map(([code, name]) => <option value={code} selected={code === district}>{name}</option>)}
+      </select>
+    </label>
+    <label>
+      From where
+      <select name="source">
+        <option value="">All</option>
+        {Object.entries(SOURCES).map(([k, v]) => <option value={k} selected={k === source}>{v}</option>)}
+      </select>
+    </label>
+    <button class="button button--ghost" type="submit">Filter</button>
+    {filtered && <a href={`?status=${status || 'all'}`}>Clear</a>}
+  </form>
 
   {
     orders.length ? (
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Order</th><th>Placed (Dhaka time)</th><th>District</th><th>Items</th><th>Total</th><th>Status</th></tr>
+            <tr>
+              <th>Order</th>
+              <SortTh label="Placed (Dhaka time)" col="date" sort={sort} dir={dir} first="desc" />
+              <SortTh label="District" col="district" sort={sort} dir={dir} />
+              <SortTh label="Items" col="items" sort={sort} dir={dir} first="desc" />
+              <SortTh label="Total" col="total" sort={sort} dir={dir} first="desc" />
+              <th>Status</th>
+            </tr>
           </thead>
           <tbody>
             {orders.map((o) => (
@@ -74,7 +126,10 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
       <p class="muted">No orders here.</p>
     )
   }
-  {orders.length === 30 && <a href={`?status=${status || 'all'}&page=${page + 1}`}>Next page</a>}
+  <nav class="pages" aria-label="Pages">
+    {page > 1 && <a href={link({ page: String(page - 1) })}>← Previous page</a>}
+    {orders.length === per && <a href={link({ page: String(page + 1) })}>Next page →</a>}
+  </nav>
 </Admin>
 
 <style>
@@ -94,6 +149,20 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
   .search input {
     flex: 1;
     max-width: 24rem;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3);
+  }
+  .filters label {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .pages {
+    display: flex;
+    gap: var(--space-4);
   }
   .found li {
     padding-block: var(--space-1);

@@ -213,12 +213,21 @@ export type CustomerRow = {
  * Customers are grouped by phone number (its HMAC). Name and phone come from
  * their latest order, decrypted only for the rows shown.
  */
+export type CustomerSort = 'recent' | 'spent' | 'orders' | 'first' | 'cancelled';
+
 export async function customers(
   db: D1Database,
   key: string | undefined,
-  opts: { phoneHash?: string | null; sort?: 'recent' | 'spent' | 'orders'; limit?: number } = {},
+  opts: { phoneHash?: string | null; sort?: CustomerSort; dir?: 'asc' | 'desc'; limit?: number } = {},
 ): Promise<CustomerRow[]> {
-  const order = opts.sort === 'spent' ? 'spent DESC' : opts.sort === 'orders' ? 'booked DESC, spent DESC' : 'lastOrder DESC';
+  const d = opts.dir === 'asc' ? 'ASC' : 'DESC';
+  const order = {
+    recent: `lastOrder ${d}`,
+    spent: `spent ${d}`,
+    orders: `booked ${d}, spent DESC`,
+    first: `firstOrder ${d}`,
+    cancelled: `cancelled ${d}, lastOrder DESC`,
+  }[opts.sort ?? 'recent'];
   const { results } = await db
     .prepare(
       `SELECT o.phone_hash AS phoneHash, COUNT(*) AS orders,

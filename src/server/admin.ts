@@ -6,22 +6,60 @@ import { isShopSize } from '../domain/sizes';
 // Admin reads and writes. Every stock change writes a stock_movements row
 // with the staff email, so there is always a record of who changed what.
 
-export async function listOrders(db: D1Database, status: OrderStatus | '' = '', page = 1) {
+export type OrderSort = 'date' | 'total' | 'items' | 'district';
+const ORDER_SORT: Record<OrderSort, string> = { date: 'created_at', total: 'total_minor', items: 'items', district: 'district_code' };
+export type OrderFilters = {
+  sort?: OrderSort;
+  dir?: 'asc' | 'desc';
+  /** Days in Dhaka time, YYYY-MM-DD, both included. */
+  from?: string;
+  to?: string;
+  district?: DistrictCode;
+  source?: string;
+};
+
+/** A Dhaka calendar day as the UTC timestamp where it starts. */
+const dhakaDayStart = (day: string) => new Date(`${day}T00:00:00+06:00`).toISOString();
+const isDay = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
+
+export async function listOrders(db: D1Database, status: OrderStatus | '' = '', page = 1, f: OrderFilters = {}) {
   const per = 30;
-  const where = status ? 'WHERE status = ?' : '';
-  const binds = status ? [status] : [];
+  const where: string[] = [];
+  const binds: unknown[] = [];
+  if (isDay(f.from)) {
+    where.push('created_at >= ?');
+    binds.push(dhakaDayStart(f.from));
+  }
+  if (isDay(f.to)) {
+    where.push('created_at < ?');
+    binds.push(new Date(Date.parse(dhakaDayStart(f.to)) + 86_400_000).toISOString());
+  }
+  if (f.district) {
+    where.push('district_code = ?');
+    binds.push(f.district);
+  }
+  if (f.source) {
+    where.push('source = ?');
+    binds.push(f.source);
+  }
+  const listWhere = status ? [...where, 'status = ?'] : where;
+  const listBinds = status ? [...binds, status] : binds;
+  const sql = (w: string[]) => (w.length ? `WHERE ${w.join(' AND ')}` : '');
+  const order = `${ORDER_SORT[f.sort ?? 'date']} ${f.dir === 'asc' ? 'ASC' : 'DESC'}${f.sort && f.sort !== 'date' ? ', created_at DESC' : ''}`;
   const { results } = await db
     .prepare(
-      `SELECT id, reference, status, source, total_minor AS totalMinor, district_code AS districtCode, created_at AS createdAt,
-              (SELECT SUM(quantity) FROM all_order_lines l WHERE l.order_id = o.id) AS items
-       FROM all_orders o ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      `SELECT id, reference, status, source, total_minor AS totalMinor, district_code AS districtCode, created_at AS createdAt, items
+       FROM (SELECT o.*, (SELECT SUM(quantity) FROM all_order_lines l WHERE l.order_id = o.id) AS items FROM all_orders o ${sql(listWhere)})
+       ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
-    .bind(...binds, per, (page - 1) * per)
+    .bind(...listBinds, per, (page - 1) * per)
     .all<{ id: string; reference: string; status: OrderStatus; source: string; totalMinor: number; districtCode: DistrictCode; createdAt: string; items: number }>();
+  // Counts per status follow the other filters, so the tabs match the list.
   const counts = await db
-    .prepare('SELECT status, COUNT(*) AS n FROM all_orders GROUP BY status')
+    .prepare(`SELECT status, COUNT(*) AS n FROM all_orders ${sql(where)} GROUP BY status`)
+    .bind(...binds)
     .all<{ status: OrderStatus; n: number }>();
-  return { orders: results, counts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])) as Record<string, number> };
+  return { orders: results, per, counts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])) as Record<string, number> };
 }
 
 export async function getOrder(db: D1Database, reference: string, customerKey: string | undefined) {
@@ -64,12 +102,25 @@ export async function getOrder(db: D1Database, reference: string, customerKey: s
   return { ...rest, oldSite: order.source === 'old site', district: DISTRICTS[order.districtCode] ?? '', customer, lines: lines.results, events: events.results };
 }
 
-export async function listProductsAdmin(db: D1Database, opts: { q?: string; filter?: 'all' | 'no-stock' | 'draft'; category?: string } = {}) {
+export type ProductSort = 'newest' | 'title' | 'price' | 'sizes' | 'stock' | 'status';
+const PRODUCT_SORT: Record<ProductSort, string> = {
+  newest: 'p.published_at',
+  title: 'p.title COLLATE NOCASE',
+  price: 'p.min_price_minor',
+  sizes: 'sizes',
+  stock: 'stock',
+  status: 'p.status',
+};
+
+export async function listProductsAdmin(
+  db: D1Database,
+  opts: { q?: string; filter?: 'all' | 'no-stock' | 'draft'; category?: string; sort?: ProductSort; dir?: 'asc' | 'desc' } = {},
+) {
   const where: string[] = [];
   const binds: unknown[] = [];
   if (opts.q) {
-    where.push('(p.title LIKE ? OR p.slug LIKE ?)');
-    binds.push(`%${opts.q}%`, `%${opts.q}%`);
+    where.push('(p.title LIKE ? OR p.slug LIKE ? OR p.id IN (SELECT product_id FROM variants WHERE sku LIKE ?))');
+    binds.push(`%${opts.q}%`, `%${opts.q}%`, `%${opts.q}%`);
   }
   if (opts.category) {
     where.push('p.id IN (SELECT product_id FROM product_categories WHERE category_id = ?)');
@@ -84,7 +135,11 @@ export async function listProductsAdmin(db: D1Database, opts: { q?: string; filt
               (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id AND v.retired = 0) AS sizes,
               (SELECT r2_key FROM product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image
        FROM products p ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-       ORDER BY p.status = 'active' DESC, p.published_at DESC LIMIT 300`,
+       ORDER BY ${
+         opts.sort
+           ? `${PRODUCT_SORT[opts.sort]} ${opts.dir === 'asc' ? 'ASC' : 'DESC'}, p.title COLLATE NOCASE`
+           : "p.status = 'active' DESC, p.published_at DESC"
+       } LIMIT 300`,
     )
     .bind(...binds)
     .all<{ id: string; slug: string; title: string; status: string; featured: number; minPriceMinor: number; inStock: number; stock: number; sizes: number; image: string | null }>();

@@ -3,14 +3,29 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import { formatBdt } from '../../../domain/money';
 import { imgUrl } from '../../../lib/img';
-import { listProductsAdmin } from '../../../server/admin';
+import SortTh from '../../../components/admin/SortTh.astro';
+import { listCategoriesAdmin, listProductsAdmin, type ProductSort } from '../../../server/admin';
 import { ringsLeftToSwitch } from '../../../server/size-switch';
 
-const q = Astro.url.searchParams.get('q')?.trim().slice(0, 60) ?? '';
+const q = Astro.url.searchParams.get('q')?.trim().slice(0, 40) ?? '';
 const raw = Astro.url.searchParams.get('filter');
 const filter = raw === 'no-stock' || raw === 'draft' ? raw : 'all';
 const category = Astro.url.searchParams.get('category') ?? '';
-const [products, toSwitch] = await Promise.all([listProductsAdmin(env.DB, { q, filter, category: category || undefined }), ringsLeftToSwitch(env.DB)]);
+const SORTS: ProductSort[] = ['newest', 'title', 'price', 'sizes', 'stock', 'status'];
+const sortRaw = Astro.url.searchParams.get('sort') as ProductSort | null;
+const sort = sortRaw && SORTS.includes(sortRaw) ? sortRaw : undefined;
+const dir = Astro.url.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
+const [products, toSwitch, categories] = await Promise.all([
+  listProductsAdmin(env.DB, { q, filter, category: category || undefined, sort, dir }),
+  ringsLeftToSwitch(env.DB),
+  listCategoriesAdmin(env.DB),
+]);
+// Tab links keep the search, category and sort.
+const tab = (f: string) => {
+  const u = new URLSearchParams(Astro.url.searchParams);
+  u.set('filter', f);
+  return `?${u}`;
+};
 ---
 
 <Admin title="Products">
@@ -21,18 +36,38 @@ const [products, toSwitch] = await Promise.all([listProductsAdmin(env.DB, { q, f
   {toSwitch > 0 && <a class="notice" href="/admin/sizes"><strong>{toSwitch} rings</strong> still have old Turkish sizes. Move them to US sizes →</a>}
   <form class="search" method="get">
     <input type="hidden" name="filter" value={filter} />
-    <input name="q" value={q} placeholder="Search title or slug" aria-label="Search products" />
+    {sort && <input type="hidden" name="sort" value={sort} />}
+    {sort && <input type="hidden" name="dir" value={dir} />}
+    <input name="q" value={q} placeholder="Search name, link or SKU" aria-label="Search products" />
+    <select name="category" aria-label="Category">
+      <option value="">All categories</option>
+      {categories.map((c) => <option value={c.id} selected={c.id === category}>{c.name}</option>)}
+    </select>
     <button class="button button--ghost" type="submit">Search</button>
   </form>
   <nav class="tabs" aria-label="Filter">
-    <a href={`?filter=all&q=${encodeURIComponent(q)}`} aria-current={filter === 'all' ? 'true' : undefined}>All</a>
-    <a href={`?filter=no-stock&q=${encodeURIComponent(q)}`} aria-current={filter === 'no-stock' ? 'true' : undefined}>Active, no stock</a>
-    <a href={`?filter=draft&q=${encodeURIComponent(q)}`} aria-current={filter === 'draft' ? 'true' : undefined}>Draft</a>
+    <a href={tab('all')} aria-current={filter === 'all' ? 'true' : undefined}>All</a>
+    <a href={tab('no-stock')} aria-current={filter === 'no-stock' ? 'true' : undefined}>Active, no stock</a>
+    <a href={tab('draft')} aria-current={filter === 'draft' ? 'true' : undefined}>Draft</a>
   </nav>
-  <p class="muted">{products.length} products</p>
+  <p class="muted">
+    {products.length} products{products.length === 300 && ', showing the first 300. Search or pick a category to narrow it down'}{' · '}
+    <a href={`?${new URLSearchParams({ ...Object.fromEntries(Astro.url.searchParams), sort: 'newest', dir: sort === 'newest' && dir === 'desc' ? 'asc' : 'desc' })}`}>
+      {sort === 'newest' && dir === 'desc' ? 'Oldest first' : 'Newest first'}
+    </a>
+  </p>
   <div class="table-wrap">
     <table>
-      <thead><tr><th></th><th>Product</th><th>Status</th><th>From</th><th>Sizes</th><th>Stock</th></tr></thead>
+      <thead>
+        <tr>
+          <th></th>
+          <SortTh label="Product" col="title" sort={sort ?? ''} dir={dir} />
+          <SortTh label="Status" col="status" sort={sort ?? ''} dir={dir} />
+          <SortTh label="From" col="price" sort={sort ?? ''} dir={dir} />
+          <SortTh label="Sizes" col="sizes" sort={sort ?? ''} dir={dir} first="desc" />
+          <SortTh label="Stock" col="stock" sort={sort ?? ''} dir={dir} />
+        </tr>
+      </thead>
       <tbody>
         {
           products.map((p) => (

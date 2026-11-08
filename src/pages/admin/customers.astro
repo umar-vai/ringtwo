@@ -4,16 +4,20 @@ import Admin from '../../layouts/Admin.astro';
 import { normalizeBdMobile } from '../../domain/bd';
 import { hmacHex } from '../../domain/crypto';
 import { formatBdt } from '../../domain/money';
-import { customers } from '../../server/dashboard';
+import SortTh from '../../components/admin/SortTh.astro';
+import { customers, type CustomerSort } from '../../server/dashboard';
 
 // Customers are recognised by phone number. Names and phones are decrypted
 // only for the rows on this page.
 const raw = Astro.url.searchParams.get('sort');
-const sort = raw === 'spent' || raw === 'orders' ? raw : 'recent';
+const SORTS: CustomerSort[] = ['recent', 'spent', 'orders', 'first', 'cancelled'];
+const sort = SORTS.includes(raw as CustomerSort) ? (raw as CustomerSort) : 'recent';
+const dir = Astro.url.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
 const q = Astro.url.searchParams.get('q')?.trim().slice(0, 20) ?? '';
 const phone = q ? normalizeBdMobile(q) : null;
 const rows = await customers(env.DB, env.CUSTOMER_DATA_KEY, {
   sort,
+  dir,
   phoneHash: phone ? await hmacHex(env.PHONE_HASH_SECRET, phone) : null,
   limit: 100,
 });
@@ -24,19 +28,29 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZon
   <h1>Customers</h1>
   <form class="search" method="get">
     <input type="hidden" name="sort" value={sort} />
+    <input type="hidden" name="dir" value={dir} />
     <input name="q" value={q} placeholder="Customer phone, e.g. 01712345678" aria-label="Find customer by phone" inputmode="tel" />
     <button class="button button--ghost" type="submit">Find</button>
   </form>
   {q && !phone && <p class="pill pill--warn">That does not look like a Bangladeshi mobile number.</p>}
   <nav class="tabs" aria-label="Sort">
-    <a href="?sort=recent" aria-current={sort === 'recent' ? 'true' : undefined}>Recent</a>
-    <a href="?sort=spent" aria-current={sort === 'spent' ? 'true' : undefined}>Top spenders</a>
-    <a href="?sort=orders" aria-current={sort === 'orders' ? 'true' : undefined}>Most orders</a>
+    <a href="?sort=recent" aria-current={sort === 'recent' && dir === 'desc' ? 'true' : undefined}>Recent</a>
+    <a href="?sort=spent" aria-current={sort === 'spent' && dir === 'desc' ? 'true' : undefined}>Top spenders</a>
+    <a href="?sort=orders" aria-current={sort === 'orders' && dir === 'desc' ? 'true' : undefined}>Most orders</a>
+    <a href="?sort=cancelled" aria-current={sort === 'cancelled' && dir === 'desc' ? 'true' : undefined}>Most cancelled</a>
   </nav>
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>Customer</th><th>Phone</th><th>District</th><th>Orders</th><th>Spent</th><th>First order</th><th>Last order</th></tr>
+        <tr>
+          <th>Customer</th>
+          <th>Phone</th>
+          <th>District</th>
+          <SortTh label="Orders" col="orders" sort={sort} dir={dir} first="desc" />
+          <SortTh label="Spent" col="spent" sort={sort} dir={dir} first="desc" />
+          <SortTh label="First order" col="first" sort={sort} dir={dir} first="desc" />
+          <SortTh label="Last order" col="recent" sort={sort} dir={dir} first="desc" />
+        </tr>
       </thead>
       <tbody>
         {
