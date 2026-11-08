@@ -5,7 +5,9 @@
 // the first visitor in a city renders the page, everyone after gets it from
 // the nearby data centre without touching the Worker code or D1.
 
-const TRACKING = /^(utm_.+|fbclid|gclid|gbraid|wbraid|msclkid|ttclid|igshid|_ga|_gl|mc_.+)$/i;
+// Ad click ids, plus the old WordPress shop filters (filter_size=19,20 and the
+// like). This shop ignores them, so they must not make a new cache entry each.
+const TRACKING = /^(utm_.+|fbclid|gclid|gbraid|wbraid|msclkid|ttclid|igshid|_ga|_gl|mc_.+|filter_.+|query_type_.+|orderby)$/i;
 const ORIGINAL_CC = 'x-origin-cache-control';
 
 /** Same page, ignoring ad click ids, so every ad visitor can hit the cache. */

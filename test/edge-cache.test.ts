@@ -21,6 +21,9 @@ describe('edge cache key', () => {
     const b = cacheKey(new URL('https://ringhutbd.com/shop?category=aqeeq'));
     expect(a.url).toBe(b.url);
     expect(cacheKey(new URL('https://ringhutbd.com/shop?category=zircon')).url).not.toBe(b.url);
+    // Old WordPress filter links all share one copy too.
+    const wp = cacheKey(new URL('https://ringhutbd.com/shop?category=aqeeq&filter_size=19,20&query_type_size=or'));
+    expect(wp.url).toBe(b.url);
   });
 });
 
