@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chooseTelegramChat, findTelegramChats, getSetting, notifyNewOrder, sendTelegram } from '../src/server/notify';
+import { chooseTelegramChat, findTelegramChats, getAlertEmail, getSetting, notifyNewOrder, orderAlertEmail, saveAlertEmail, sendTelegram } from '../src/server/notify';
 import { createOrder } from '../src/server/orders';
 
 const db = env.DB;
@@ -107,5 +107,46 @@ describe('telegram alerts', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const anyOrder = await db.prepare('SELECT id FROM orders LIMIT 1').first<{ id: string }>();
     await expect(notifyNewOrder(tgEnv, db, anyOrder?.id ?? 'none')).resolves.toBeUndefined();
+  });
+});
+
+describe('new order email to the owner', () => {
+  it('goes to the shop inbox until changed, and can be turned off', async () => {
+    await db.prepare("DELETE FROM settings WHERE key = 'order_alert_email'").run();
+    expect(await getAlertEmail(db)).toBe('ringhut9@gmail.com');
+    expect(await saveAlertEmail(db, 'not an email')).toBe(false);
+    expect(await saveAlertEmail(db, ' Team@Example.com ')).toBe(true);
+    expect(await getAlertEmail(db)).toBe('team@example.com');
+    expect(await saveAlertEmail(db, '')).toBe(true);
+    expect(await getAlertEmail(db)).toBe('');
+    await db.prepare("DELETE FROM settings WHERE key = 'order_alert_email'").run();
+  });
+
+  it('turns the alert into an email with a plain text copy', () => {
+    const m = orderAlertEmail('🛒 <b>New Order: #RH1</b>\nfrom <b>A &lt;b&gt;</b>\n<a href="https://x.test/o">Open order in admin</a>', 'RH1');
+    expect(m.subject).toBe('[Ring Hut]: New order #RH1');
+    expect(m.html).toContain('<b>New Order: #RH1</b>');
+    expect(m.text).toBe('🛒 New Order: #RH1\nfrom A <b>\nOpen order in admin: https://x.test/o');
+  });
+
+  it('emails each new order, and Telegram being down does not stop the email', async () => {
+    await db.prepare("DELETE FROM settings WHERE key = 'order_alert_email'").run();
+    const r = await createOrder(
+      db,
+      env,
+      { customer: { name: 'Mail Test', phone: '+8801788888888', districtCode: 'BD-13', address: 'Mirpur', note: '' }, lines: [{ variantId: 'nv1', quantity: 1 }] },
+      `notify-mail-${crypto.randomUUID()}`,
+    );
+    if (r.status !== 'created') throw new Error('setup');
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sent: Record<string, unknown>[] = [];
+    const EMAIL = { send: async (m: Record<string, unknown>) => void sent.push(m) };
+    await notifyNewOrder({ ...tgEnv, EMAIL, CUSTOMER_DATA_KEY: env.CUSTOMER_DATA_KEY }, db, r.orderId);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.to).toBe('ringhut9@gmail.com');
+    expect(sent[0]!.subject).toBe(`[Ring Hut]: New order #${r.reference}`);
+    expect(String(sent[0]!.text)).toContain('Mail Test');
+    expect(String(sent[0]!.text)).toContain('Notify Onyx Ring');
   });
 });

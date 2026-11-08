@@ -108,8 +108,8 @@ api.post('/api/orders', async (c) => {
   const result = await createOrder(c.env.DB, c.env, parsed.value, key, { customerId: signedIn?.id });
   switch (result.status) {
     case 'created':
-      // Alert the shop in the background; checkout does not wait for Telegram.
-      c.executionCtx.waitUntil(notifyNewOrder(c.env, c.env.DB, result.orderId));
+      // Alert the shop (Telegram and email) in the background; checkout does not wait.
+      c.executionCtx.waitUntil(notifyNewOrder(c.env as typeof c.env & MailEnv, c.env.DB, result.orderId));
       c.executionCtx.waitUntil(sendOrderEmail(c.env as MailEnv, c.env.DB, result.orderId, 'placed'));
       c.executionCtx.waitUntil(
         sendPurchaseToMeta(

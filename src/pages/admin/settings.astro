@@ -15,7 +15,7 @@ import {
   saveMetaTestCode,
   type AnalyticsKey,
 } from '../../server/site-settings';
-import { chooseTelegramChat, findTelegramChats, sendTelegram, telegramStatus, type TelegramChat } from '../../server/notify';
+import { chooseTelegramChat, findTelegramChats, getAlertEmail, saveAlertEmail, sendAlertEmail, sendTelegram, telegramStatus, type TelegramChat } from '../../server/notify';
 
 let error = '';
 let note = '';
@@ -77,15 +77,24 @@ if (Astro.request.method === 'POST') {
         error = `Could not send: ${String((e as Error).message ?? e).slice(0, 160)}`;
       }
     }
+  } else if (action === 'alert-email') {
+    if (await saveAlertEmail(env.DB, String(form.get('email') ?? ''))) return Astro.redirect('/admin/settings?saved=1#alert-email', 303);
+    error = 'That does not look like an email address.';
+  } else if (action === 'alert-email-test') {
+    const sample = '🛒 <b>New Order: #RHTEST000</b>\nThis is a test. New orders will arrive like this.';
+    note = (await sendAlertEmail(env as unknown as MailEnv, env.DB, sample, 'RHTEST000'))
+      ? `Test email sent to ${await getAlertEmail(env.DB)}. Check the inbox (and spam folder).`
+      : 'Could not send. Save an email address first.';
   } else if (action === 'telegram-test') {
     note = (await sendTelegram(env, env.DB, '🔔 Ring Hut: test alert. Order alerts are working.'))
       ? 'Test message sent.'
       : 'Could not send. Connect Telegram first.';
   }
 }
-const [zones, tg, analytics, announcements, metaTestCode] = await Promise.all([
+const [zones, tg, alertEmail, analytics, announcements, metaTestCode] = await Promise.all([
   shippingZones(env.DB),
   telegramStatus(env, env.DB),
+  getAlertEmail(env.DB),
   getAnalytics(env.DB),
   getAnnouncements(env.DB),
   getSetting(env.DB, 'meta_test_event_code'),
@@ -193,6 +202,22 @@ const capiLive = capiToken && Boolean(analytics.meta_pixel_id) && (env.ENVIRONME
   <section class="card">
     <LegacyImport />
   </section>
+
+  <form method="post" class="card" id="alert-email">
+    <h2 class="label">New order alerts by email</h2>
+    <p>
+      Status: {alertEmail ? <span class="pill">sending to {alertEmail}</span> : <span class="pill pill--warn">off</span>}
+    </p>
+    <p class="muted">Every new order is emailed here, with the same details as the Telegram alert. Leave the box empty and save to stop these emails.</p>
+    <label>
+      Email address
+      <input name="email" type="email" value={alertEmail} placeholder="you@example.com" autocomplete="off" />
+    </label>
+    <div class="row">
+      <button class="button" name="action" value="alert-email" type="submit">Save</button>
+      <button class="button button--ghost" name="action" value="alert-email-test" type="submit" disabled={!alertEmail}>Send test</button>
+    </div>
+  </form>
 
   <section class="card">
     <h2 class="label">New order alerts on Telegram</h2>

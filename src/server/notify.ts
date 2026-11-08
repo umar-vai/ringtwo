@@ -2,6 +2,8 @@ import { DISTRICTS, type DistrictCode } from '../domain/bd';
 import { formatBdt } from '../domain/money';
 import type { Customer } from '../domain/checkout';
 import { openCustomer } from '../domain/crypto';
+import { CONTACT } from '../lib/shop';
+import { mailFrom, type MailEnv } from './mail';
 
 // New-order alerts to the owner's Telegram. The bot token is a Worker secret
 // (TELEGRAM_BOT_TOKEN, set by the owner); the chat id is chosen in the admin
@@ -156,8 +158,53 @@ export function orderAlertText(o: {
     .join('\n');
 }
 
-/** Builds and sends the alert for one order. Never throws: an alert must not break checkout. */
-export async function notifyNewOrder(env: NotifyEnv & { CUSTOMER_DATA_KEY?: string }, db: D1Database, orderId: string) {
+// The owner's inbox for new order emails, like the old WooCommerce "New order"
+// email. Changed in admin Settings; never saved means the shop's contact email,
+// saved empty means off.
+const ALERT_EMAIL_KEY = 'order_alert_email';
+const EMAIL_PATTERN = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+
+export async function getAlertEmail(db: D1Database): Promise<string> {
+  const saved = await getSetting(db, ALERT_EMAIL_KEY);
+  return saved === null ? CONTACT.email : saved;
+}
+
+/** Saves the alert inbox; empty turns the emails off. Returns false if it is not an email address. */
+export async function saveAlertEmail(db: D1Database, raw: string): Promise<boolean> {
+  const value = raw.trim().toLowerCase();
+  if (value && !EMAIL_PATTERN.test(value)) return false;
+  await setSetting(db, ALERT_EMAIL_KEY, value);
+  return true;
+}
+
+/** The same alert as an email: the Telegram HTML kept line by line, plus a plain text copy. */
+export function orderAlertEmail(alertHtml: string, reference: string) {
+  const text = alertHtml
+    .replace(/<a href="([^"]*)">([^<]*)<\/a>/g, '$2: $1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+  const html = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#111"><div style="white-space:pre-line;max-width:600px">${alertHtml}</div></body></html>`;
+  return { subject: `[Ring Hut]: New order #${reference}`, html, text };
+}
+
+/** Sends the alert email to the owner's inbox. Returns false when off or when sending failed. */
+export async function sendAlertEmail(env: MailEnv, db: D1Database, alertHtml: string, reference: string): Promise<boolean> {
+  try {
+    const to = await getAlertEmail(db);
+    if (!env.EMAIL || !to) return false;
+    const mail = orderAlertEmail(alertHtml, reference);
+    await env.EMAIL.send({ to, from: mailFrom(env), subject: mail.subject, html: mail.html, text: mail.text });
+    return true;
+  } catch (err) {
+    console.error('order alert email failed', err);
+    return false;
+  }
+}
+
+/** Builds the alert for one order and sends it to Telegram and the owner's inbox. Never throws: an alert must not break checkout. */
+export async function notifyNewOrder(env: NotifyEnv & MailEnv, db: D1Database, orderId: string) {
   try {
     const order = await db
       .prepare(
@@ -189,7 +236,11 @@ export async function notifyNewOrder(env: NotifyEnv & { CUSTOMER_DATA_KEY?: stri
       customer,
       adminUrl: env.ADMIN_ORIGIN ? `${env.ADMIN_ORIGIN}/admin/orders/${order.reference}` : null,
     });
-    await sendTelegram(env, db, text, true);
+    // Each channel on its own, so one being down does not stop the other.
+    await Promise.all([
+      sendTelegram(env, db, text, true).catch((err) => console.error('telegram notify failed', err)),
+      sendAlertEmail(env, db, text, order.reference),
+    ]);
   } catch (err) {
     console.error('telegram notify failed', err);
   }
