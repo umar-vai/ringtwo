@@ -47,6 +47,12 @@ jobs:
           cache: npm
       - if: env.CLOUDFLARE_API_TOKEN != ''
         run: npm ci
+      # A secret pasted with a stray space or newline breaks wrangler, so trim both.
+      - name: Trim spaces from the Cloudflare secrets
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          echo "CLOUDFLARE_ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+          echo "CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')" >> "$GITHUB_ENV"
       - name: Apply database migrations (preview)
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx wrangler d1 migrations apply DB --env staging --remote
