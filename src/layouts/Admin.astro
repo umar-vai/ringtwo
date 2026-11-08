@@ -23,6 +23,10 @@ const nav = [
 ] as const;
 const current = nav.find((n) => path.startsWith(n.href));
 const flash = Astro.url.searchParams.get('saved');
+// The admin lives on admin.<domain>, whose "/" opens the admin again. Point
+// "View store" at the shop's own address (admin.ringhutbd.com becomes ringhutbd.com).
+const storeUrl = new URL('/', Astro.url);
+storeUrl.hostname = storeUrl.hostname.replace(/^admin\./, '');
 ---
 
 <!doctype html>
@@ -62,7 +66,7 @@ const flash = Astro.url.searchParams.get('saved');
           }
         </nav>
         <div class="admin__side-foot">
-          <a href="/" target="_blank" rel="noopener"><Icon name="store" size={20} /><span>View store</span></a>
+          <a href={storeUrl.href} target="_blank" rel="noopener"><Icon name="store" size={20} /><span>View store</span></a>
           <a href="/cdn-cgi/access/logout"><Icon name="logout" size={20} /><span>Sign out</span></a>
           <p class="admin__who" title={Astro.locals.staff}>{Astro.locals.staff}</p>
         </div>
