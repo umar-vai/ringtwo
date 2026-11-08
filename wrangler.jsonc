@@ -71,9 +71,13 @@
       "name": "ringhut-bd",
       "workers_dev": false,
       "preview_urls": false,
-      // The admin lives only on admin.ringhutbd.com (behind Access). The shop
-      // domain ringhutbd.com is added at launch.
-      "routes": [{ "pattern": "admin.ringhutbd.com", "custom_domain": true }],
+      // The shop is live on ringhutbd.com (www forwards to it). The admin lives
+      // on admin.ringhutbd.com, behind Access.
+      "routes": [
+        { "pattern": "ringhutbd.com", "custom_domain": true },
+        { "pattern": "www.ringhutbd.com", "custom_domain": true },
+        { "pattern": "admin.ringhutbd.com", "custom_domain": true }
+      ],
       "d1_databases": [
         {
           "binding": "DB",
@@ -93,8 +97,8 @@
         "ADMIN_ORIGIN": "https://admin.ringhutbd.com",
         "ACCESS_TEAM_DOMAIN": "teamfahad-commerce.cloudflareaccess.com",
         "ACCESS_AUD": "bd5537fe70073326a7cf574acc48be1b1f39db010172fa7862fbbc6feebe081a",
-        // Turned off at launch, with the owner's go-ahead.
-        "STAGING_LOCK": "1"
+        // Open to the public since launch, with the owner's go-ahead.
+        "STAGING_LOCK": "0"
       }
     }
   }

@@ -65,7 +65,7 @@ Secrets per environment: `npx wrangler secret put CUSTOMER_DATA_KEY --env stagin
 
 ## Production
 
-`env.production`: Worker `ringhut-bd`, D1 `ringhut-prod`, R2 `ringhut-media-prod`. The admin is at https://admin.ringhutbd.com (Cloudflare Access). Until launch `STAGING_LOCK=1` keeps every page private.
+`env.production`: Worker `ringhut-bd`, D1 `ringhut-prod`, R2 `ringhut-media-prod`. The admin is at https://admin.ringhutbd.com (Cloudflare Access). The shop is public (`STAGING_LOCK=0`).
 
 ```bash
 npx wrangler d1 migrations apply DB --remote --env production
@@ -74,7 +74,7 @@ CLOUDFLARE_ENV=production npm run build && npx wrangler deploy
 
 The production `CUSTOMER_DATA_KEY` must be kept in the owner's password manager: without it, customer details on orders cannot be decrypted. Never rotate it without a re-encryption step.
 
-Launch (owner's go-ahead required): add `ringhutbd.com` (and `www`) as custom domains in `env.production.routes`, set `STAGING_LOCK` to `"0"`, deploy.
+Launched on 8 Nov 2026 with the owner's go-ahead: `ringhutbd.com` and `www` are custom domains in `env.production.routes` and `STAGING_LOCK` is `"0"`.
 
 ## Layout
 
