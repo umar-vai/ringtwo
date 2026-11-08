@@ -10,12 +10,14 @@ const customer = { name: 'Rafi', phone: '+8801711111111', districtCode: 'BD-13' 
 describe('status emails', () => {
   it('builds a bilingual email with the order and escapes product names', () => {
     const m = buildStatusEmail('shipped', order, customer);
-    expect(m.subject).toBe('Your order is on the way · Ring Hut #RHTEST123');
-    expect(m.html).toContain('Shipped: #RHTEST123');
+    expect(m.subject).toBe('আপনার অর্ডার পাঠানো হয়েছে · Ring Hut #RHTEST123');
+    expect(m.html).toContain('অর্ডার পাঠানো হয়েছে');
+    expect(m.html).toContain('অর্ডার নম্বর: #RHTEST123');
+    expect(m.html).toContain('ডেলিভারির ঠিকানা');
     expect(m.html).toContain('কুরিয়ারে পাঠানো হয়েছে');
     expect(m.html).toContain('Onyx &lt;Ring&gt;');
     expect(m.html).not.toContain('<Ring>');
-    expect(m.text).toContain('Total (Cash on delivery): Tk 4,570');
+    expect(m.text).toContain('সর্বমোট (ক্যাশ অন ডেলিভারি): Tk 4,570');
   });
 
   it('explains an out of stock cancellation', () => {
@@ -42,7 +44,7 @@ describe('status emails', () => {
     expect(await sendOrderEmail({ EMAIL, CUSTOMER_DATA_KEY: env.CUSTOMER_DATA_KEY }, db, without, 'placed')).toBe('no_email');
     expect(await sendOrderEmail({ EMAIL, CUSTOMER_DATA_KEY: env.CUSTOMER_DATA_KEY }, db, withEmail, 'confirmed')).toBe('sent');
     expect(sent[0]).toMatchObject({ to: 'rafi@example.com', replyTo: 'ringhut9@gmail.com' });
-    expect(String(sent[0]!.subject)).toContain('Your order is confirmed');
+    expect(String(sent[0]!.subject)).toContain('আপনার অর্ডার কনফার্ম হয়েছে');
 
     const failing = { send: async () => { throw new Error('down'); } };
     expect(await sendOrderEmail({ EMAIL: failing, CUSTOMER_DATA_KEY: env.CUSTOMER_DATA_KEY }, db, withEmail, 'delivered')).toBe('failed');

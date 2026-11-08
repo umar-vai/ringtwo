@@ -511,6 +511,15 @@ const google = googleConfigured(env);
           message?: string;
         };
         if (res.ok) {
+          try {
+            // The thank you page reports these products to the ad tools.
+            sessionStorage.setItem(
+              `rh-order-${data.reference}`,
+              JSON.stringify(cart.items().map((i) => ({ item_id: i.variantId, item_name: i.title, item_variant: i.size, price: taka(i.priceMinor), quantity: i.quantity }))),
+            );
+          } catch {
+            // Fine without: the purchase is still counted, just with no product list.
+          }
           cart.clear();
           sessionStorage.removeItem('rh-checkout-key');
           location.href = `/order/confirmed?ref=${encodeURIComponent(data.reference)}&total=${data.totalMinor}`;

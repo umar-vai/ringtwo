@@ -64,13 +64,19 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   const ref = params.get('ref');
   const total = Number(params.get('total'));
   if (ref && /^RH[0-9A-Z]{7}$/.test(ref) && total > 0) {
+    let items: Parameters<typeof track>[1]['items'];
+    try {
+      items = JSON.parse(sessionStorage.getItem(`rh-order-${ref}`) ?? 'null') ?? undefined;
+    } catch {
+      items = undefined;
+    }
     try {
       if (!sessionStorage.getItem(`rh-tracked-${ref}`)) {
-        track('purchase', { transaction_id: ref, value: taka(total) });
+        track('purchase', { transaction_id: ref, value: taka(total), items });
         sessionStorage.setItem(`rh-tracked-${ref}`, '1');
       }
     } catch {
-      track('purchase', { transaction_id: ref, value: taka(total) });
+      track('purchase', { transaction_id: ref, value: taka(total), items });
     }
   }
 </script>

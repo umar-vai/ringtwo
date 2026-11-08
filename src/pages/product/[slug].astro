@@ -593,11 +593,14 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
 
   const box = document.querySelector<HTMLElement>('buy-box');
   if (box) {
-    const prices = [...document.querySelectorAll<HTMLInputElement>('input[name="variant"]')].map((i) => Number(i.dataset.price));
-    track('view_item', {
-      value: taka(Math.min(...prices)),
-      items: [{ item_id: box.dataset.slug!, item_name: box.dataset.title!, price: taka(Math.min(...prices)) }],
-    });
+    // Same ids as add to cart and purchase (the size variant ids), so ad tools can join the steps.
+    const items = [...document.querySelectorAll<HTMLInputElement>('input[name="variant"]')].map((i) => ({
+      item_id: i.value,
+      item_name: box.dataset.title!,
+      item_variant: i.dataset.size ?? null,
+      price: taka(Number(i.dataset.price)),
+    }));
+    if (items.length) track('view_item', { value: Math.min(...items.map((i) => i.price)), items });
   }
 
   // Highlight the chosen size in the size chart popup.
