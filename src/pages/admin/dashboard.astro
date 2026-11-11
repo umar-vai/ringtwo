@@ -10,7 +10,7 @@ import { formatBdt } from '../../domain/money';
 import { DISTRICTS } from '../../domain/bd';
 import { imgUrl } from '../../lib/img';
 import { listOrders } from '../../server/admin';
-import { dashboard, growth, lowStock } from '../../server/dashboard';
+import { dashboard, growth, lowStock, rangeForDays } from '../../server/dashboard';
 import { ringsLeftToSwitch } from '../../server/size-switch';
 
 const RANGES = [
@@ -24,6 +24,16 @@ const asked = Number(Astro.url.searchParams.get('days'));
 const days = RANGES.some((r) => r.days === asked) ? asked : 30;
 const [d, recent, low, toSwitch] = await Promise.all([dashboard(env.DB, days), listOrders(env.DB, '', 1), lowStock(env.DB, 7), ringsLeftToSwitch(env.DB)]);
 const recentOrders = recent.orders.slice(0, 7);
+const receiptRange = rangeForDays(days).current;
+const receiptRows = await env.DB.prepare(
+  `SELECT CASE WHEN i.source='website' THEN 'website' ELSE 'offline' END AS grp,
+          COUNT(*) AS count, COALESCE(SUM(i.total_minor),0) AS amount
+   FROM sales_invoices i JOIN orders o ON o.id=i.order_id
+   WHERE i.issued_at>=? AND i.issued_at<? AND o.status NOT IN ('cancelled','returned')
+   GROUP BY grp`,
+).bind(receiptRange.from, receiptRange.to).all<{ grp: string; count: number; amount: number }>();
+const websiteReceipts = receiptRows.results.find((r) => r.grp === 'website');
+const offlineReceipts = receiptRows.results.find((r) => r.grp === 'offline');
 
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 const compact = (minor: number) => {
@@ -125,6 +135,16 @@ const actions = [
     }
   </section>
   <p class="muted note">Arrows compare with the {period.days} days before. Sales (booked) leaves out cancelled and returned orders.</p>
+
+  <section class="panel" aria-label="Confirmed sales by channel">
+    <div class="panel__head"><h2>Confirmed sales by channel</h2><a href="/admin/receipts" class="panel__link">View invoices</a></div>
+    <div class="receipt-split">
+      <a href="/admin/receipts?tab=website"><span class="muted">Website</span><strong>{websiteReceipts?.count ?? 0} sales</strong><span>{formatBdt(websiteReceipts?.amount ?? 0)}</span></a>
+      <a href="/admin/receipts?tab=offline"><span class="muted">Offline</span><strong>{offlineReceipts?.count ?? 0} sales</strong><span>{formatBdt(offlineReceipts?.amount ?? 0)}</span></a>
+      <div><span class="muted">Total</span><strong>{(websiteReceipts?.count ?? 0) + (offlineReceipts?.count ?? 0)} sales</strong><span>{formatBdt((websiteReceipts?.amount ?? 0) + (offlineReceipts?.amount ?? 0))}</span></div>
+    </div>
+    <p class="muted">Counts invoices issued in the selected period and excludes cancelled or returned orders. Collected cash is tracked separately on each receipt.</p>
+  </section>
 
   <section class="panel chart-panel" data-chart-tabs>
     <div class="panel__head">
@@ -265,6 +285,9 @@ const actions = [
 </script>
 
 <style>
+  .receipt-split { display:grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap:var(--space-3); margin:var(--space-3) 0; }
+  .receipt-split > * { display:grid; gap:var(--space-2); border:1px solid var(--color-line); border-radius:var(--radius-md); padding:var(--space-4); }
+  .receipt-split strong { font-size:var(--text-lg); color:var(--color-text); }
   .dash-head {
     display: flex;
     flex-wrap: wrap;
