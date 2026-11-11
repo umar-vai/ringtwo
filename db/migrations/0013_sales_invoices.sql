@@ -2,11 +2,13 @@
 -- An invoice records a confirmed sale, NOT verified receipt of COD money.
 CREATE TABLE sales_invoices (
   sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-  order_id TEXT NOT NULL UNIQUE REFERENCES orders(id) ON DELETE RESTRICT,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
   source TEXT NOT NULL CHECK(source IN ('website','whatsapp','messenger','direct')),
   total_minor INTEGER NOT NULL CHECK(total_minor >= 0),
   issued_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+--> statement-breakpoint
+CREATE UNIQUE INDEX sales_invoices_order_id_unique ON sales_invoices(order_id);
 --> statement-breakpoint
 CREATE INDEX sales_invoices_issued_idx ON sales_invoices(issued_at);
 --> statement-breakpoint
@@ -73,7 +75,7 @@ BEGIN SELECT RAISE(ABORT,'sales_origin_immutable'); END;
 -- staff action may create a 'paid' record merely by confirming a COD order.
 CREATE TABLE sales_payment_events (
   id TEXT PRIMARY KEY NOT NULL,
-  operation_key TEXT NOT NULL UNIQUE,
+  operation_key TEXT NOT NULL,
   invoice_sequence INTEGER NOT NULL REFERENCES sales_invoices(sequence) ON DELETE RESTRICT,
   kind TEXT NOT NULL CHECK(kind IN ('collected','refunded')),
   amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
@@ -81,6 +83,8 @@ CREATE TABLE sales_payment_events (
   actor TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+--> statement-breakpoint
+CREATE UNIQUE INDEX sales_payment_events_operation_key_unique ON sales_payment_events(operation_key);
 --> statement-breakpoint
 CREATE INDEX sales_payments_invoice_idx ON sales_payment_events(invoice_sequence);
 --> statement-breakpoint
