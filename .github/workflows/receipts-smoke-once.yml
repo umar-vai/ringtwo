@@ -1,0 +1,30 @@
+name: One-time Ring Hut live smoke verification
+on:
+  push:
+    branches:
+      - release/receipts-dispatch-20261112
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: " ${{ github.event.head_commit.message == 'ops: verify released Ring Hut receipts live once' }} "
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check live shop and receipt admin protection
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 25 https://ringhutbd.com/api/health
+          echo
+          shop="$(curl --silent --location --output /dev/null --write-out '%{http_code}' --max-time 25 https://ringhutbd.com/)"
+          echo "Shop HTTP: $shop"
+          test "$shop" = "200"
+          for path in /admin/receipts /admin/receipts/1 /admin/orders/new; do
+            code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 25 "https://admin.ringhutbd.com$path")"
+            echo "Protected $path HTTP: $code"
+            if [[ "$code" != "302" && "$code" != "403" ]]; then
+              echo "::error::Admin endpoint returned unexpected status $code."
+              exit 1
+            fi
+          done
+          echo "Live health, storefront and admin access gates passed."
