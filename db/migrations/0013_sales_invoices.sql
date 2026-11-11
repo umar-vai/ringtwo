@@ -1,5 +1,18 @@
 -- Ring Hut D1 sales invoices. No legacy WooCommerce invoices are renumbered.
 -- An invoice records a confirmed sale, NOT verified receipt of COD money.
+-- Existing coupon guard permits discounts only with a coupon, but staff may
+-- negotiate a lower cash/phone/WhatsApp total. Keep website coupon protection;
+-- authenticated manual orders may have an immutable order-level discount.
+DROP TRIGGER orders_discount_needs_coupon;
+--> statement-breakpoint
+CREATE TRIGGER orders_discount_needs_coupon
+BEFORE INSERT ON orders
+WHEN NEW.discount_minor > 0 AND NEW.coupon_code IS NULL AND NEW.source='website'
+BEGIN
+  SELECT RAISE(ABORT,'discount_without_coupon');
+END;
+--> statement-breakpoint
+
 CREATE TABLE sales_invoices (
   sequence INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
