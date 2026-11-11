@@ -68,6 +68,31 @@ Release only after D1/stock race, authentication, print, cancellation and
 customer encryption checks pass. Existing invoices are backfilled only for
 new-platform orders with an actual confirmation event.
 
+## Released receipts feature (12 Nov 2026, Asia/Dhaka)
+
+Merged [PR #1](https://github.com/umar-vai/ringtwo/pull/1), commit
+[`e659861d`](https://github.com/umar-vai/ringtwo/commit/e659861d4e6104253f0d2eecfd0a05ea058ee73a).
+The [main CI and staging deployment](https://github.com/umar-vai/ringtwo/actions/runs/43105089698)
+passed 123/123 tests, TypeScript checking, Astro build, staging D1 migration and
+preview health. The gated [production deployment](https://github.com/umar-vai/ringtwo/actions/runs/43106142881)
+completed, and an independent [live smoke check](https://github.com/umar-vai/ringtwo/actions/runs/43106640123)
+confirmed the store responds 200 and unauthenticated admin receipts/orders
+routes are redirected to Cloudflare Access (302).
+
+Production D1 has migration `0013_sales_invoices.sql`. Its initial reconciliation
+found 3 invoices for 3 confirmed events, with no duplicate/mismatched invoices,
+negative stock, or orphan confirmations. Existing orders remained at 8. No
+payments were automatically marked collected. Cloudflare Time Travel bookmarks
+were captured before deployment; **a downloaded backup and separate restore
+drill were not completed**, so restoration remains an operational check. A
+staff-authenticated visual/print/payment acceptance walkthrough is also still
+required; CI plus unauthenticated HTTP checks do not prove those interactions.
+
+One-time dispatch/smoke workflows were created only on a disposable release
+branch, then removed from that branch. The standard manually confirmed
+`deploy-production.yml` on `main` was not changed. Do not auto-mark COD orders
+as paid; staff must record actual collection.
+
 ## Deploying from GitHub
 
 No laptop is needed. GitHub Actions does it with two repository secrets (Settings → Secrets and variables → Actions): `CLOUDFLARE_API_TOKEN` (a Cloudflare API token from the "Edit Cloudflare Workers" template plus D1 Edit) and `CLOUDFLARE_ACCOUNT_ID`.
