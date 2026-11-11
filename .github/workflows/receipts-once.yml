@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   dispatch-verified-main:
-    if: github.event.head_commit.message == 'ops: dispatch verified Ring Hut receipts production once'
+    if: "${{ github.event.head_commit.message == 'ops: dispatch verified Ring Hut receipts production once' }}"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
