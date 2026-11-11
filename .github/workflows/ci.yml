@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, feature/unified-receipts-20261112]
+    branches: [main]
   pull_request:
 
 # One deploy at a time; a newer push waits for the running one.
