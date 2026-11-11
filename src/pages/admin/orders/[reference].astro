@@ -36,6 +36,8 @@ if (Astro.request.method === 'POST') {
 const order = await getOrder(env.DB, reference, env.CUSTOMER_DATA_KEY);
 if (!order) return new Response('Order not found', { status: 404 });
 const next = ORDER_STATUSES.filter((s) => canTransition(order.status, s));
+const invoice = order.oldSite ? null : await env.DB.prepare('SELECT sequence FROM sales_invoices WHERE order_id=?')
+  .bind(order.id).first<{ sequence: number }>();
 const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
 const phoneLocal = order.customer?.phone.replace(/^\+88/, '');
 const mailNote = {
@@ -50,6 +52,7 @@ const mailNote = {
 <Admin title={`Order ${order.reference}`}>
   <p><a href="/admin/orders">← Orders</a></p>
   <h1>{order.reference} <StatusPill status={order.status} />{order.source !== 'website' && <span class="pill">{order.oldSite ? 'from the old site' : `via ${order.source}`}</span>}</h1>
+  {invoice && <p><a class="button" href={`/admin/receipts/${invoice.sequence}`}>View / Print sales invoice</a></p>}
   {error && <p class="pill pill--warn" role="alert">{error}</p>}
   {mailNote && <p class="pill" role="status">{mailNote}</p>}
 
