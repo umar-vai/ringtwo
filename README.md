@@ -43,6 +43,31 @@ node scripts/import-qa-catalog.mjs load --remote --env staging
 
 `/admin` (orders, products, stock, delivery fees). Locally it opens without sign-in when `.dev.vars` has `ADMIN_DEV_BYPASS=1`. Elsewhere it requires Cloudflare Access: set `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ADMIN_EMAILS` in the wrangler config.
 
+## Sales receipts and offline orders
+
+Admin: `/admin/receipts` offers **Website** and **Offline** invoice tabs. Confirmed
+orders on the new shop automatically receive a unique sequential number
+(`RH-INV-000001`, `RH-INV-000002`, ...). Legacy WooCommerce orders keep their
+historical references and are **not** silently re-invoiced.
+
+Staff can use **New offline sale** to choose a current ring size, enter customer
+and sales channel (WhatsApp, Messenger, phone, or walk-in), and optionally set a
+lower negotiated total. The entire confirmed offline order, size-level stock
+decrement and invoice issuance are atomic in one D1 batch. Repeated submissions
+with the same key cannot take stock twice. Normal manual orders can still be
+entered as pending through `/admin/orders/new`.
+
+Each invoice prints as A4 HTML (browser **Print / Save PDF**). It is **not a
+money-received receipt** until a staff member explicitly records a verified
+payment. Separate append-only cash collection/refund events, with DB-enforced
+balance limits, determine **unpaid**, **partially paid** and **paid**.
+
+Database migration: `db/migrations/0013_sales_invoices.sql`. Before any
+production migration, take a verified D1 backup and restore it in isolation.
+Release only after D1/stock race, authentication, print, cancellation and
+customer encryption checks pass. Existing invoices are backfilled only for
+new-platform orders with an actual confirmation event.
+
 ## Deploying from GitHub
 
 No laptop is needed. GitHub Actions does it with two repository secrets (Settings → Secrets and variables → Actions): `CLOUDFLARE_API_TOKEN` (a Cloudflare API token from the "Edit Cloudflare Workers" template plus D1 Edit) and `CLOUDFLARE_ACCOUNT_ID`.
