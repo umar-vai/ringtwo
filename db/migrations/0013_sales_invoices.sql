@@ -93,6 +93,11 @@ CREATE INDEX sales_payments_invoice_idx ON sales_payment_events(invoice_sequence
 CREATE TRIGGER sales_payment_balance_guard
 BEFORE INSERT ON sales_payment_events
 BEGIN
+  SELECT RAISE(ABORT,'cannot_collect_cancelled_order')
+  WHERE NEW.kind='collected' AND EXISTS (
+    SELECT 1 FROM sales_invoices i JOIN orders o ON o.id=i.order_id
+    WHERE i.sequence=NEW.invoice_sequence AND o.status IN ('cancelled','returned')
+  );
   SELECT RAISE(ABORT,'invoice_overpaid')
   WHERE NEW.kind='collected' AND
     (SELECT COALESCE(SUM(CASE WHEN kind='collected' THEN amount_minor ELSE -amount_minor END),0)
