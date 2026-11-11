@@ -373,10 +373,12 @@ export async function transitionOrder(
   // Last: flips the status, which closes the gate for any repeat of this call.
   stmts.push(
     db
-      .prepare(`UPDATE orders SET status = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = ? AND version = ?`)
+      .prepare(`UPDATE orders SET status = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = ? AND version = ? RETURNING id`)
       .bind(to, now, ...g),
   );
 
   const results = await db.batch(stmts);
-  return results.at(-1)?.meta.changes === 1 ? { status: 'ok' } : { status: 'stale' };
+  // D1 meta.changes includes AFTER UPDATE trigger writes (invoice issuance),
+  // so check the guarded UPDATE's RETURNING row instead of total changes.
+  return results.at(-1)?.results?.length === 1 ? { status: 'ok' } : { status: 'stale' };
 }
