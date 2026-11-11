@@ -23,7 +23,8 @@ export type CreateOrderResult =
   | { status: 'key_conflict' }
   | { status: 'shipping_unavailable' }
   | { status: 'coupon'; reason: CouponProblem }
-  | { status: 'too_many' };
+  | { status: 'too_many' }
+  | { status: 'invalid_total' };
 
 /** Open website orders one phone number may have within a day, against fake order spam. */
 export const MAX_OPEN_ORDERS_PER_PHONE = 3;
@@ -145,12 +146,19 @@ export async function createOrder(
   secrets: OrderSecrets,
   req: CheckoutRequest,
   idempotencyKey: string,
-  opts: { source?: OrderSource; actor?: string; customerId?: string } = {},
+  opts: { source?: OrderSource; actor?: string; customerId?: string; confirmImmediately?: boolean; origin?: 'phone' | 'walk_in'; saleTotalMinor?: number } = {},
 ): Promise<CreateOrderResult> {
   const source = opts.source ?? 'website';
   const actor = opts.actor ?? 'checkout';
   if (!isIdempotencyKey(idempotencyKey)) throw new Error('invalid_idempotency_key');
-  const requestHash = await sha256Hex(JSON.stringify(req));
+  if (!['website', 'whatsapp', 'messenger', 'direct'].includes(source) ||
+      ((opts.confirmImmediately || opts.origin || opts.saleTotalMinor !== undefined) &&
+        (source === 'website' || actor === 'checkout')) ||
+      (opts.origin && source !== 'direct')) throw new Error('invalid_manual_order');
+  // Preserve website idempotency compatibility across releases. Staff-only
+  // receipt modes include their options in the immutable replay fingerprint.
+  const requestHash = await sha256Hex(JSON.stringify(source === 'website' ? req :
+    [req, source, Boolean(opts.confirmImmediately), opts.origin ?? null, opts.saleTotalMinor ?? null]));
 
   const replay = async (): Promise<CreateOrderResult | null> => {
     const existing = await findByKey(db, idempotencyKey);
@@ -178,8 +186,15 @@ export async function createOrder(
   if (!priced.shipping) return { status: 'shipping_unavailable' };
   if (!priced.ok) return { status: 'unavailable', problems: priced.problems };
   if ('couponProblem' in priced && priced.couponProblem) return { status: 'coupon', reason: priced.couponProblem };
-  const quote: Quote = priced.quote;
+  let quote: Quote = priced.quote;
   const coupon = 'coupon' in priced ? priced.coupon : undefined;
+  if (opts.saleTotalMinor !== undefined) {
+    const max = quote.subtotalMinor + quote.shippingMinor;
+    if (!Number.isSafeInteger(opts.saleTotalMinor) || opts.saleTotalMinor < 0 || opts.saleTotalMinor > max || coupon) {
+      return { status: 'invalid_total' };
+    }
+    quote = { ...quote, discountMinor: max - opts.saleTotalMinor, totalMinor: opts.saleTotalMinor };
+  }
 
   const orderId = crypto.randomUUID();
   const reference = newReference();
@@ -240,6 +255,26 @@ export async function createOrder(
       .bind(crypto.randomUUID(), orderId, actor, now),
     refreshInStock(db, quote.lines.map((l) => l.variantId)),
   );
+
+  // An offline sale confirmed at entry is exactly one D1 batch: one set of
+  // stock movements, one status transition, and the invoice SQL trigger.
+  if (opts.origin) {
+    stmts.push(db.prepare(
+      'INSERT INTO sales_order_origins(order_id, channel, actor) VALUES(?,?,?)',
+    ).bind(orderId, opts.origin, actor));
+  }
+  if (opts.confirmImmediately) {
+    stmts.push(
+      db.prepare(
+        `INSERT INTO order_events(id,order_id,from_status,to_status,actor,created_at)
+         VALUES(?,?,'pending','confirmed',?,?)`,
+      ).bind(crypto.randomUUID(), orderId, actor, now),
+      db.prepare(
+        `UPDATE orders SET status='confirmed', version=version+1, updated_at=?
+         WHERE id=? AND status='pending' AND version=0`,
+      ).bind(now, orderId),
+    );
+  }
 
   try {
     await db.batch(stmts);
@@ -338,10 +373,12 @@ export async function transitionOrder(
   // Last: flips the status, which closes the gate for any repeat of this call.
   stmts.push(
     db
-      .prepare(`UPDATE orders SET status = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = ? AND version = ?`)
+      .prepare(`UPDATE orders SET status = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = ? AND version = ? RETURNING id`)
       .bind(to, now, ...g),
   );
 
   const results = await db.batch(stmts);
-  return results.at(-1)?.meta.changes === 1 ? { status: 'ok' } : { status: 'stale' };
+  // D1 meta.changes includes AFTER UPDATE trigger writes (invoice issuance),
+  // so check the guarded UPDATE's RETURNING row instead of total changes.
+  return results.at(-1)?.results?.length === 1 ? { status: 'ok' } : { status: 'stale' };
 }

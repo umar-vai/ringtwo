@@ -1,0 +1,84 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { formatBdt } from '../../../domain/money';
+import { listSalesInvoices, salesInvoiceStats, type SalesGroup } from '../../../server/receipts';
+
+const group: SalesGroup = Astro.url.searchParams.get('tab') === 'offline' ? 'offline' : 'website';
+const page = Math.min(1000, Math.max(1, Math.floor(Number(Astro.url.searchParams.get('page')) || 1)));
+const [invoices, stats] = await Promise.all([
+  listSalesInvoices(env.DB, group, page),
+  salesInvoiceStats(env.DB),
+]);
+const groupStats = stats.find((s) => s.salesGroup === group);
+const labels: Record<string, string> = {
+  website: 'Website', whatsapp: 'WhatsApp', messenger: 'Messenger',
+  direct: 'Direct sale', phone: 'Phone', walk_in: 'Walk-in',
+};
+const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
+---
+
+<Admin title="Sales receipts">
+  <header class="receipt-head">
+    <div>
+      <h1>Sales receipts</h1>
+      <p class="muted">Unique automatic invoices for confirmed orders. Confirming COD does not mean payment was received.</p>
+    </div>
+    <a class="button" href="/admin/orders/new?receipt=1">+ New offline sale</a>
+  </header>
+
+  <nav class="tabs" aria-label="Sales channel">
+    <a href="/admin/receipts?tab=website" aria-current={group === 'website' ? 'page' : undefined}>
+      Website ({stats.find((x) => x.salesGroup === 'website')?.invoices ?? 0})
+    </a>
+    <a href="/admin/receipts?tab=offline" aria-current={group === 'offline' ? 'page' : undefined}>
+      Offline ({stats.find((x) => x.salesGroup === 'offline')?.invoices ?? 0})
+    </a>
+  </nav>
+
+  <section class="card">
+    <p class="muted">{group === 'website' ? 'Confirmed website orders' : 'WhatsApp, Messenger, phone and walk-in sales'}</p>
+    <p class="figure">{groupStats?.kept ?? 0} active sales · {formatBdt(groupStats?.bookedMinor ?? 0)}</p>
+    <p class="muted">Excludes cancelled and returned sales from the active total. Invoices stay available for audit.</p>
+  </section>
+
+  {invoices.length ? (
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Invoice</th><th>Order</th><th>Channel</th><th>Issued (Dhaka)</th><th>Total</th><th>Payment</th><th></th></tr>
+        </thead>
+        <tbody>
+          {invoices.map((i) => (
+            <tr>
+              <td><a href={`/admin/receipts/${i.sequence}`}>{i.invoiceNumber}</a></td>
+              <td><a href={`/admin/orders/${i.reference}`}>{i.reference}</a>{['cancelled','returned'].includes(i.status) && <span class="muted"> · {i.status}</span>}</td>
+              <td>{labels[i.channel] ?? i.channel}</td>
+              <td>{dhaka(i.issuedAt)}</td>
+              <td>{formatBdt(i.totalMinor)}</td>
+              <td><span class="pill">{i.paymentStatus.replaceAll('_',' ')}</span></td>
+              <td><a href={`/admin/receipts/${i.sequence}`}>Print / View</a></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : (
+    <p class="card muted">No confirmed sales invoices in this tab yet. Website orders get an invoice when confirmed; offline sales can be entered above.</p>
+  )}
+
+  <nav class="pages">
+    {page > 1 && <a href={`?tab=${group}&page=${page - 1}`}>Previous</a>}
+    {invoices.length === 30 && <a href={`?tab=${group}&page=${page + 1}`}>Next</a>}
+  </nav>
+</Admin>
+
+<style>
+  .receipt-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+  .receipt-head p { margin-top: var(--space-2); max-width: 45rem; }
+  .tabs { display: flex; gap: var(--space-2); border-bottom: 1px solid var(--color-line); }
+  .tabs a { padding: var(--space-3) var(--space-5); border-bottom: 2px solid transparent; }
+  .tabs a[aria-current='page'] { color: var(--color-text); border-bottom-color: currentColor; font-weight: 700; }
+  .figure { font-size: var(--text-xl); font-weight: 700; margin: var(--space-2) 0; }
+  .pages { display: flex; gap: var(--space-4); }
+</style>

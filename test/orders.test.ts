@@ -7,6 +7,16 @@ const db = env.DB;
 
 async function seed() {
   await db.batch([
+    // Test cleanup only: production invoice/payment tables remain append-only.
+    db.prepare('DROP TRIGGER IF EXISTS sales_payment_no_delete'),
+    db.prepare('DROP TRIGGER IF EXISTS sales_origin_no_delete'),
+    db.prepare('DROP TRIGGER IF EXISTS sales_invoices_no_delete'),
+    db.prepare('DELETE FROM sales_payment_events'),
+    db.prepare('DELETE FROM sales_order_origins'),
+    db.prepare('DELETE FROM sales_invoices'),
+    db.prepare("CREATE TRIGGER sales_payment_no_delete BEFORE DELETE ON sales_payment_events BEGIN SELECT RAISE(ABORT,'payment_event_immutable'); END"),
+    db.prepare("CREATE TRIGGER sales_origin_no_delete BEFORE DELETE ON sales_order_origins BEGIN SELECT RAISE(ABORT,'sales_origin_immutable'); END"),
+    db.prepare("CREATE TRIGGER sales_invoices_no_delete BEFORE DELETE ON sales_invoices BEGIN SELECT RAISE(ABORT,'sales_invoice_immutable'); END"),
     db.prepare('DELETE FROM stock_movements'),
     db.prepare('DELETE FROM order_events'),
     db.prepare('DELETE FROM order_requests'),

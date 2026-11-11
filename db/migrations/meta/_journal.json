@@ -92,6 +92,13 @@
       "when": 1793689223927,
       "tag": "0012_variant_retired",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1794441600000,
+      "tag": "0013_sales_invoices",
+      "breakpoints": true
     }
   ]
 }

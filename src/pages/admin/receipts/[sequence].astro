@@ -1,0 +1,205 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import { getOrder } from '../../../server/admin';
+import { formatBdt } from '../../../domain/money';
+import {
+  getSalesInvoice, parseTakaToMinor, recordSalesPayment,
+  type PaymentKind, type PaymentMethod,
+} from '../../../server/receipts';
+
+const textId = Astro.params.sequence ?? '';
+const sequence = /^\d{1,10}$/.test(textId) ? Number(textId) : 0;
+if (!sequence) return new Response('Invoice not found', { status: 404 });
+let error = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const amount = parseTakaToMinor(String(form.get('amount') ?? ''));
+  if (form.get('verified') !== 'on' || amount === null) {
+    error = 'Enter a valid amount and confirm that the payment/refund already occurred.';
+  } else {
+    const result = await recordSalesPayment(env.DB, {
+      sequence,
+      operationKey: String(form.get('key') ?? ''),
+      kind: String(form.get('kind')) as PaymentKind,
+      amountMinor: amount,
+      method: String(form.get('method')) as PaymentMethod,
+      actor: Astro.locals.staff!,
+    });
+    if (result === 'recorded' || result === 'replayed') {
+      return Astro.redirect(`/admin/receipts/${sequence}?saved=1`, 303);
+    }
+    error = result === 'unavailable'
+      ? 'Payment could not be recorded. Check the remaining balance, then refresh.'
+      : 'Invalid or already-used payment request. Check the details and refresh.';
+  }
+}
+const invoice = await getSalesInvoice(env.DB, sequence);
+if (!invoice) return new Response('Invoice not found', { status: 404 });
+const order = await getOrder(env.DB, invoice.reference, env.CUSTOMER_DATA_KEY);
+if (!order) return new Response('Order not found', { status: 404 });
+const { results: events } = await env.DB.prepare(
+  `SELECT kind, amount_minor AS amountMinor, method, actor, created_at AS createdAt
+   FROM sales_payment_events WHERE invoice_sequence=? ORDER BY created_at, id`,
+).bind(sequence).all<{ kind: string; amountMinor: number; method: string; actor: string; createdAt: string }>();
+const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', {
+  timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short',
+});
+const dueMinor = Math.max(0, invoice.totalMinor - invoice.netCollectedMinor);
+const receiptKind = invoice.paymentStatus === 'paid' ? 'PAID SALES RECEIPT' : 'SALES INVOICE';
+const channelLabels: Record<string, string> = { website:'Website',whatsapp:'WhatsApp',messenger:'Messenger',direct:'Direct',phone:'Phone',walk_in:'Walk-in' };
+const key = crypto.randomUUID().replaceAll('-', '');
+---
+
+<Admin title={invoice.invoiceNumber}>
+  <div class="actions no-print">
+    <a href="/admin/receipts">← Sales receipts</a>
+    <a href={`/admin/orders/${invoice.reference}`}>Order {invoice.reference}</a>
+    <button type="button" class="button" id="print-receipt">Print / Save PDF</button>
+  </div>
+  {error && <p class="pill pill--warn no-print" role="alert">{error}</p>}
+
+  <article class="paper">
+    <header class="paper-head">
+      <div>
+        <h1>RING HUT BD</h1>
+        <p>ringhutbd.com</p>
+      </div>
+      <div class="paper-number">
+        <p class="document-kind">{receiptKind}</p>
+        <h2>{invoice.invoiceNumber}</h2>
+      </div>
+    </header>
+
+    <div class="invoice-meta">
+      <dl>
+        <dt>Issued</dt><dd>{dhaka(invoice.issuedAt)}</dd>
+        <dt>Order</dt><dd>{invoice.reference}</dd>
+        <dt>Channel</dt><dd>{channelLabels[invoice.channel] ?? invoice.channel}</dd>
+        <dt>Order status</dt><dd>{invoice.status}</dd>
+      </dl>
+      <div>
+        <h3>Bill to</h3>
+        {order.customer ? (
+          <address>
+            {order.customer.name}<br />
+            {order.customer.phone}<br />
+            {order.customer.address}<br />
+            {order.district}
+          </address>
+        ) : (
+          <p>Customer details unavailable. Reopen with the correct encryption key.</p>
+        )}
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Product</th><th>Size</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
+        <tbody>
+          {order.lines.map((l) => (
+            <tr>
+              <td>{l.title}<small class="sku">{l.sku}</small></td>
+              <td>{l.ringSize ?? '—'}</td>
+              <td>{l.quantity}</td>
+              <td>{formatBdt(l.unitPriceMinor)}</td>
+              <td>{formatBdt(l.lineTotalMinor)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <dl class="totals">
+      <dt>Subtotal</dt><dd>{formatBdt(order.subtotalMinor)}</dd>
+      <dt>Delivery</dt><dd>{formatBdt(order.shippingMinor)}</dd>
+      {order.discountMinor > 0 && <><dt>Discount</dt><dd>−{formatBdt(order.discountMinor)}</dd></>}
+      <dt class="total-label">Total</dt><dd class="total-label">{formatBdt(invoice.totalMinor)}</dd>
+      <dt>Net collected</dt><dd>{formatBdt(invoice.netCollectedMinor)}</dd>
+      <dt>Remaining due</dt><dd>{formatBdt(dueMinor)}</dd>
+    </dl>
+    <p class="status">Payment status: {invoice.paymentStatus.replaceAll('_', ' ').toUpperCase()}</p>
+    {invoice.paymentStatus !== 'paid' && <p class="warning">This sales invoice is not proof of payment. Payment collection must be recorded separately.</p>}
+    {['cancelled','returned'].includes(invoice.status) && <p class="warning">Order {invoice.status}. This invoice is retained for audit purposes only.</p>}
+    <footer class="paper-footer">Ring Hut BD · Invoice numbers are automatically issued and unique.</footer>
+  </article>
+
+  <section class="card no-print">
+    <h2 class="label">Payment activity</h2>
+    {events.length ? (
+      <div class="table-wrap"><table>
+        <thead><tr><th>When</th><th>Event</th><th>Amount</th><th>Method</th><th>Recorded by</th></tr></thead>
+        <tbody>{events.map((e) => <tr><td>{dhaka(e.createdAt)}</td><td>{e.kind}</td><td>{formatBdt(e.amountMinor)}</td><td>{e.method}</td><td>{e.actor}</td></tr>)}</tbody>
+      </table></div>
+    ) : <p class="muted">No payment has been verified for this invoice.</p>}
+
+    <h3>Record an actual collection or refund</h3>
+    <p class="muted">Only record money that staff actually received or refunded. Confirming COD or delivering a parcel is not proof of payment.</p>
+    <form method="post" class="pay-form">
+      <input type="hidden" name="key" value={key} />
+      <label>Action
+        <select name="kind">
+          <option value="collected">Money received</option>
+          <option value="refunded">Money refunded</option>
+        </select>
+      </label>
+      <label>Amount in taka
+        <input name="amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" placeholder="e.g. 1799" required />
+      </label>
+      <label>Method
+        <select name="method">
+          <option value="cash">Cash</option>
+          <option value="cod">COD collection</option>
+          <option value="mobile_wallet">Mobile wallet</option>
+          <option value="bank">Bank transfer</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      <label class="confirm"><input type="checkbox" name="verified" required /> I personally verified that this payment or refund took place.</label>
+      <button class="button" type="submit">Record payment event</button>
+    </form>
+  </section>
+  <script>
+    document.getElementById('print-receipt')?.addEventListener('click', () => window.print());
+  </script>
+</Admin>
+
+<style>
+  .actions { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); flex-wrap:wrap; }
+  .paper { padding:clamp(1rem,3vw,2.5rem); background:#fff; color:#17202a; border-radius:var(--radius-lg); border:1px solid #dadde1; }
+  .paper a { color:#17202a; }
+  .paper-head { display:flex; justify-content:space-between; gap:1rem; align-items:start; border-bottom:2px solid #202833; padding-bottom:1.5rem; }
+  .paper-head h1 { letter-spacing:.04em; font-size:1.7rem; }
+  .paper-head h2 { font-size:1.2rem; }
+  .document-kind { text-transform:uppercase; font-size:.8rem; letter-spacing:.08em; }
+  .paper-number { text-align:right; }
+  .invoice-meta { display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; padding:1.5rem 0; }
+  .invoice-meta dl { display:grid; grid-template-columns:6rem 1fr; gap:.4rem; margin:0; }
+  .invoice-meta dt { color:#5f6971; }
+  .invoice-meta dd { margin:0; }
+  .invoice-meta address { font-style:normal; line-height:1.8; }
+  .paper table { width:100%; border-collapse:collapse; color:#17202a; }
+  .paper th,.paper td { text-align:left; padding:.75rem .5rem; border-bottom:1px solid #d9dcdf; }
+  .paper th { background:#eff1f3; font-size:.8rem; }
+  .sku { display:block; color:#65717b; }
+  .totals { display:grid; grid-template-columns:1fr max-content; gap:.5rem; max-width:25rem; margin:1.5rem 0 1.5rem auto; }
+  .totals dd { margin:0; text-align:right; }
+  .total-label { font-size:1.2rem; font-weight:700; border-top:1px solid #9da5ab; padding-top:.7rem; }
+  .status { font-weight:700; }
+  .warning { background:#f2f3f5; border-left:3px solid #5c6670; padding:.75rem; margin-top:1rem; }
+  .paper-footer { border-top:1px solid #dadde1; padding-top:1rem; font-size:.8rem; margin-top:2rem; }
+  .pay-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); align-items:end; gap:var(--space-3); margin-top:var(--space-4); }
+  .pay-form label:not(.confirm) { display:grid; gap:var(--space-1); }
+  .confirm { grid-column:1/-1; display:flex; align-items:center; gap:var(--space-2); }
+  @media (max-width:36rem) { .invoice-meta { grid-template-columns:1fr; } .paper-head { flex-direction:column; } .paper-number { text-align:left; } }
+</style>
+<style is:global>
+  @media print {
+    body.admin, body.admin .admin__main { background:#fff !important; color:#17202a !important; }
+    .admin__side,.admin__top,.admin__scrim,.admin__flash,.no-print { display:none !important; }
+    .admin__shell { display:block !important; }
+    .admin__main { padding:0 !important; max-width:none !important; display:block !important; }
+    .paper { border:0 !important; border-radius:0 !important; padding:0 !important; box-shadow:none !important; }
+    .paper table { break-inside:avoid; }
+    @page { size:A4; margin:14mm; }
+  }
+</style>
