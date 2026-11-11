@@ -405,3 +405,47 @@ export const staff = sqliteTable('staff', {
   addedBy: text('added_by').notNull(),
   createdAt: timestamp('created_at'),
 });
+
+
+// Confirmed sales invoices are created by 0013_sales_invoices.sql triggers,
+// not by caller-provided invoice numbers. Payment events remain separate from
+// order fulfillment; a COD confirmation never marks money collected.
+export const salesInvoices = sqliteTable(
+  'sales_invoices',
+  {
+    sequence: integer('sequence').primaryKey({ autoIncrement: true }),
+    orderId: text('order_id').notNull().unique().references(() => orders.id),
+    source: text('source', { enum: ['website','whatsapp','messenger','direct'] }).notNull(),
+    totalMinor: integer('total_minor').notNull(),
+    issuedAt: timestamp('issued_at'),
+  },
+  (t) => [
+    index('sales_invoices_issued_idx').on(t.issuedAt),
+    check('sales_invoices_total_check', sql`${t.totalMinor} >= 0`),
+  ],
+);
+
+export const salesOrderOrigins = sqliteTable('sales_order_origins', {
+  orderId: text('order_id').primaryKey().references(() => orders.id),
+  channel: text('channel', { enum: ['phone','walk_in'] }).notNull(),
+  actor: text('actor').notNull(),
+  createdAt: timestamp('created_at'),
+});
+
+export const salesPaymentEvents = sqliteTable(
+  'sales_payment_events',
+  {
+    id: text('id').primaryKey(),
+    operationKey: text('operation_key').notNull().unique(),
+    invoiceSequence: integer('invoice_sequence').notNull().references(() => salesInvoices.sequence),
+    kind: text('kind', { enum: ['collected','refunded'] }).notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    method: text('method', { enum: ['cash','cod','bank','mobile_wallet','other'] }).notNull(),
+    actor: text('actor').notNull(),
+    createdAt: timestamp('created_at'),
+  },
+  (t) => [
+    index('sales_payments_invoice_idx').on(t.invoiceSequence),
+    check('sales_payment_amount_check', sql`${t.amountMinor} > 0`),
+  ],
+);
