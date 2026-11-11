@@ -38,5 +38,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run deploy-production.yml --ref main --field confirm='deploy production'
+          gh workflow run deploy-production.yml --repo "$GITHUB_REPOSITORY" --ref main --field confirm='deploy production'
           echo "Production deployment requested using the existing gated workflow."
