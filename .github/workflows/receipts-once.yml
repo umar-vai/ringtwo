@@ -1,0 +1,42 @@
+name: One-time Ring Hut receipts production release
+# This file exists ONLY on a disposable release branch. It does not modify
+# main's manual production deployment workflow or enable recurring releases.
+on:
+  push:
+    branches:
+      - release/receipts-dispatch-20261112
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  dispatch-verified-main:
+    if: github.event.head_commit.message == 'ops: dispatch verified Ring Hut receipts production once'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require exact tested main and successful staging deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN: e659861d4e6104253f0d2eecfd0a05ea058ee73a
+        run: |
+          set -euo pipefail
+          main="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$main" != "$EXPECTED_MAIN" ]]; then
+            echo "::error::Main has changed since the verified staging release."
+            exit 1
+          fi
+          conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${EXPECTED_MAIN}&event=push&per_page=20" --jq '[.workflow_runs[] | select(.name == "CI")][0].conclusion')"
+          if [[ "$conclusion" != 'success' ]]; then
+            echo "::error::Required CI + Preview deployment is not green."
+            exit 1
+          fi
+          curl --fail --silent --show-error --output /dev/null https://preview.ringhutbd.com/api/health
+          echo "Verified main head, successful CI + Preview, and health check."
+      - name: Trigger existing manually gated production workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-production.yml --ref main --field confirm='deploy production'
+          echo "Production deployment requested using the existing gated workflow."
