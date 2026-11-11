@@ -53,7 +53,7 @@ export async function listSalesInvoices(db: D1Database, group: SalesGroup, page 
 
 export async function salesInvoiceStats(db: D1Database) {
   const result = await db.prepare(
-    `SELECT CASE WHEN source='website' THEN 'website' ELSE 'offline' END AS salesGroup,
+    `SELECT CASE WHEN i.source='website' THEN 'website' ELSE 'offline' END AS salesGroup,
             COUNT(*) AS invoices,
             COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','returned') THEN i.total_minor ELSE 0 END),0) AS bookedMinor,
             SUM(o.status NOT IN ('cancelled','returned')) AS kept
