@@ -7,7 +7,7 @@ import { formatBdt } from '../../../domain/money';
 import { searchSellable } from '../../../server/admin';
 import { createOrder, type OrderSource } from '../../../server/orders';
 import { sendOrderEmail, type MailEnv } from '../../../server/mail';
-import { getSalesInvoice, parseTakaToMinor } from '../../../server/receipts';
+import { parseTakaToMinor } from '../../../server/receipts';
 
 // Manual orders for sales over WhatsApp, Messenger or in person. Same rules
 // as the website: server prices, stock checks, one order per submission.
