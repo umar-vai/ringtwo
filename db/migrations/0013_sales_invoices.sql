@@ -4,7 +4,7 @@ CREATE TABLE sales_invoices (
   sequence INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
   source TEXT NOT NULL CHECK(source IN ('website','whatsapp','messenger','direct')),
-  total_minor INTEGER NOT NULL CHECK(total_minor >= 0),
+  total_minor INTEGER NOT NULL CONSTRAINT sales_invoices_total_check CHECK(total_minor >= 0),
   issued_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 --> statement-breakpoint
@@ -78,7 +78,7 @@ CREATE TABLE sales_payment_events (
   operation_key TEXT NOT NULL,
   invoice_sequence INTEGER NOT NULL REFERENCES sales_invoices(sequence) ON DELETE RESTRICT,
   kind TEXT NOT NULL CHECK(kind IN ('collected','refunded')),
-  amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
+  amount_minor INTEGER NOT NULL CONSTRAINT sales_payment_amount_check CHECK(amount_minor > 0),
   method TEXT NOT NULL CHECK(method IN ('cash','cod','bank','mobile_wallet','other')),
   actor TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
