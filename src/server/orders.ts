@@ -146,7 +146,7 @@ export async function createOrder(
   secrets: OrderSecrets,
   req: CheckoutRequest,
   idempotencyKey: string,
-  opts: { source?: OrderSource; actor?: string; customerId?: string; confirmImmediately?: boolean; origin?: 'phone' | 'walk_in'; saleTotalMinor?: number } = {},
+  opts: { source?: OrderSource; actor?: string; customerId?: string; confirmImmediately?: boolean; origin?: 'phone' | 'walk_in'; saleTotalMinor?: number; paymentNow?: { amountMinor: number; method: 'cash' | 'cod' | 'bank' | 'mobile_wallet' | 'other' } } = {},
 ): Promise<CreateOrderResult> {
   const source = opts.source ?? 'website';
   const actor = opts.actor ?? 'checkout';
@@ -154,11 +154,12 @@ export async function createOrder(
   if (!['website', 'whatsapp', 'messenger', 'direct'].includes(source) ||
       ((opts.confirmImmediately || opts.origin || opts.saleTotalMinor !== undefined) &&
         (source === 'website' || actor === 'checkout')) ||
+      (opts.paymentNow && !opts.confirmImmediately) ||
       (opts.origin && source !== 'direct')) throw new Error('invalid_manual_order');
   // Preserve website idempotency compatibility across releases. Staff-only
   // receipt modes include their options in the immutable replay fingerprint.
   const requestHash = await sha256Hex(JSON.stringify(source === 'website' ? req :
-    [req, source, Boolean(opts.confirmImmediately), opts.origin ?? null, opts.saleTotalMinor ?? null]));
+    [req, source, Boolean(opts.confirmImmediately), opts.origin ?? null, opts.saleTotalMinor ?? null, ...(opts.paymentNow ? [opts.paymentNow] : [])]));
 
   const replay = async (): Promise<CreateOrderResult | null> => {
     const existing = await findByKey(db, idempotencyKey);
@@ -274,6 +275,20 @@ export async function createOrder(
          WHERE id=? AND status='pending' AND version=0`,
       ).bind(now, orderId),
     );
+  }
+
+  if (opts.paymentNow) {
+    // Money handed over at the sale is recorded in the same batch, so the
+    // receipt is a money receipt from the first moment. The balance trigger
+    // aborts the whole batch if it exceeds the total.
+    if (!Number.isSafeInteger(opts.paymentNow.amountMinor) || opts.paymentNow.amountMinor < 1 || opts.paymentNow.amountMinor > quote.totalMinor ||
+        !['cash', 'cod', 'bank', 'mobile_wallet', 'other'].includes(opts.paymentNow.method)) {
+      return { status: 'invalid_total' };
+    }
+    stmts.push(db.prepare(
+      `INSERT INTO sales_payment_events(id,operation_key,invoice_sequence,kind,amount_minor,method,actor)
+       SELECT ?,?,sequence,'collected',?,?,? FROM sales_invoices WHERE order_id=?`,
+    ).bind(crypto.randomUUID(), idempotencyKey + '-pay', opts.paymentNow.amountMinor, opts.paymentNow.method, actor, orderId));
   }
 
   try {

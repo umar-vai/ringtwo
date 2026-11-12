@@ -2,12 +2,16 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import { formatBdt } from '../../../domain/money';
-import { listSalesInvoices, salesInvoiceStats, type SalesGroup } from '../../../server/receipts';
+import { listSalesInvoices, salesInvoiceStats, type PayFilter, type SalesGroup } from '../../../server/receipts';
 
 const group: SalesGroup = Astro.url.searchParams.get('tab') === 'offline' ? 'offline' : 'website';
 const page = Math.min(1000, Math.max(1, Math.floor(Number(Astro.url.searchParams.get('page')) || 1)));
+const search = Astro.url.searchParams.get('q')?.slice(0, 40) ?? '';
+const askedPay = Astro.url.searchParams.get('pay');
+const pay: PayFilter = ['unpaid', 'partial', 'paid'].includes(askedPay ?? '') ? (askedPay as PayFilter) : 'all';
+const qs = (extra: Record<string, string | number>) => '?' + new URLSearchParams({ tab: group, ...(search && { q: search }), ...(pay !== 'all' && { pay }), ...extra }).toString();
 const [invoices, stats] = await Promise.all([
-  listSalesInvoices(env.DB, group, page),
+  listSalesInvoices(env.DB, group, page, search, pay),
   salesInvoiceStats(env.DB),
 ]);
 const groupStats = stats.find((s) => s.salesGroup === group);
@@ -22,7 +26,7 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
   <header class="receipt-head">
     <div>
       <h1>Sales receipts</h1>
-      <p class="muted">Unique automatic invoices for confirmed orders. Confirming COD does not mean payment was received.</p>
+      <p class="muted">Every confirmed sale gets its own receipt number, one after another. Confirming a COD order does not mean the money has arrived.</p>
     </div>
     <a class="button" href="/admin/orders/new?receipt=1">+ New offline sale</a>
   </header>
@@ -39,14 +43,27 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
   <section class="card">
     <p class="muted">{group === 'website' ? 'Confirmed website orders' : 'WhatsApp, Messenger, phone and walk-in sales'}</p>
     <p class="figure">{groupStats?.kept ?? 0} active sales · {formatBdt(groupStats?.bookedMinor ?? 0)}</p>
-    <p class="muted">Excludes cancelled and returned sales from the active total. Invoices stay available for audit.</p>
+    <p>Money received so far: <strong>{formatBdt(groupStats?.receivedMinor ?? 0)}</strong></p>
+    <p class="muted">Cancelled and returned sales are not counted in the active total. Their receipts stay for the record.</p>
   </section>
+
+  <form method="get" class="filters">
+    <input type="hidden" name="tab" value={group} />
+    <input type="search" name="q" value={search} placeholder="Receipt number or order reference" aria-label="Search receipts" />
+    <select name="pay" aria-label="Payment status">
+      <option value="all" selected={pay === 'all'}>All payments</option>
+      <option value="unpaid" selected={pay === 'unpaid'}>Unpaid</option>
+      <option value="partial" selected={pay === 'partial'}>Partly paid</option>
+      <option value="paid" selected={pay === 'paid'}>Paid</option>
+    </select>
+    <button class="button button--ghost" type="submit">Filter</button>
+  </form>
 
   {invoices.length ? (
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Invoice</th><th>Order</th><th>Channel</th><th>Issued (Dhaka)</th><th>Total</th><th>Payment</th><th></th></tr>
+          <tr><th>Receipt no.</th><th>Order</th><th>Channel</th><th>Issued (Dhaka)</th><th>Total</th><th>Payment</th><th></th></tr>
         </thead>
         <tbody>
           {invoices.map((i) => (
@@ -57,19 +74,19 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
               <td>{dhaka(i.issuedAt)}</td>
               <td>{formatBdt(i.totalMinor)}</td>
               <td><span class="pill">{i.paymentStatus.replaceAll('_',' ')}</span></td>
-              <td><a href={`/admin/receipts/${i.sequence}`}>Print / View</a></td>
+              <td><a href={`/admin/receipts/${i.sequence}`}>View / Print</a></td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
   ) : (
-    <p class="card muted">No confirmed sales invoices in this tab yet. Website orders get an invoice when confirmed; offline sales can be entered above.</p>
+    <p class="card muted">No receipts here yet. Website orders get one when you confirm them. Offline sales are added with the New offline sale button.</p>
   )}
 
   <nav class="pages">
-    {page > 1 && <a href={`?tab=${group}&page=${page - 1}`}>Previous</a>}
-    {invoices.length === 30 && <a href={`?tab=${group}&page=${page + 1}`}>Next</a>}
+    {page > 1 && <a href={qs({ page: page - 1 })}>Previous</a>}
+    {invoices.length === 30 && <a href={qs({ page: page + 1 })}>Next</a>}
   </nav>
 </Admin>
 
@@ -80,5 +97,7 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
   .tabs a { padding: var(--space-3) var(--space-5); border-bottom: 2px solid transparent; }
   .tabs a[aria-current='page'] { color: var(--color-text); border-bottom-color: currentColor; font-weight: 700; }
   .figure { font-size: var(--text-xl); font-weight: 700; margin: var(--space-2) 0; }
+  .filters { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .filters input[type='search'] { flex: 1; min-width: 14rem; max-width: 26rem; }
   .pages { display: flex; gap: var(--space-4); }
 </style>

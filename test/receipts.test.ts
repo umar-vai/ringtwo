@@ -140,6 +140,26 @@ describe('confirmed-sale receipts', () => {
     expect(await stock()).toBe(5);
   });
 
+  it('offline sale records money received in the same atomic batch, once', async () => {
+    const opts = { source:'direct' as const, actor:'admin@shop.test', origin:'walk_in' as const,
+      confirmImmediately:true, saleTotalMinor:290000, paymentNow:{ amountMinor:290000, method:'cash' as const } };
+    expect((await createOrder(db, env, request(), key(8), opts)).status).toBe('created');
+    expect((await createOrder(db, env, request(), key(8), opts)).status).toBe('replayed');
+    const i = (await listSalesInvoices(db,'offline'))[0]!;
+    expect(i).toMatchObject({ paymentStatus:'paid', netCollectedMinor:290000 });
+    expect(await stock()).toBe(4);
+    expect(await listSalesInvoices(db,'offline',1,'',  'unpaid')).toHaveLength(0);
+    expect(await listSalesInvoices(db,'offline',1,String(i.sequence),'paid')).toHaveLength(1);
+  });
+
+  it('refuses more money received than the sale total and leaves no order or stock change', async () => {
+    const r = await createOrder(db, env, request(), key(9), { source:'direct', actor:'a@shop.test', origin:'phone',
+      confirmImmediately:true, paymentNow:{ amountMinor:999999999, method:'cash' } });
+    expect(r.status).toBe('invalid_total');
+    expect(await stock()).toBe(5);
+    expect(await invoices()).toBe(0);
+  });
+
   it('parses taka exactly without float rounding', () => {
     expect(parseTakaToMinor('1799')).toBe(179900);
     expect(parseTakaToMinor('1799.05')).toBe(179905);

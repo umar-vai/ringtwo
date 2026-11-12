@@ -42,12 +42,26 @@ export function describeInvoice(row: RawInvoice): SalesInvoice {
   return { ...row, invoiceNumber: invoiceNumber(row.sequence), paymentStatus };
 }
 
-export async function listSalesInvoices(db: D1Database, group: SalesGroup, page = 1) {
+export type PayFilter = 'all' | 'unpaid' | 'partial' | 'paid';
+
+export async function listSalesInvoices(db: D1Database, group: SalesGroup, page = 1, search = '', pay: PayFilter = 'all') {
   const safePage = Number.isSafeInteger(page) && page > 0 && page <= 1000 ? page : 1;
+  const binds: (string | number)[] = [];
+  let where = group === 'website' ? "i.source='website'" : "i.source<>'website'";
+  // Search by receipt number (RH-INV-000012, 12) or order reference.
+  const term = search.trim().slice(0, 40);
+  if (term) {
+    const digits = term.replace(/^rh-?inv-?/i, '');
+    where += ' AND (o.reference LIKE ?' + (/^\d{1,10}$/.test(digits) ? ' OR i.sequence = ?' : '') + ')';
+    binds.push(term.toUpperCase() + '%');
+    if (/^\d{1,10}$/.test(digits)) binds.push(Number(digits));
+  }
+  const net = "COALESCE(SUM(CASE WHEN pay.kind='collected' THEN pay.amount_minor WHEN pay.kind='refunded' THEN -pay.amount_minor ELSE 0 END),0)";
+  const having = pay === 'unpaid' ? ` HAVING ${net} <= 0` : pay === 'paid' ? ` HAVING ${net} >= i.total_minor AND i.total_minor > 0`
+    : pay === 'partial' ? ` HAVING ${net} > 0 AND ${net} < i.total_minor` : '';
   const rows = await db.prepare(
-    query + `WHERE ${group === 'website' ? "i.source='website'" : "i.source<>'website'"}
-    GROUP BY i.sequence ORDER BY i.sequence DESC LIMIT 30 OFFSET ?`,
-  ).bind((safePage - 1) * 30).all<RawInvoice>();
+    query + `WHERE ${where} GROUP BY i.sequence${having} ORDER BY i.sequence DESC LIMIT 30 OFFSET ?`,
+  ).bind(...binds, (safePage - 1) * 30).all<RawInvoice>();
   return rows.results.map(describeInvoice);
 }
 
@@ -56,10 +70,12 @@ export async function salesInvoiceStats(db: D1Database) {
     `SELECT CASE WHEN i.source='website' THEN 'website' ELSE 'offline' END AS salesGroup,
             COUNT(*) AS invoices,
             COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','returned') THEN i.total_minor ELSE 0 END),0) AS bookedMinor,
-            SUM(o.status NOT IN ('cancelled','returned')) AS kept
+            SUM(o.status NOT IN ('cancelled','returned')) AS kept,
+            COALESCE(SUM((SELECT SUM(CASE WHEN pay.kind='collected' THEN pay.amount_minor ELSE -pay.amount_minor END)
+                          FROM sales_payment_events pay WHERE pay.invoice_sequence=i.sequence)),0) AS receivedMinor
      FROM sales_invoices i JOIN orders o ON o.id=i.order_id
      GROUP BY salesGroup`,
-  ).all<{ salesGroup: SalesGroup; invoices: number; bookedMinor: number; kept: number }>();
+  ).all<{ salesGroup: SalesGroup; invoices: number; bookedMinor: number; kept: number; receivedMinor: number }>();
   return result.results;
 }
 

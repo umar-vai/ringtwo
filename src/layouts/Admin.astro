@@ -6,8 +6,10 @@ import EnvBanner from '../components/EnvBanner.astro';
 
 interface Props {
   title: string;
+  /** Menu link to highlight when the page lives under another path. */
+  active?: string;
 }
-const { title } = Astro.props;
+const { title, active } = Astro.props;
 const path = Astro.url.pathname;
 const nav = [
   { href: '/admin/dashboard', label: 'Dashboard', icon: 'grid' },
@@ -23,7 +25,7 @@ const nav = [
   { href: '/admin/team', label: 'Team', icon: 'team' },
   { href: '/admin/settings', label: 'Settings', icon: 'gear' },
 ] as const;
-const current = nav.find((n) => path.startsWith(n.href));
+const current = nav.find((n) => (active ?? path).startsWith(n.href));
 const flash = Astro.url.searchParams.get('saved');
 // The admin lives on admin.<domain>, whose "/" opens the admin again. Point
 // "View store" at the shop's own address (admin.ringhutbd.com becomes ringhutbd.com).

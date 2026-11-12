@@ -137,13 +137,13 @@ const actions = [
   <p class="muted note">Arrows compare with the {period.days} days before. Sales (booked) leaves out cancelled and returned orders.</p>
 
   <section class="panel" aria-label="Confirmed sales by channel">
-    <div class="panel__head"><h2>Confirmed sales by channel</h2><a href="/admin/receipts" class="panel__link">View invoices</a></div>
+    <div class="panel__head"><h2>Confirmed sales by channel</h2><a href="/admin/receipts" class="panel__link">View receipts</a></div>
     <div class="receipt-split">
       <a href="/admin/receipts?tab=website"><span class="muted">Website</span><strong>{websiteReceipts?.count ?? 0} sales</strong><span>{formatBdt(websiteReceipts?.amount ?? 0)}</span></a>
       <a href="/admin/receipts?tab=offline"><span class="muted">Offline</span><strong>{offlineReceipts?.count ?? 0} sales</strong><span>{formatBdt(offlineReceipts?.amount ?? 0)}</span></a>
       <div><span class="muted">Total</span><strong>{(websiteReceipts?.count ?? 0) + (offlineReceipts?.count ?? 0)} sales</strong><span>{formatBdt((websiteReceipts?.amount ?? 0) + (offlineReceipts?.amount ?? 0))}</span></div>
     </div>
-    <p class="muted">Counts invoices issued in the selected period and excludes cancelled or returned orders. Collected cash is tracked separately on each receipt.</p>
+    <p class="muted">Counts receipts issued in the selected period. Cancelled and returned orders are left out. Money actually received is shown on each receipt.</p>
   </section>
 
   <section class="panel chart-panel" data-chart-tabs>
