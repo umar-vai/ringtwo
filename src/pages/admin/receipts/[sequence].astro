@@ -1,6 +1,8 @@
 ---
 import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
+import Logo from '../../../components/Logo.astro';
+import { renderSVG } from 'uqr';
 import { getOrder } from '../../../server/admin';
 import { formatBdt } from '../../../domain/money';
 import {
@@ -46,8 +48,11 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', {
   timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short',
 });
 const dueMinor = Math.max(0, invoice.totalMinor - invoice.netCollectedMinor);
-const receiptKind = invoice.paymentStatus === 'paid' ? 'PAID SALES RECEIPT' : 'SALES INVOICE';
-const channelLabels: Record<string, string> = { website:'Website',whatsapp:'WhatsApp',messenger:'Messenger',direct:'Direct',phone:'Phone',walk_in:'Walk-in' };
+const dmy = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' }).replaceAll('/', '.');
+const num = (minor: number) => (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const invoiceLabel = `RH_${invoice.sequence}`;
+const subTotalMinor = order.subtotalMinor + order.shippingMinor;
+const qr = renderSVG(`${Astro.url.origin}/admin/orders/${invoice.reference}`, { border: 0, whiteColor: '#fff', blackColor: '#000' });
 const key = crypto.randomUUID().replaceAll('-', '');
 ---
 
@@ -61,66 +66,71 @@ const key = crypto.randomUUID().replaceAll('-', '');
 
   <article class="paper">
     <header class="paper-head">
-      <div>
-        <h1>RING HUT BD</h1>
-        <p class="site">ringhutbd.com</p>
+      <div class="brand">
+        <Logo size={96} />
+        <address>457/3 West Shewrapara,<br />Mirpur, Dhaka-1216<br />01725734544</address>
       </div>
-      <div class="paper-number">
-        <p class="document-kind">{receiptKind}</p>
-        <h2>{invoice.invoiceNumber}</h2>
+      <div class="qr">
+        <div class="qr__code" set:html={qr} />
+        <p>www.ringhutbd.com</p>
       </div>
     </header>
 
-    <div class="invoice-meta">
-      <dl>
-        <dt>Issued</dt><dd>{dhaka(invoice.issuedAt)}</dd>
-        <dt>Order</dt><dd>{invoice.reference}</dd>
-        <dt>Channel</dt><dd>{channelLabels[invoice.channel] ?? invoice.channel}</dd>
-        <dt>Order status</dt><dd>{invoice.status}</dd>
-      </dl>
-      <div>
-        <h3>Bill to</h3>
-        {order.customer ? (
-          <address>
-            {order.customer.name}<br />
-            {order.customer.phone}<br />
-            {order.customer.address}<br />
-            {order.district}
-          </address>
-        ) : (
-          <p>Customer details unavailable. Reopen with the correct encryption key.</p>
-        )}
-      </div>
-    </div>
+    <section class="block">
+      <h2 class="underlined">Order Details</h2>
+      <p>Order Date: {dmy(order.createdAt)}</p>
+      <p>Invoice Date: {dmy(invoice.issuedAt)}</p>
+      <p>Invoice No: {invoiceLabel}</p>
+      <p>Order No: {invoice.reference}</p>
+    </section>
 
-    <div class="lines">
-      <table>
-        <thead><tr><th>Product</th><th>Size</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
-        <tbody>
-          {order.lines.map((l) => (
-            <tr>
-              <td><span class="name">{l.title}</span><small class="sku">{l.sku}</small></td>
-              <td>{l.ringSize ?? '—'}</td>
-              <td class="num">{l.quantity}</td>
-              <td class="num">{formatBdt(l.unitPriceMinor)}</td>
-              <td class="num">{formatBdt(l.lineTotalMinor)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section class="cols">
+      <div class="cols__head"><span>Customar Details</span><span>Mobile</span><span>Shipping Address</span></div>
+      {order.customer ? (
+        <div class="cols__row">
+          <span>{order.customer.name}</span>
+          <span>{order.customer.phone}</span>
+          <span>{order.customer.address}{order.district ? `, ${order.district}` : ''}</span>
+        </div>
+      ) : <p>Customer details unavailable. Reopen with the correct encryption key.</p>}
+    </section>
+
+    <table class="items">
+      <thead><tr><th>DESCRIPTION</th><th class="c">QUANTITY</th><th class="c">AMOUNT (BDT)</th></tr></thead>
+      <tbody>
+        {order.lines.map((l) => (
+          <tr>
+            <td>
+              {l.title}
+              {l.ringSize && <><br />Size:{l.ringSize.replace(/^US\s*/, '')}</>}
+            </td>
+            <td class="c">{String(l.quantity).padStart(2, '0')}</td>
+            <td class="c">{num(l.lineTotalMinor)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+
     <dl class="totals">
-      <dt>Subtotal</dt><dd>{formatBdt(order.subtotalMinor)}</dd>
-      <dt>Delivery</dt><dd>{formatBdt(order.shippingMinor)}</dd>
-      {order.discountMinor > 0 && <><dt>Discount</dt><dd>−{formatBdt(order.discountMinor)}</dd></>}
-      <dt class="total-label">Total</dt><dd class="total-label">{formatBdt(invoice.totalMinor)}</dd>
-      <dt class="sub-start">Net collected</dt><dd class="sub-start">{formatBdt(invoice.netCollectedMinor)}</dd>
-      <dt>Remaining due</dt><dd>{formatBdt(dueMinor)}</dd>
+      <dt>Shipping Cost</dt><dd>{num(order.shippingMinor)}</dd>
+      <dt class="shade">Advance</dt><dd class="shade">{num(invoice.netCollectedMinor)}</dd>
+      <dt>Sub Total</dt><dd>{num(subTotalMinor)}</dd>
+      <dt class="shade">Discount</dt><dd class="shade">{num(order.discountMinor)}</dd>
+      <dt>Total</dt><dd>{num(invoice.totalMinor)}</dd>
+      {invoice.netCollectedMinor > 0 && <><dt class="shade">Due</dt><dd class="shade">{num(dueMinor)}</dd></>}
     </dl>
-    <p class="status"><span>Payment status</span> <strong class={`badge badge--${invoice.paymentStatus}`}>{invoice.paymentStatus.replaceAll('_', ' ')}</strong></p>
-    {invoice.paymentStatus !== 'paid' && <p class="warning">This sales invoice is not proof of payment. Payment collection must be recorded separately.</p>}
-    {['cancelled','returned'].includes(invoice.status) && <p class="warning">Order {invoice.status}. This invoice is retained for audit purposes only.</p>}
-    <footer class="paper-footer">Ring Hut BD · Invoice numbers are automatically issued and unique.</footer>
+
+    <section class="note">
+      <h3 class="underlined">Note:</h3>
+      <ol>
+        <li>No refunds or exchanges on products purchased at <strong>50%</strong> or more discount.</li>
+        <li>Manufacturing defects must be reported within <strong>72</strong> hours of delivery.</li>
+        <li>Please check the product size upon delivery. No size-related exchanges will be accepted if the correct size has been delivered.</li>
+        <li>No refunds or exchanges for products delivered in proper condition.</li>
+      </ol>
+    </section>
+    <p class="signature"><span>Signature</span></p>
+    {['cancelled','returned'].includes(invoice.status) && <p class="void no-print">Order {invoice.status}. Do not hand this invoice to the customer.</p>}
   </article>
 
   <section class="card no-print">
@@ -166,65 +176,52 @@ const key = crypto.randomUUID().replaceAll('-', '');
 <style>
   .actions { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); flex-wrap:wrap; margin-bottom:var(--space-4); }
 
-  /* The printed document: white paper with a gold accent, independent of the dark admin theme. */
+  /* The printed document: plain white A4 paper, independent of the dark admin theme. */
   .paper {
-    --paper-ink:#16191d; --paper-muted:#6a727b; --paper-line:#e3e5e8; --paper-soft:#f6f6f4; --paper-gold:#b58a3c;
-    max-width:56rem; margin:0 auto var(--space-5);
-    padding:clamp(1.25rem,4vw,3rem);
-    background:#fff; color:var(--paper-ink);
-    border-radius:var(--radius-lg); border-top:6px solid var(--paper-gold);
-    box-shadow:0 10px 40px rgb(0 0 0 / .35);
-    font-size:.95rem; line-height:1.5;
+    max-width:50rem; margin:0 auto var(--space-5); padding:clamp(1rem,4vw,2.5rem);
+    background:#fff; color:#222; font:13px/1.55 Cambria, Georgia, 'Hind Siliguri', serif;
+    border-radius:var(--radius-lg); box-shadow:0 10px 40px rgb(0 0 0 / .35);
   }
-  .paper h1,.paper h2,.paper h3,.paper p { margin:0; color:inherit; }
-  .paper-head { display:flex; justify-content:space-between; gap:1.5rem; align-items:flex-start; padding-bottom:1.5rem; border-bottom:1px solid var(--paper-line); }
-  .paper-head h1 { font-size:1.9rem; letter-spacing:.12em; line-height:1.1; }
-  .site { color:var(--paper-muted); margin-top:.35rem !important; letter-spacing:.04em; }
-  .paper-number { text-align:right; }
-  .document-kind { text-transform:uppercase; font-size:.72rem; letter-spacing:.18em; color:var(--paper-gold) !important; font-weight:700; }
-  .paper-number h2 { font-size:1.4rem; margin-top:.3rem; letter-spacing:.03em; }
-
-  .invoice-meta { display:grid; grid-template-columns:1fr 1fr; gap:2rem; padding:1.75rem 0; }
-  .invoice-meta h3 { font-size:.72rem; text-transform:uppercase; letter-spacing:.14em; color:var(--paper-muted); margin-bottom:.6rem; }
-  .invoice-meta dl { display:grid; grid-template-columns:6.5rem 1fr; gap:.45rem .75rem; margin:0; }
-  .invoice-meta dt { color:var(--paper-muted); }
-  .invoice-meta dd { margin:0; font-weight:600; text-transform:capitalize; }
-  .invoice-meta address { font-style:normal; line-height:1.7; }
-  .invoice-meta address::first-line { font-weight:700; font-size:1.05rem; }
-
-  /* Plain table on paper. Overrides the dark admin table look completely. */
-  .lines { margin-top:.25rem; border:1px solid var(--paper-line); border-radius:.6rem; overflow:hidden; background:#fff; }
-  .paper table { width:100%; border-collapse:collapse; background:#fff; color:var(--paper-ink); }
-  .paper th, .paper td { text-align:left; padding:.85rem 1rem; border-bottom:1px solid var(--paper-line); background:transparent; color:var(--paper-ink); vertical-align:top; }
-  .paper th { background:var(--paper-soft); color:var(--paper-muted); font-size:.7rem; letter-spacing:.12em; text-transform:uppercase; font-weight:700; }
-  .paper tbody tr:hover { background:transparent; }
-  .paper tbody tr:last-child td { border-bottom:0; }
-  .paper .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  .name { font-weight:600; }
-  .sku { display:block; color:var(--paper-muted); font-size:.78rem; margin-top:.15rem; }
-
-  .totals { display:grid; grid-template-columns:1fr max-content; gap:.5rem 2rem; width:min(100%,24rem); margin:1.5rem 0 1.25rem auto; }
-  .totals dt { color:var(--paper-muted); }
-  .totals dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
-  .total-label { margin-top:.35rem; padding-top:.85rem; border-top:2px solid var(--paper-ink); font-size:1.2rem; font-weight:800; color:var(--paper-ink) !important; }
-  .sub-start { margin-top:.35rem; }
-
-  .status { display:flex; align-items:center; gap:.75rem; margin-top:.5rem !important; }
-  .status span { color:var(--paper-muted); }
-  .badge { display:inline-block; padding:.2rem .75rem; border-radius:999px; font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; background:#fdecea; color:#a3261b; }
-  .badge--paid { background:#e5f5ec; color:#14703f; }
-  .badge--partial,.badge--partially_paid { background:#fff3dc; color:#8a5a00; }
-  .warning { background:var(--paper-soft); border-left:3px solid var(--paper-gold); padding:.8rem 1rem; margin-top:1rem !important; border-radius:0 .4rem .4rem 0; color:var(--paper-ink); }
-  .paper-footer { border-top:1px solid var(--paper-line); padding-top:1rem; margin-top:2rem; font-size:.8rem; color:var(--paper-muted); text-align:center; }
+  .paper h2,.paper h3,.paper p,.paper dl,.paper ol { margin:0; color:inherit; font:inherit; }
+  .underlined { text-decoration:underline; text-underline-offset:3px; }
+  .paper-head { display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:1rem; border-bottom:1px dashed #555; }
+  .brand { color:#000; }
+  .brand address { font-style:normal; font-size:11px; line-height:1.7; text-align:center; margin-top:.4rem; width:11rem; }
+  .qr { text-align:center; font-size:10px; }
+  .qr__code { width:96px; height:96px; }
+  .qr__code :global(svg) { width:100%; height:100%; display:block; }
+  .qr p { margin-top:.2rem; }
+  .block { padding:1.5rem 0 .9rem; font-size:12px; }
+  .block h2 { font-size:15px; margin-bottom:.6rem; }
+  .cols { border-top:1px dashed #555; padding-top:.35rem; }
+  .cols__head, .cols__row { display:grid; grid-template-columns:1.2fr 1fr 1.2fr; gap:1rem; }
+  .cols__head { font-size:12px; padding-bottom:.35rem; border-bottom:1px dashed #888; }
+  .cols__head span:last-child, .cols__row span:last-child { padding-left:2rem; }
+  .cols__row { padding:1.1rem 0 1rem .4rem; font-size:13px; }
+  .items { width:100%; border-collapse:collapse; margin-top:.5rem; background:#fff; color:#222; }
+  .items th { text-align:left; font-weight:400; font-size:12px; padding:.45rem .4rem; border-top:1px dashed #555; border-bottom:1px dashed #555; background:transparent; color:#222; text-transform:none; letter-spacing:0; }
+  .items td { padding:.9rem .4rem; border-bottom:1px dashed #555; vertical-align:top; background:transparent; color:#222; line-height:1.75; }
+  .items .c { text-align:center; width:8rem; }
+  .items tbody tr:hover { background:transparent; }
+  .totals { display:grid; grid-template-columns:1fr 6rem; width:13.5rem; margin:0 0 0 auto; font-size:12px; }
+  .totals dt, .totals dd { margin:0; padding:.55rem .6rem; }
+  .totals dd { text-align:center; }
+  .totals .shade { background:#eee; }
+  .note { margin-top:2.5rem; padding-top:1.2rem; border-top:1px dashed #555; font-size:12px; }
+  .note h3 { margin-bottom:.5rem; }
+  .note ol { padding-left:2.2rem; }
+  .note li { margin:.15rem 0; }
+  .signature { margin-top:5rem; text-align:right; }
+  .signature span { display:inline-block; min-width:7.5rem; padding-top:.2rem; border-top:1px solid #222; text-align:center; font-size:12px; }
+  .void { margin-top:1rem !important; padding:.6rem .8rem !important; background:#fdecea; color:#a3261b; border-radius:.3rem; }
 
   .pay-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); align-items:end; gap:var(--space-3); margin-top:var(--space-4); }
   .pay-form label:not(.confirm) { display:grid; gap:var(--space-1); }
   .confirm { grid-column:1/-1; display:flex; align-items:center; gap:var(--space-2); }
   @media (max-width:36rem) {
-    .invoice-meta { grid-template-columns:1fr; gap:1.25rem; }
-    .paper-head { flex-direction:column; }
-    .paper-number { text-align:left; }
-    .paper th, .paper td { padding:.65rem .6rem; }
+    .cols__head, .cols__row { grid-template-columns:1fr; gap:.2rem; }
+    .cols__head span:last-child, .cols__row span:last-child { padding-left:0; }
+    .items .c { width:auto; }
   }
 </style>
 <style is:global>
@@ -233,8 +230,8 @@ const key = crypto.randomUUID().replaceAll('-', '');
     .admin__side,.admin__top,.admin__scrim,.admin__flash,.no-print { display:none !important; }
     .admin__shell { display:block !important; }
     .admin__main { padding:0 !important; max-width:none !important; display:block !important; }
-    .paper { border:0 !important; border-top:4px solid #b58a3c !important; border-radius:0 !important; padding:1rem 0 0 !important; box-shadow:none !important; max-width:none !important; margin:0 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-    .paper table, .paper .totals { break-inside:avoid; }
+    .paper { border:0 !important; border-radius:0 !important; padding:0 !important; box-shadow:none !important; max-width:none !important; margin:0 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .paper table, .paper .totals, .paper .note { break-inside:avoid; }
     @page { size:A4; margin:14mm; }
   }
 </style>
