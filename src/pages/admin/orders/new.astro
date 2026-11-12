@@ -4,7 +4,7 @@ import Admin from '../../../layouts/Admin.astro';
 import { DISTRICTS } from '../../../domain/bd';
 import { parseCheckout } from '../../../domain/checkout';
 import { formatBdt } from '../../../domain/money';
-import { searchSellable } from '../../../server/admin';
+import { imgUrl } from '../../../lib/img';
 import { createOrder, type OrderSource } from '../../../server/orders';
 import { sendOrderEmail, type MailEnv } from '../../../server/mail';
 import { parseTakaToMinor } from '../../../server/receipts';
@@ -15,6 +15,7 @@ const SOURCES = ['whatsapp', 'messenger', 'phone', 'walk_in'] as const;
 const receiptMode = Astro.url.searchParams.get('receipt') === '1';
 let error = '';
 let fields: Record<string, string> = {};
+let picked = new Map<string, number>();
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -23,6 +24,7 @@ if (Astro.request.method === 'POST') {
     .getAll('line')
     .map(String)
     .map((variantId) => ({ variantId, quantity: Number(form.get(`qty_${variantId}`) || 1) }));
+  picked = new Map(lines.map((l) => [l.variantId, l.quantity]));
   const parsed = parseCheckout({
     customer: {
       name: form.get('name'),
@@ -58,18 +60,37 @@ if (Astro.request.method === 'POST') {
     }
     error =
       result.status === 'unavailable'
-        ? 'Some sizes no longer have enough stock. Search again.'
+        ? 'Some sizes no longer have enough stock. Check the list again.'
         : result.status === 'price_changed'
-          ? 'A price changed. Search again.'
+          ? 'A price changed. Check the list again.'
           : result.status === 'invalid_total' ? 'Sale total must not exceed the current catalogue price plus delivery.'
         : 'Could not create the order.';
   }
 }
 
-const q = Astro.url.searchParams.get('q')?.slice(0, 120) ?? '';
-const terms = q.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 5);
-const results = (await Promise.all(terms.map((t) => searchSellable(env.DB, t)))).flat();
-const unique = [...new Map(results.map((r) => [r.id, r])).values()];
+// Every ring that can be sold right now, loaded once. The browser filters it
+// as the staff member types, so there is no search round trip per keystroke.
+// Two flat queries on indexed columns: products first, then their sizes.
+type PickProduct = { id: string; title: string; image: string | null };
+type PickSize = { id: string; productId: string; sku: string; ringSize: string | null; priceMinor: number; stock: number };
+const [productRows, sizeRows] = await Promise.all([
+  env.DB.prepare(
+    `SELECT p.id, p.title,
+            (SELECT r2_key FROM product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image
+     FROM products p WHERE p.status = 'active' AND p.in_stock = 1 ORDER BY p.title`,
+  ).all<PickProduct>(),
+  env.DB.prepare(
+    `SELECT v.id, v.product_id AS productId, v.sku, v.ring_size AS ringSize, v.price_minor AS priceMinor, v.stock
+     FROM variants v JOIN products p ON p.id = v.product_id
+     WHERE p.status = 'active' AND p.in_stock = 1 AND v.retired = 0 AND v.stock > 0
+     ORDER BY v.product_id, v.position`,
+  ).all<PickSize>(),
+]);
+const sizesBy = new Map<string, PickSize[]>();
+for (const v of sizeRows.results) (sizesBy.get(v.productId) ?? sizesBy.set(v.productId, []).get(v.productId)!).push(v);
+const catalogue = productRows.results
+  .map((p) => ({ ...p, sizes: sizesBy.get(p.id) ?? [] }))
+  .filter((p) => p.sizes.length > 0);
 const districts = Object.entries(DISTRICTS).sort(([a, x], [b, y]) => (a === 'BD-13' ? -1 : b === 'BD-13' ? 1 : x.localeCompare(y)));
 const key = fields.key || crypto.randomUUID().replace(/-/g, '');
 ---
@@ -77,45 +98,51 @@ const key = fields.key || crypto.randomUUID().replace(/-/g, '');
 <Admin title="New order">
   <p><a href={receiptMode ? '/admin/receipts?tab=offline' : '/admin/orders'}>← {receiptMode ? 'Receipts' : 'Orders'}</a></p>
   <h1>{receiptMode ? 'New offline sale & receipt' : 'New order'}</h1>
-  <form method="get" class="find">
-    {receiptMode && <input type="hidden" name="receipt" value="1" />}
-    <input name="q" value={q} placeholder="Find rings: title or SKU, several separated by commas (B73, B96)" aria-label="Find rings" />
-    <button class="button button--ghost" type="submit">Find</button>
-  </form>
-
   {error && <p class="pill pill--warn" role="alert">{error}</p>}
 
   <form method="post" class="order">
     <input type="hidden" name="key" value={key} />
     {receiptMode && <input type="hidden" name="confirm_receipt" value="1" />}
-    {
-      terms.length > 0 && (
-        <section>
-          <h2 class="label">Choose items</h2>
-          {unique.length ? (
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th></th><th>Ring</th><th>Size</th><th>Price</th><th>In stock</th><th>Qty</th></tr></thead>
-                <tbody>
-                  {unique.map((r) => (
-                    <tr>
-                      <td><input type="checkbox" name="line" value={r.id} aria-label={`Add ${r.title} size ${r.ringSize}`} /></td>
-                      <td>{r.title}<br /><span class="muted">{r.sku}</span></td>
-                      <td>{r.ringSize ?? 'n/a'}</td>
-                      <td>{formatBdt(r.priceMinor)}</td>
-                      <td>{r.stock}</td>
-                      <td><input name={`qty_${r.id}`} type="number" min="1" max={Math.min(r.stock, 20)} value="1" /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+    <section class="picker" id="picker">
+      <div class="picker__head">
+        <h2 class="label">Choose items</h2>
+        <p class="muted" id="picker-count" aria-live="polite">{catalogue.length} rings in stock</p>
+      </div>
+      <div class="picker__search">
+        <input id="picker-q" type="search" autocomplete="off" placeholder="Type to filter: title or SKU, several separated by commas (B73, B96)" aria-label="Filter rings" />
+      </div>
+      <div class="picker__list" id="picker-list" tabindex="0" role="list">
+        {catalogue.map((p) => (
+          <article class="item" role="listitem" data-find={`${p.title} ${p.sizes.map((v) => v.sku).join(' ')}`.toLowerCase()}>
+            <div class="item__photo">
+              {p.image ? <img src={imgUrl(p.image, 400)} alt="" width="300" height="400" loading="lazy" /> : <span>No photo</span>}
             </div>
-          ) : (
-            <p class="muted">Nothing in stock matches.</p>
-          )}
-        </section>
-      )
-    }
+            <div class="item__body">
+              <h3>{p.title}</h3>
+              <ul class="sizes">
+                {p.sizes.map((v) => {
+                  const on = picked.has(v.id);
+                  return (
+                    <li class="size" data-sku={v.sku.toLowerCase()}>
+                      <label class="size__pick">
+                        <input type="checkbox" name="line" value={v.id} checked={on} aria-label={`Add ${p.title} size ${v.ringSize ?? ''}`} />
+                        <span class="size__name">{v.ringSize ?? 'One size'}</span>
+                        <span class="size__sku">{v.sku}</span>
+                      </label>
+                      <span class="size__price">{formatBdt(v.priceMinor)}</span>
+                      <span class="size__stock">{v.stock} left</span>
+                      <input class="size__qty" name={`qty_${v.id}`} type="number" min="1" max={Math.min(v.stock, 20)} value={picked.get(v.id) ?? 1} aria-label="Quantity" />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </article>
+        ))}
+        <p class="muted picker__empty" id="picker-empty" hidden>Nothing in stock matches.</p>
+      </div>
+      <p class="picker__sel" id="picker-sel" aria-live="polite">No items selected yet.</p>
+    </section>
 
     <section class="customer">
       <h2 class="label">Customer</h2>
@@ -141,34 +168,130 @@ const key = fields.key || crypto.randomUUID().replace(/-/g, '');
       </label>
     </section>
     <p class="muted">The system verifies catalogue prices, delivery and every size's stock. Stock is deducted exactly once. {receiptMode ? 'This sale is confirmed immediately and receives a unique invoice; money is not marked as paid.' : 'The invoice is issued when this order is confirmed.'}</p>
-    <button class="button" type="submit" disabled={unique.length === 0}>{receiptMode ? 'Confirm sale & generate invoice' : 'Create order'}</button>
+    <button class="button" type="submit" id="submit-sale" disabled={picked.size === 0}>{receiptMode ? 'Confirm sale & generate invoice' : 'Create order'}</button>
   </form>
+  <script>
+    const q = document.getElementById('picker-q') as HTMLInputElement | null;
+    const items = [...document.querySelectorAll<HTMLElement>('#picker-list .item')];
+    const empty = document.getElementById('picker-empty');
+    const count = document.getElementById('picker-count');
+    const sel = document.getElementById('picker-sel');
+    const submit = document.getElementById('submit-sale') as HTMLButtonElement | null;
+    const boxes = () => [...document.querySelectorAll<HTMLInputElement>('#picker-list input[name="line"]')];
+
+    function filter() {
+      const terms = (q?.value ?? '').toLowerCase().split(',').map((t) => t.trim()).filter(Boolean);
+      let shown = 0;
+      for (const el of items) {
+        const hay = el.dataset.find ?? '';
+        const hit = terms.length === 0 || terms.some((t) => hay.includes(t));
+        el.hidden = !hit;
+        if (hit) shown++;
+        // When the words match a SKU, show only those sizes so B73 lands on the right row.
+        el.querySelectorAll<HTMLElement>('.size').forEach((s) => {
+          const skuHit = terms.some((t) => (s.dataset.sku ?? '').includes(t));
+          const titleHit = terms.length === 0 || terms.some((t) => (el.querySelector('h3')?.textContent ?? '').toLowerCase().includes(t));
+          s.hidden = !(titleHit || skuHit);
+        });
+      }
+      if (empty) empty.hidden = shown > 0;
+      if (count) count.textContent = terms.length ? `${shown} matching` : `${items.length} rings in stock`;
+    }
+    function summary() {
+      const on = boxes().filter((b) => b.checked);
+      document.querySelectorAll('#picker-list .size').forEach((s) => {
+        s.classList.toggle('size--on', !!(s.querySelector('input[name="line"]') as HTMLInputElement | null)?.checked);
+      });
+      if (sel) sel.textContent = on.length ? `${on.length} size${on.length === 1 ? '' : 's'} selected.` : 'No items selected yet.';
+      if (submit) submit.disabled = on.length === 0;
+    }
+    q?.addEventListener('input', filter);
+    // Enter in the filter box must not submit the whole sale form.
+    q?.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    document.getElementById('picker-list')?.addEventListener('change', summary);
+    // Typing a quantity ticks the size, so staff do not need two actions.
+    document.getElementById('picker-list')?.addEventListener('input', (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.classList.contains('size__qty')) {
+        const box = t.closest('.size')?.querySelector<HTMLInputElement>('input[name="line"]');
+        if (box && !box.checked) { box.checked = true; summary(); }
+      }
+    });
+    summary();
+  </script>
 </Admin>
 
 <style>
-  .find {
-    display: flex;
+  .order { display: grid; gap: var(--space-5); }
+  .customer { display: grid; gap: var(--space-3); max-width: 32rem; }
+  .customer label { display: grid; gap: var(--space-1); font-weight: 600; }
+
+  .picker { display: grid; gap: var(--space-3); }
+  .picker__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+  .picker__head h2 { margin: 0; }
+  .picker__head p { margin: 0; }
+  .picker__search input { width: 100%; max-width: 40rem; }
+  .picker__list {
+    display: grid;
     gap: var(--space-2);
+    max-height: 30rem;
+    overflow-y: auto;
+    padding: var(--space-2);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    overscroll-behavior: contain;
   }
-  .find input {
-    flex: 1;
-    max-width: 36rem;
-  }
-  .order {
+  .picker__empty { margin: var(--space-4); text-align: center; }
+  .item {
     display: grid;
-    gap: var(--space-5);
-  }
-  .customer {
-    display: grid;
+    grid-template-columns: 4.5rem 1fr;
     gap: var(--space-3);
-    max-width: 32rem;
+    padding: var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
   }
-  .customer label {
-    display: grid;
-    gap: var(--space-1);
-    font-weight: 600;
-  }
-  td input[type='number'] {
+  .item[hidden], .size[hidden] { display: none; }
+  .item__photo img, .item__photo span {
+    display: block;
     width: 4.5rem;
+    aspect-ratio: 3 / 4;
+    object-fit: contain;
+    border-radius: var(--radius-md);
+    background: var(--color-photo);
+  }
+  .item__photo span {
+    display: grid;
+    place-items: center;
+    background: none;
+    border: 1px dashed var(--color-line);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+  .item h3 { margin: 0 0 var(--space-2); font-size: 1rem; }
+  .sizes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+  .size {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1fr) auto auto 4.5rem;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+  }
+  .size--on { border-color: var(--gold-600); background: rgb(212 169 86 / 0.08); }
+  .size__pick { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+  .size__pick input { min-height: 0; width: 1.1rem; height: 1.1rem; accent-color: var(--gold-400); }
+  .size__name { font-weight: 700; }
+  .size__sku, .size__stock { color: var(--color-text-muted); font-size: var(--text-xs); }
+  .size__price { font-weight: 600; white-space: nowrap; }
+  .size__qty { width: 4.5rem; }
+  .picker__sel { margin: 0; color: var(--color-accent); font-weight: 600; }
+  @media (max-width: 40rem) {
+    .size { grid-template-columns: 1fr auto; row-gap: var(--space-1); }
+    .size__qty { grid-column: 2; grid-row: 1 / span 2; }
+    .item { grid-template-columns: 3.5rem 1fr; }
+    .item__photo img, .item__photo span { width: 3.5rem; }
   }
 </style>

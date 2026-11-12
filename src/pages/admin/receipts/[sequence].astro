@@ -63,7 +63,7 @@ const key = crypto.randomUUID().replaceAll('-', '');
     <header class="paper-head">
       <div>
         <h1>RING HUT BD</h1>
-        <p>ringhutbd.com</p>
+        <p class="site">ringhutbd.com</p>
       </div>
       <div class="paper-number">
         <p class="document-kind">{receiptKind}</p>
@@ -93,17 +93,17 @@ const key = crypto.randomUUID().replaceAll('-', '');
       </div>
     </div>
 
-    <div class="table-wrap">
+    <div class="lines">
       <table>
-        <thead><tr><th>Product</th><th>Size</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
+        <thead><tr><th>Product</th><th>Size</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
         <tbody>
           {order.lines.map((l) => (
             <tr>
-              <td>{l.title}<small class="sku">{l.sku}</small></td>
+              <td><span class="name">{l.title}</span><small class="sku">{l.sku}</small></td>
               <td>{l.ringSize ?? '—'}</td>
-              <td>{l.quantity}</td>
-              <td>{formatBdt(l.unitPriceMinor)}</td>
-              <td>{formatBdt(l.lineTotalMinor)}</td>
+              <td class="num">{l.quantity}</td>
+              <td class="num">{formatBdt(l.unitPriceMinor)}</td>
+              <td class="num">{formatBdt(l.lineTotalMinor)}</td>
             </tr>
           ))}
         </tbody>
@@ -114,10 +114,10 @@ const key = crypto.randomUUID().replaceAll('-', '');
       <dt>Delivery</dt><dd>{formatBdt(order.shippingMinor)}</dd>
       {order.discountMinor > 0 && <><dt>Discount</dt><dd>−{formatBdt(order.discountMinor)}</dd></>}
       <dt class="total-label">Total</dt><dd class="total-label">{formatBdt(invoice.totalMinor)}</dd>
-      <dt>Net collected</dt><dd>{formatBdt(invoice.netCollectedMinor)}</dd>
+      <dt class="sub-start">Net collected</dt><dd class="sub-start">{formatBdt(invoice.netCollectedMinor)}</dd>
       <dt>Remaining due</dt><dd>{formatBdt(dueMinor)}</dd>
     </dl>
-    <p class="status">Payment status: {invoice.paymentStatus.replaceAll('_', ' ').toUpperCase()}</p>
+    <p class="status"><span>Payment status</span> <strong class={`badge badge--${invoice.paymentStatus}`}>{invoice.paymentStatus.replaceAll('_', ' ')}</strong></p>
     {invoice.paymentStatus !== 'paid' && <p class="warning">This sales invoice is not proof of payment. Payment collection must be recorded separately.</p>}
     {['cancelled','returned'].includes(invoice.status) && <p class="warning">Order {invoice.status}. This invoice is retained for audit purposes only.</p>}
     <footer class="paper-footer">Ring Hut BD · Invoice numbers are automatically issued and unique.</footer>
@@ -164,33 +164,68 @@ const key = crypto.randomUUID().replaceAll('-', '');
 </Admin>
 
 <style>
-  .actions { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); flex-wrap:wrap; }
-  .paper { padding:clamp(1rem,3vw,2.5rem); background:#fff; color:#17202a; border-radius:var(--radius-lg); border:1px solid #dadde1; }
-  .paper a { color:#17202a; }
-  .paper-head { display:flex; justify-content:space-between; gap:1rem; align-items:start; border-bottom:2px solid #202833; padding-bottom:1.5rem; }
-  .paper-head h1 { letter-spacing:.04em; font-size:1.7rem; }
-  .paper-head h2 { font-size:1.2rem; }
-  .document-kind { text-transform:uppercase; font-size:.8rem; letter-spacing:.08em; }
+  .actions { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); flex-wrap:wrap; margin-bottom:var(--space-4); }
+
+  /* The printed document: white paper with a gold accent, independent of the dark admin theme. */
+  .paper {
+    --paper-ink:#16191d; --paper-muted:#6a727b; --paper-line:#e3e5e8; --paper-soft:#f6f6f4; --paper-gold:#b58a3c;
+    max-width:56rem; margin:0 auto var(--space-5);
+    padding:clamp(1.25rem,4vw,3rem);
+    background:#fff; color:var(--paper-ink);
+    border-radius:var(--radius-lg); border-top:6px solid var(--paper-gold);
+    box-shadow:0 10px 40px rgb(0 0 0 / .35);
+    font-size:.95rem; line-height:1.5;
+  }
+  .paper h1,.paper h2,.paper h3,.paper p { margin:0; color:inherit; }
+  .paper-head { display:flex; justify-content:space-between; gap:1.5rem; align-items:flex-start; padding-bottom:1.5rem; border-bottom:1px solid var(--paper-line); }
+  .paper-head h1 { font-size:1.9rem; letter-spacing:.12em; line-height:1.1; }
+  .site { color:var(--paper-muted); margin-top:.35rem !important; letter-spacing:.04em; }
   .paper-number { text-align:right; }
-  .invoice-meta { display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; padding:1.5rem 0; }
-  .invoice-meta dl { display:grid; grid-template-columns:6rem 1fr; gap:.4rem; margin:0; }
-  .invoice-meta dt { color:#5f6971; }
-  .invoice-meta dd { margin:0; }
-  .invoice-meta address { font-style:normal; line-height:1.8; }
-  .paper table { width:100%; border-collapse:collapse; color:#17202a; }
-  .paper th,.paper td { text-align:left; padding:.75rem .5rem; border-bottom:1px solid #d9dcdf; }
-  .paper th { background:#eff1f3; font-size:.8rem; }
-  .sku { display:block; color:#65717b; }
-  .totals { display:grid; grid-template-columns:1fr max-content; gap:.5rem; max-width:25rem; margin:1.5rem 0 1.5rem auto; }
-  .totals dd { margin:0; text-align:right; }
-  .total-label { font-size:1.2rem; font-weight:700; border-top:1px solid #9da5ab; padding-top:.7rem; }
-  .status { font-weight:700; }
-  .warning { background:#f2f3f5; border-left:3px solid #5c6670; padding:.75rem; margin-top:1rem; }
-  .paper-footer { border-top:1px solid #dadde1; padding-top:1rem; font-size:.8rem; margin-top:2rem; }
+  .document-kind { text-transform:uppercase; font-size:.72rem; letter-spacing:.18em; color:var(--paper-gold) !important; font-weight:700; }
+  .paper-number h2 { font-size:1.4rem; margin-top:.3rem; letter-spacing:.03em; }
+
+  .invoice-meta { display:grid; grid-template-columns:1fr 1fr; gap:2rem; padding:1.75rem 0; }
+  .invoice-meta h3 { font-size:.72rem; text-transform:uppercase; letter-spacing:.14em; color:var(--paper-muted); margin-bottom:.6rem; }
+  .invoice-meta dl { display:grid; grid-template-columns:6.5rem 1fr; gap:.45rem .75rem; margin:0; }
+  .invoice-meta dt { color:var(--paper-muted); }
+  .invoice-meta dd { margin:0; font-weight:600; text-transform:capitalize; }
+  .invoice-meta address { font-style:normal; line-height:1.7; }
+  .invoice-meta address::first-line { font-weight:700; font-size:1.05rem; }
+
+  /* Plain table on paper. Overrides the dark admin table look completely. */
+  .lines { margin-top:.25rem; border:1px solid var(--paper-line); border-radius:.6rem; overflow:hidden; background:#fff; }
+  .paper table { width:100%; border-collapse:collapse; background:#fff; color:var(--paper-ink); }
+  .paper th, .paper td { text-align:left; padding:.85rem 1rem; border-bottom:1px solid var(--paper-line); background:transparent; color:var(--paper-ink); vertical-align:top; }
+  .paper th { background:var(--paper-soft); color:var(--paper-muted); font-size:.7rem; letter-spacing:.12em; text-transform:uppercase; font-weight:700; }
+  .paper tbody tr:hover { background:transparent; }
+  .paper tbody tr:last-child td { border-bottom:0; }
+  .paper .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .name { font-weight:600; }
+  .sku { display:block; color:var(--paper-muted); font-size:.78rem; margin-top:.15rem; }
+
+  .totals { display:grid; grid-template-columns:1fr max-content; gap:.5rem 2rem; width:min(100%,24rem); margin:1.5rem 0 1.25rem auto; }
+  .totals dt { color:var(--paper-muted); }
+  .totals dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+  .total-label { margin-top:.35rem; padding-top:.85rem; border-top:2px solid var(--paper-ink); font-size:1.2rem; font-weight:800; color:var(--paper-ink) !important; }
+  .sub-start { margin-top:.35rem; }
+
+  .status { display:flex; align-items:center; gap:.75rem; margin-top:.5rem !important; }
+  .status span { color:var(--paper-muted); }
+  .badge { display:inline-block; padding:.2rem .75rem; border-radius:999px; font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; background:#fdecea; color:#a3261b; }
+  .badge--paid { background:#e5f5ec; color:#14703f; }
+  .badge--partial,.badge--partially_paid { background:#fff3dc; color:#8a5a00; }
+  .warning { background:var(--paper-soft); border-left:3px solid var(--paper-gold); padding:.8rem 1rem; margin-top:1rem !important; border-radius:0 .4rem .4rem 0; color:var(--paper-ink); }
+  .paper-footer { border-top:1px solid var(--paper-line); padding-top:1rem; margin-top:2rem; font-size:.8rem; color:var(--paper-muted); text-align:center; }
+
   .pay-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); align-items:end; gap:var(--space-3); margin-top:var(--space-4); }
   .pay-form label:not(.confirm) { display:grid; gap:var(--space-1); }
   .confirm { grid-column:1/-1; display:flex; align-items:center; gap:var(--space-2); }
-  @media (max-width:36rem) { .invoice-meta { grid-template-columns:1fr; } .paper-head { flex-direction:column; } .paper-number { text-align:left; } }
+  @media (max-width:36rem) {
+    .invoice-meta { grid-template-columns:1fr; gap:1.25rem; }
+    .paper-head { flex-direction:column; }
+    .paper-number { text-align:left; }
+    .paper th, .paper td { padding:.65rem .6rem; }
+  }
 </style>
 <style is:global>
   @media print {
@@ -198,8 +233,8 @@ const key = crypto.randomUUID().replaceAll('-', '');
     .admin__side,.admin__top,.admin__scrim,.admin__flash,.no-print { display:none !important; }
     .admin__shell { display:block !important; }
     .admin__main { padding:0 !important; max-width:none !important; display:block !important; }
-    .paper { border:0 !important; border-radius:0 !important; padding:0 !important; box-shadow:none !important; }
-    .paper table { break-inside:avoid; }
+    .paper { border:0 !important; border-top:4px solid #b58a3c !important; border-radius:0 !important; padding:1rem 0 0 !important; box-shadow:none !important; max-width:none !important; margin:0 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .paper table, .paper .totals { break-inside:avoid; }
     @page { size:A4; margin:14mm; }
   }
 </style>
