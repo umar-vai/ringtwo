@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addImage, addSizes, createProduct, deleteImage, deleteSize, isSizeLabel, moveImage } from '../src/server/admin';
+import { addImage, addSizes, createProduct, deleteImage, deleteProduct, deleteSize, isSizeLabel, listProductsAdmin, moveImage, retireEmptyOldSizes } from '../src/server/admin';
 import { createOrder } from '../src/server/orders';
 
 const db = env.DB;
@@ -33,7 +33,7 @@ describe('product management', () => {
     for (const bad of ['', '7', '22', 'US 10.5', 'US 6', 'US 14', 'size 20', '<b>', 'US']) expect(isSizeLabel(bad)).toBe(false);
   });
 
-  it('keeps sizes that have orders, deletes others', async () => {
+  it('deletes an unordered size and retires an ordered one, keeping the order', async () => {
     await addSizes(db, pid, ['US 9', 'US 10'], 300000);
     await db.batch([
       db.prepare("UPDATE products SET status = 'active' WHERE id = ?").bind(pid),
@@ -50,8 +50,60 @@ describe('product management', () => {
     expect(order.status).toBe('created');
     const src = await db.prepare('SELECT source FROM orders WHERE reference = ?').bind('reference' in order ? order.reference : '').first();
     expect(src).toEqual({ source: 'whatsapp' });
-    expect(await deleteSize(db, pid, v20!.id)).toBe(false);
-    expect(await deleteSize(db, pid, v22!.id)).toBe(true);
+    expect(await deleteSize(db, pid, v20!.id, 'staff@test')).toBe('retired');
+    expect(await deleteSize(db, pid, v22!.id)).toBe('deleted');
+    expect(await deleteSize(db, pid, v22!.id)).toBeNull();
+    const left = await db.prepare('SELECT id, retired, stock FROM variants WHERE product_id = ?').bind(pid).all();
+    expect(left.results).toEqual([{ id: v20!.id, retired: 1, stock: 0 }]);
+    // The order still has its line and size.
+    const line = await db.prepare('SELECT COUNT(*) AS n FROM order_lines WHERE variant_id = ?').bind(v20!.id).first();
+    expect(line).toEqual({ n: 1 });
+    const p = await db.prepare('SELECT in_stock AS s FROM products WHERE id = ?').bind(pid).first();
+    expect(p).toEqual({ s: 0 });
+  });
+
+  it('deletes a product with no orders completely', async () => {
+    await addSizes(db, pid, ['US 9', 'US 10'], 300000);
+    await addImage(db, pid, `products/${pid}-a`, 1200, 1500, 'a');
+    await db.prepare('UPDATE variants SET stock = 2 WHERE product_id = ?').bind(pid).run();
+    const done = await deleteProduct(db, pid, 'staff@test');
+    expect(done).toEqual({ result: 'deleted', imageKeys: [`products/${pid}-a`] });
+    for (const t of ['products WHERE id', 'variants WHERE product_id', 'product_images WHERE product_id', 'product_categories WHERE product_id']) {
+      expect(await db.prepare(`SELECT COUNT(*) AS n FROM ${t} = ?`).bind(pid).first()).toEqual({ n: 0 });
+    }
+    expect(await deleteProduct(db, pid)).toBeNull();
+  });
+
+  it('archives a product sold on this shop instead of deleting it, and hides it from the main list', async () => {
+    await addSizes(db, pid, ['US 9'], 300000);
+    await db.batch([
+      db.prepare("UPDATE products SET status = 'active' WHERE id = ?").bind(pid),
+      db.prepare('UPDATE variants SET stock = 3 WHERE product_id = ?').bind(pid),
+    ]);
+    const v = await db.prepare('SELECT id FROM variants WHERE product_id = ?').bind(pid).first<{ id: string }>();
+    const order = await createOrder(
+      db,
+      env,
+      { customer: { name: 'Buyer', phone: '+8801712345679', districtCode: 'BD-13', address: 'Somewhere 123', note: '' }, lines: [{ variantId: v!.id, quantity: 1 }] },
+      `del-test-${crypto.randomUUID().slice(0, 8)}`,
+    );
+    expect(order.status).toBe('created');
+    expect(await deleteProduct(db, pid, 'staff@test')).toEqual({ result: 'archived' });
+    const p = await db.prepare('SELECT status, in_stock AS s FROM products WHERE id = ?').bind(pid).first();
+    expect(p).toEqual({ status: 'archived', s: 0 });
+    expect(await db.prepare('SELECT retired, stock FROM variants WHERE id = ?').bind(v!.id).first()).toEqual({ retired: 1, stock: 0 });
+    expect((await listProductsAdmin(db, {})).some((x) => x.id === pid)).toBe(false);
+    expect((await listProductsAdmin(db, { filter: 'archived' })).some((x) => x.id === pid)).toBe(true);
+  });
+
+  it('retires only empty old Turkish sizes in one go', async () => {
+    await db.batch([
+      db.prepare("INSERT INTO variants (id, product_id, sku, ring_size, price_minor, stock) VALUES (?, ?, ?, '22', 100000, 0)").bind(`${pid}-22`, pid, `S-${pid}-22`),
+      db.prepare("INSERT INTO variants (id, product_id, sku, ring_size, price_minor, stock) VALUES (?, ?, ?, '24', 100000, 2)").bind(`${pid}-24`, pid, `S-${pid}-24`),
+    ]);
+    expect(await retireEmptyOldSizes(db)).toBeGreaterThanOrEqual(1);
+    const rows = await db.prepare('SELECT ring_size AS s, retired FROM variants WHERE product_id = ? ORDER BY ring_size').bind(pid).all();
+    expect(rows.results).toEqual([{ s: '22', retired: 1 }, { s: '24', retired: 0 }]);
   });
 
   it('orders photos and reports unused files on delete', async () => {

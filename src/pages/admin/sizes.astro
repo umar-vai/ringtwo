@@ -3,12 +3,17 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
 import { US_SIZES } from '../../domain/sizes';
 import { imgUrl } from '../../lib/img';
+import { retireEmptyOldSizes } from '../../server/admin';
 import { applySizeSwitch, checkDecision, RETIRE, sizeSwitchList, type SwitchDecision } from '../../server/size-switch';
 
 // One-time page: move every ring from Turkish sizes to whole US sizes 7 to 13.
 let error = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  if (form.get('action') === 'retire-empty') {
+    const n = await retireEmptyOldSizes(env.DB);
+    return Astro.redirect(`/admin/sizes?cleared=${n}`, 303);
+  }
   const decisions: SwitchDecision[] = [];
   let skipped = 0;
   for (const [key, value] of form.entries()) {
@@ -39,6 +44,8 @@ const withStock = all.filter((p) => p.sizes.some((s) => s.stock > 0));
 const list = show === 'all' ? all : withStock;
 const moved = Astro.url.searchParams.get('moved');
 const skipped = Number(Astro.url.searchParams.get('skipped') ?? 0);
+const cleared = Astro.url.searchParams.get('cleared');
+const emptyOld = all.reduce((n, p) => n + p.sizes.filter((s) => s.stock === 0).length, 0);
 ---
 
 <Admin title="Size switch">
@@ -55,6 +62,19 @@ const skipped = Number(Astro.url.searchParams.get('skipped') ?? 0);
       <p class="pill pill--good" role="status">
         {moved} rings moved to US sizes.{skipped > 0 && ` ${skipped} sizes had no choice yet and were left as they were.`}
       </p>
+    )
+  }
+
+  {cleared !== null && <p class="pill pill--good" role="status">{cleared} empty old sizes removed from the shop.</p>}
+  {
+    emptyOld > 0 && (
+      <form method="post" class="panel clear-empty">
+        <input type="hidden" name="action" value="retire-empty" />
+        <p>
+          <strong>{emptyOld} old sizes</strong> have 0 stock. Remove them all from every ring in one go. Old orders keep the size they were sold in.
+        </p>
+        <button class="button button--danger" type="submit" data-confirm={`Remove all ${emptyOld} old sizes with 0 stock?`}>Remove empty old sizes</button>
+      </form>
     )
   }
 
@@ -129,6 +149,10 @@ const skipped = Number(Astro.url.searchParams.get('skipped') ?? 0);
 </Admin>
 
 <script>
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-confirm]');
+    if (btn && !confirm(btn.dataset.confirm!)) e.preventDefault();
+  });
   // Count the sizes still waiting for a choice, and grey out the stock box of
   // a size that will not be sold any more.
   const form = document.querySelector<HTMLFormElement>('.switch');
@@ -150,6 +174,13 @@ const skipped = Number(Astro.url.searchParams.get('skipped') ?? 0);
 </script>
 
 <style>
+  .clear-empty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
   .head p {
     margin-top: var(--space-1);
     max-width: 44rem;

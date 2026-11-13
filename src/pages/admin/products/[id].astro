@@ -7,6 +7,7 @@ import { FREE_SIZE, isTurkishSize, US_SIZES } from '../../../domain/sizes';
 import {
   addSizes,
   deleteImage,
+  deleteProduct,
   deleteSize,
   getProductAdmin,
   isSizeLabel,
@@ -85,9 +86,19 @@ if (Astro.request.method === 'POST') {
       return back();
     }
   } else if (action === 'delete-size') {
-    const ok = await deleteSize(env.DB, id, String(form.get('variant')));
-    if (!ok) error = 'This size has orders, so it is kept for the order history. Set its stock to 0 instead.';
-    else return back();
+    const done = await deleteSize(env.DB, id, String(form.get('variant')), Astro.locals.staff ?? 'admin');
+    if (!done) error = 'That size is already gone.';
+    else return back(done === 'deleted' ? 'size-deleted' : 'size-removed');
+  } else if (action === 'delete-product') {
+    if (String(form.get('confirm') ?? '').trim().toLowerCase() !== 'delete') error = 'Type DELETE in the box to delete this product.';
+    else {
+      const done = await deleteProduct(env.DB, id, Astro.locals.staff ?? 'admin');
+      if (done?.result === 'deleted') {
+        await Promise.all(done.imageKeys.map((k) => env.MEDIA.delete(IMAGE_WIDTHS.map((w) => `${k}-${w}.webp`))));
+        return Astro.redirect(`/admin/products?deleted=${encodeURIComponent(current.title)}`, 303);
+      }
+      return Astro.redirect(`/admin/products?archived=${encodeURIComponent(current.title)}`, 303);
+    }
   } else if (action === 'image-up' || action === 'image-down') {
     await moveImage(env.DB, id, String(form.get('image')), action === 'image-up' ? -1 : 1);
     return back();
@@ -109,6 +120,8 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
   <p><a href="/admin/products">← Products</a> · <a href={`/product/${product.slug}`} target="_blank">View in shop</a></p>
   <h1>{product.title}</h1>
   {error && <p class="pill pill--warn" role="alert">{error}</p>}
+  {Astro.url.searchParams.has('size-deleted') && <p class="pill pill--good" role="status">Size deleted.</p>}
+  {Astro.url.searchParams.has('size-removed') && <p class="pill pill--good" role="status">Size removed from the shop. It had past orders, so those orders still show it.</p>}
 
   <section class="card">
     <h2 class="label">Photos</h2>
@@ -180,8 +193,13 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
                       <input type="hidden" name={`shown_${v.id}`} value={v.stock} />
                     </td>
                     <td>
-                      <button class="link" type="submit" form={`del-${v.id}`} data-confirm={`Remove size ${v.ringSize ?? ''}?`}>
-                        {v.ordered ? 'Has orders' : 'Remove'}
+                      <button
+                        class="link link--danger"
+                        type="submit"
+                        form={`del-${v.id}`}
+                        data-confirm={`Delete size ${v.ringSize ?? ''}?${v.stock ? ` Its ${v.stock} in stock will be set to 0.` : ''}`}
+                      >
+                        Delete
                       </button>
                     </td>
                   </tr>
@@ -201,6 +219,20 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
     <p class="muted">Stock changes are logged with your email. If an order arrives while you edit, its sale is kept.</p>
     <button class="button" type="submit">Save</button>
   </form>
+
+  <details class="card danger">
+    <summary>Delete this product</summary>
+    <form method="post" class="danger__form">
+      <input type="hidden" name="action" value="delete-product" />
+      <p>
+        {product.ordered
+          ? 'This ring has orders on this website, so those orders and invoices still need it. Deleting it takes it off the shop and the product list, sets all its stock to 0 and keeps it only for that history.'
+          : 'This removes the ring completely: its sizes, stock, photos and categories. It cannot be undone.'}
+      </p>
+      <label><span>Type <strong>DELETE</strong> to confirm</span><input name="confirm" autocomplete="off" required /></label>
+      <button class="button button--danger" type="submit">Delete product</button>
+    </form>
+  </details>
 
   {product.variants.map((v) => <form id={`del-${v.id}`} method="post" hidden><input type="hidden" name="action" value="delete-size" /><input type="hidden" name="variant" value={v.id} /></form>)}
 
@@ -318,6 +350,30 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
   .link {
     text-decoration: underline;
     color: var(--silver-300);
+  }
+  .link--danger {
+    color: var(--color-bad);
+  }
+  .danger {
+    border-color: color-mix(in srgb, var(--color-bad) 40%, var(--color-line));
+  }
+  .danger summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--color-bad);
+  }
+  .danger__form {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 36rem;
+    margin-top: var(--space-3);
+  }
+  .danger__form label {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .danger__form button {
+    justify-self: start;
   }
   td input[type='number'] {
     width: 5rem;

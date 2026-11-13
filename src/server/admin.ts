@@ -114,7 +114,7 @@ const PRODUCT_SORT: Record<ProductSort, string> = {
 
 export async function listProductsAdmin(
   db: D1Database,
-  opts: { q?: string; filter?: 'all' | 'no-stock' | 'draft'; category?: string; sort?: ProductSort; dir?: 'asc' | 'desc' } = {},
+  opts: { q?: string; filter?: 'all' | 'no-stock' | 'draft' | 'archived'; category?: string; sort?: ProductSort; dir?: 'asc' | 'desc' } = {},
 ) {
   const where: string[] = [];
   const binds: unknown[] = [];
@@ -128,6 +128,9 @@ export async function listProductsAdmin(
   }
   if (opts.filter === 'no-stock') where.push("p.in_stock = 0 AND p.status = 'active'");
   if (opts.filter === 'draft') where.push("p.status = 'draft'");
+  if (opts.filter === 'archived') where.push("p.status = 'archived'");
+  // Archived (and deleted with order history) rings have their own tab.
+  if (!opts.filter || opts.filter === 'all') where.push("p.status != 'archived'");
   const { results } = await db
     .prepare(
       `SELECT p.id, p.slug, p.title, p.status, p.featured, p.min_price_minor AS minPriceMinor, p.in_stock AS inStock,
@@ -148,9 +151,13 @@ export async function listProductsAdmin(
 
 export async function getProductAdmin(db: D1Database, id: string) {
   const product = await db
-    .prepare('SELECT id, slug, title, description, status, featured, legacy_woo_id AS wooId FROM products WHERE id = ?')
+    .prepare(
+      `SELECT id, slug, title, description, status, featured, legacy_woo_id AS wooId,
+              EXISTS (SELECT 1 FROM order_lines l JOIN variants v ON v.id = l.variant_id WHERE v.product_id = products.id) AS ordered
+       FROM products WHERE id = ?`,
+    )
     .bind(id)
-    .first<{ id: string; slug: string; title: string; description: string; status: string; featured: number; wooId: number | null }>();
+    .first<{ id: string; slug: string; title: string; description: string; status: string; featured: number; wooId: number | null; ordered: number }>();
   if (!product) return null;
   const [variants, images, cats] = await Promise.all([
     db
@@ -223,16 +230,104 @@ export async function addSizes(db: D1Database, productId: string, sizes: string[
   return fresh.length;
 }
 
-/** Removes a size that was never ordered. Ordered sizes are kept for order history; set their stock to 0 instead. */
-export async function deleteSize(db: D1Database, productId: string, variantId: string) {
-  const res = await db
-    .prepare('DELETE FROM variants WHERE id = ? AND product_id = ? AND NOT EXISTS (SELECT 1 FROM order_lines WHERE variant_id = ?)')
-    .bind(variantId, productId, variantId)
-    .run();
-  if (res.meta.changes) {
-    await db.batch([db.prepare('DELETE FROM stock_movements WHERE variant_id = ?').bind(variantId), summary(db, productId)]);
+/**
+ * Removes a size from the product and the shop. A size nobody ever ordered is
+ * deleted outright. A size on a past order is retired instead (stock 0,
+ * hidden everywhere), because that order and its invoice still point at it.
+ * Returns what happened, or null when the size is not on this product.
+ */
+export async function deleteSize(db: D1Database, productId: string, variantId: string, actor = 'admin'): Promise<'deleted' | 'retired' | null> {
+  const v = await db
+    .prepare('SELECT stock, EXISTS (SELECT 1 FROM order_lines WHERE variant_id = ?1) AS ordered FROM variants WHERE id = ?1 AND product_id = ?2 AND retired = 0')
+    .bind(variantId, productId)
+    .first<{ stock: number; ordered: number }>();
+  if (!v) return null;
+  if (v.ordered) {
+    await db.batch([
+      db.prepare('UPDATE variants SET retired = 1, stock = 0 WHERE id = ?').bind(variantId),
+      ...(v.stock
+        ? [
+            db
+              .prepare("INSERT INTO stock_movements (id, variant_id, delta, reason, actor, created_at) VALUES (?, ?, ?, 'adjust', ?, ?)")
+              .bind(crypto.randomUUID(), variantId, -v.stock, actor, new Date().toISOString()),
+          ]
+        : []),
+      summary(db, productId),
+    ]);
+    return 'retired';
   }
-  return res.meta.changes === 1;
+  await db.batch([
+    db.prepare('UPDATE product_images SET variant_id = NULL WHERE variant_id = ?').bind(variantId),
+    db.prepare('DELETE FROM stock_movements WHERE variant_id = ?').bind(variantId),
+    db.prepare('DELETE FROM variants WHERE id = ? AND NOT EXISTS (SELECT 1 FROM order_lines WHERE variant_id = ?)').bind(variantId, variantId),
+    summary(db, productId),
+  ]);
+  return 'deleted';
+}
+
+/**
+ * Deletes a product. With no orders on this shop it is removed completely:
+ * sizes, stock log, photos and categories. Old website order history keeps
+ * the ring's name, and a review stays but is no longer linked to it.
+ * A product sold on this shop cannot vanish, because its orders and invoices
+ * point at its sizes: it is archived instead, every size retired, and it
+ * leaves the shop and the main product list.
+ * Returns the photo key bases to remove from storage when deleted.
+ */
+export async function deleteProduct(
+  db: D1Database,
+  productId: string,
+  actor = 'admin',
+): Promise<{ result: 'deleted'; imageKeys: string[] } | { result: 'archived' } | null> {
+  const p = await db
+    .prepare('SELECT EXISTS (SELECT 1 FROM order_lines l JOIN variants v ON v.id = l.variant_id WHERE v.product_id = ?1) AS ordered FROM products WHERE id = ?1')
+    .bind(productId)
+    .first<{ ordered: number }>();
+  if (!p) return null;
+  const now = new Date().toISOString();
+  if (p.ordered) {
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO stock_movements (id, variant_id, delta, reason, actor, created_at)
+           SELECT lower(hex(randomblob(16))), id, -stock, 'adjust', ?, ? FROM variants WHERE product_id = ? AND retired = 0 AND stock > 0`,
+        )
+        .bind(actor, now, productId),
+      db.prepare('UPDATE variants SET retired = 1, stock = 0 WHERE product_id = ?').bind(productId),
+      db.prepare("UPDATE products SET status = 'archived', featured = 0, updated_at = ? WHERE id = ?").bind(now, productId),
+      summary(db, productId),
+    ]);
+    return { result: 'archived' };
+  }
+  const { results: images } = await db.prepare('SELECT r2_key AS key FROM product_images WHERE product_id = ?').bind(productId).all<{ key: string }>();
+  await db.batch([
+    db.prepare('UPDATE legacy_order_lines SET product_id = NULL WHERE product_id = ?').bind(productId),
+    db.prepare('UPDATE reviews SET product_id = NULL WHERE product_id = ?').bind(productId),
+    db.prepare('DELETE FROM stock_movements WHERE variant_id IN (SELECT id FROM variants WHERE product_id = ?)').bind(productId),
+    db.prepare('DELETE FROM product_images WHERE product_id = ?').bind(productId),
+    db.prepare('DELETE FROM product_categories WHERE product_id = ?').bind(productId),
+    db.prepare('DELETE FROM variants WHERE product_id = ?').bind(productId),
+    db.prepare('DELETE FROM products WHERE id = ?').bind(productId),
+  ]);
+  // Other products may share a photo (imported data); only report unused ones.
+  const keys = [...new Set(images.map((i) => i.key))];
+  const still = keys.length
+    ? (await db.prepare(`SELECT DISTINCT r2_key AS key FROM product_images WHERE r2_key IN (${keys.map(() => '?').join(',')})`).bind(...keys).all<{ key: string }>()).results.map((r) => r.key)
+    : [];
+  return { result: 'deleted', imageKeys: keys.filter((k) => !still.includes(k)) };
+}
+
+/** Retires every old Turkish size that has no stock left, on every ring. Returns how many sizes. */
+export async function retireEmptyOldSizes(db: D1Database): Promise<number> {
+  const { results } = await db
+    .prepare("SELECT DISTINCT product_id AS id FROM variants WHERE retired = 0 AND stock = 0 AND ring_size GLOB '[0-9][0-9]'")
+    .all<{ id: string }>();
+  if (!results.length) return 0;
+  const [res] = await db.batch([
+    db.prepare("UPDATE variants SET retired = 1 WHERE retired = 0 AND stock = 0 AND ring_size GLOB '[0-9][0-9]'"),
+    ...results.map((r) => summary(db, r.id)),
+  ]);
+  return res!.meta.changes;
 }
 
 export async function addImage(db: D1Database, productId: string, key: string, width: number, height: number, alt: string) {

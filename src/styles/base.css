@@ -181,6 +181,16 @@ ul {
   background: var(--color-accent);
   color: var(--color-accent-ink);
 }
+.button--danger {
+  background: transparent;
+  color: var(--color-bad);
+  border-color: var(--color-bad);
+}
+.button--danger:hover {
+  background: var(--color-bad);
+  color: var(--color-accent-ink);
+  box-shadow: none;
+}
 .button--block {
   width: 100%;
 }

@@ -4,12 +4,36 @@ import Admin from '../../../layouts/Admin.astro';
 import { formatBdt } from '../../../domain/money';
 import ProductThumb from '../../../components/admin/ProductThumb.astro';
 import SortTh from '../../../components/admin/SortTh.astro';
-import { listCategoriesAdmin, listProductsAdmin, type ProductSort } from '../../../server/admin';
+import { IMAGE_WIDTHS } from '../../../lib/img';
+import { deleteProduct, listCategoriesAdmin, listProductsAdmin, type ProductSort } from '../../../server/admin';
 import { ringsLeftToSwitch } from '../../../server/size-switch';
 
 const q = Astro.url.searchParams.get('q')?.trim().slice(0, 40) ?? '';
+// Bulk delete from the list: ticked rows, confirmed by typing DELETE.
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const ids = form.getAll('id').map(String).slice(0, 300);
+  if (String(form.get('confirm') ?? '').trim().toLowerCase() === 'delete' && ids.length) {
+    let deleted = 0;
+    let archived = 0;
+    for (const id of ids) {
+      const done = await deleteProduct(env.DB, id, Astro.locals.staff ?? 'admin');
+      if (done?.result === 'deleted') {
+        deleted++;
+        await Promise.all(done.imageKeys.map((k) => env.MEDIA.delete(IMAGE_WIDTHS.map((w) => `${k}-${w}.webp`))));
+      } else if (done) archived++;
+    }
+    return Astro.redirect(`/admin/products?bulk=${deleted}-${archived}`, 303);
+  }
+  return Astro.redirect('/admin/products?bulk=none', 303);
+}
+
 const raw = Astro.url.searchParams.get('filter');
-const filter = raw === 'no-stock' || raw === 'draft' ? raw : 'all';
+const filter = raw === 'no-stock' || raw === 'draft' || raw === 'archived' ? raw : 'all';
+const flashDeleted = Astro.url.searchParams.get('deleted');
+const flashArchived = Astro.url.searchParams.get('archived');
+const bulk = Astro.url.searchParams.get('bulk');
+const [bulkDeleted, bulkArchived] = bulk && bulk !== 'none' ? bulk.split('-').map(Number) : [0, 0];
 const category = Astro.url.searchParams.get('category') ?? '';
 const SORTS: ProductSort[] = ['newest', 'title', 'price', 'sizes', 'stock', 'status'];
 const sortRaw = Astro.url.searchParams.get('sort') as ProductSort | null;
@@ -33,7 +57,17 @@ const tab = (f: string) => {
     <h1>Products</h1>
     <a class="button" href="/admin/products/new">+ New product</a>
   </div>
-  {toSwitch > 0 && <a class="notice" href="/admin/sizes"><strong>{toSwitch} rings</strong> still have old Turkish sizes. Move them to US sizes →</a>}
+  {toSwitch > 0 && <a class="notice" href="/admin/sizes"><strong>{toSwitch} rings</strong> still have stock in old Turkish sizes. Move them to US sizes →</a>}
+  {flashDeleted && <p class="pill pill--good" role="status">"{flashDeleted}" was deleted.</p>}
+  {flashArchived && <p class="pill pill--good" role="status">"{flashArchived}" was taken off the shop. It has orders on this website, so it is kept under Archived for that history.</p>}
+  {bulk === 'none' && <p class="pill pill--warn" role="alert">Nothing deleted. Tick some products and type DELETE.</p>}
+  {
+    bulk && bulk !== 'none' && (
+      <p class="pill pill--good" role="status">
+        {bulkDeleted} deleted.{bulkArchived ? ` ${bulkArchived} had orders on this website, so they are kept under Archived.` : ''}
+      </p>
+    )
+  }
   <form class="search" method="get">
     <input type="hidden" name="filter" value={filter} />
     {sort && <input type="hidden" name="sort" value={sort} />}
@@ -49,6 +83,7 @@ const tab = (f: string) => {
     <a href={tab('all')} aria-current={filter === 'all' ? 'true' : undefined}>All</a>
     <a href={tab('no-stock')} aria-current={filter === 'no-stock' ? 'true' : undefined}>Active, no stock</a>
     <a href={tab('draft')} aria-current={filter === 'draft' ? 'true' : undefined}>Draft</a>
+    <a href={tab('archived')} aria-current={filter === 'archived' ? 'true' : undefined}>Archived</a>
   </nav>
   <p class="muted">
     {products.length} products{products.length === 300 && ', showing the first 300. Search or pick a category to narrow it down'}{' · '}
@@ -56,10 +91,17 @@ const tab = (f: string) => {
       {sort === 'newest' && dir === 'desc' ? 'Oldest first' : 'Newest first'}
     </a>
   </p>
+  <form method="post" id="bulk" class="bulkbar" data-bulk hidden>
+    <strong data-count></strong>
+    <label>Type DELETE <input name="confirm" autocomplete="off" required size="8" /></label>
+    <button class="button button--danger" type="submit">Delete selected</button>
+    <span class="muted">Rings with orders on this website are archived instead, for their order history.</span>
+  </form>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
+          <th><input type="checkbox" data-all aria-label="Select all" /></th>
           <th></th>
           <SortTh label="Product" col="title" sort={sort ?? ''} dir={dir} />
           <SortTh label="Status" col="status" sort={sort ?? ''} dir={dir} />
@@ -72,6 +114,7 @@ const tab = (f: string) => {
         {
           products.map((p) => (
             <tr>
+              <td><input type="checkbox" name="id" value={p.id} form="bulk" data-pick aria-label={`Select ${p.title}`} /></td>
               <td><ProductThumb image={p.image} href={`/admin/products/${p.id}`} /></td>
               <td><a href={`/admin/products/${p.id}`}>{p.title}</a>{p.featured ? ' ★' : ''}</td>
               <td><span class={p.status === 'active' ? 'pill pill--good' : 'pill pill--warn'}>{p.status}</span></td>
@@ -86,7 +129,50 @@ const tab = (f: string) => {
   </div>
 </Admin>
 
+<script>
+  const bar = document.querySelector<HTMLFormElement>('[data-bulk]');
+  if (bar) {
+    const picks = [...document.querySelectorAll<HTMLInputElement>('[data-pick]')];
+    const all = document.querySelector<HTMLInputElement>('[data-all]')!;
+    const update = () => {
+      const n = picks.filter((p) => p.checked).length;
+      bar.hidden = n === 0;
+      bar.querySelector('[data-count]')!.textContent = `${n} selected`;
+      all.checked = n > 0 && n === picks.length;
+    };
+    all.addEventListener('change', () => {
+      picks.forEach((p) => (p.checked = all.checked));
+      update();
+    });
+    picks.forEach((p) => p.addEventListener('change', update));
+    bar.addEventListener('submit', (e) => {
+      if (!confirm(`Delete ${picks.filter((p) => p.checked).length} products? This cannot be undone.`)) e.preventDefault();
+    });
+  }
+</script>
+
 <style>
+  .bulkbar {
+    position: sticky;
+    top: var(--space-2);
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-bad);
+    border-radius: var(--radius-lg);
+    background: var(--ink-850);
+  }
+  .bulkbar[hidden] {
+    display: none;
+  }
+  .bulkbar label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
   .head {
     display: flex;
     justify-content: space-between;
