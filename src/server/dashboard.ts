@@ -71,7 +71,7 @@ async function kpis(db: D1Database, r: Range): Promise<Kpis> {
 export async function dashboard(db: D1Database, days: number) {
   const { current, previous, days: dayList } = rangeForDays(days);
   const b = [current.from, current.to];
-  const [now, before, daily, statuses, topProducts, sizes, districts, channels, coupons, todo, stock] = await Promise.all([
+  const [now, before, daily, statuses, topProducts, sizes, districts, channels, coupons, todo, stock, prevDaily, heat, sizeStock, money, todayRow] = await Promise.all([
     kpis(db, current),
     kpis(db, previous),
     db
@@ -98,7 +98,7 @@ export async function dashboard(db: D1Database, days: number) {
         `SELECT COALESCE(l.ring_size, 'One size') AS size, SUM(l.quantity) AS qty
          FROM all_order_lines l JOIN all_orders o ON o.id = l.order_id
          WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
-         GROUP BY size ORDER BY qty DESC LIMIT 10`,
+         GROUP BY size ORDER BY qty DESC LIMIT 40`,
       )
       .bind(...b)
       .all<{ size: string; qty: number }>(),
@@ -125,7 +125,10 @@ export async function dashboard(db: D1Database, days: number) {
       )
       .bind(...b)
       .all<{ code: string; orders: number; discount: number }>(),
-    db.prepare("SELECT status, COUNT(*) AS n FROM orders WHERE status IN ('pending','confirmed','packed','shipped') GROUP BY status").all<{ status: string; n: number }>(),
+    // Open orders per step, with how long the oldest one has waited in it.
+    db
+      .prepare("SELECT status, COUNT(*) AS n, MIN(updated_at) AS oldest FROM orders WHERE status IN ('pending','confirmed','packed','shipped') GROUP BY status")
+      .all<{ status: string; n: number; oldest: string }>(),
     db
       .prepare(
         `SELECT
@@ -133,9 +136,59 @@ export async function dashboard(db: D1Database, days: number) {
            (SELECT COUNT(*) FROM variants v JOIN products p ON p.id = v.product_id WHERE p.status = 'active' AND v.retired = 0 AND v.stock = 1) AS lastOne`,
       )
       .first<{ soldOut: number; lastOne: number }>(),
+    // The same days of the period before, for the comparison lines.
+    db
+      .prepare(
+        `SELECT date(o.created_at, ${DHAKA}) AS day, COALESCE(SUM(CASE WHEN ${BOOKED} THEN o.total_minor END), 0) AS revenue, COUNT(*) AS orders
+         FROM all_orders o WHERE o.created_at >= ? AND o.created_at < ? GROUP BY day`,
+      )
+      .bind(previous.from, previous.to)
+      .all<{ day: string; revenue: number; orders: number }>(),
+    // When customers order: Dhaka weekday (0 = Sunday) and 3 hour block.
+    db
+      .prepare(
+        `SELECT CAST(strftime('%w', o.created_at, ${DHAKA}) AS INTEGER) AS wd, CAST(strftime('%H', o.created_at, ${DHAKA}) AS INTEGER) / 3 AS block, COUNT(*) AS n
+         FROM all_orders o WHERE o.created_at >= ? AND o.created_at < ? GROUP BY wd, block`,
+      )
+      .bind(...b)
+      .all<{ wd: number; block: number; n: number }>(),
+    // Rings on hand per size, live products only.
+    db
+      .prepare(
+        `SELECT v.ring_size AS size, SUM(v.stock) AS stock FROM variants v JOIN products p ON p.id = v.product_id
+         WHERE p.status = 'active' AND v.retired = 0 AND v.ring_size IS NOT NULL GROUP BY v.ring_size`,
+      )
+      .all<{ size: string; stock: number }>(),
+    // Invoices issued in the period and the verified money recorded on them.
+    db
+      .prepare(
+        `SELECT COUNT(*) AS invoices, COALESCE(SUM(i.total_minor), 0) AS invoiced, COALESCE(SUM(MIN(p.paid, i.total_minor)), 0) AS collected
+         FROM sales_invoices i JOIN orders o ON o.id = i.order_id
+         LEFT JOIN (SELECT invoice_sequence, SUM(CASE WHEN kind = 'collected' THEN amount_minor ELSE -amount_minor END) AS paid
+                    FROM sales_payment_events GROUP BY invoice_sequence) p ON p.invoice_sequence = i.sequence
+         WHERE i.issued_at >= ? AND i.issued_at < ? AND o.status NOT IN ('cancelled','returned')`,
+      )
+      .bind(...b)
+      .first<{ invoices: number; invoiced: number; collected: number }>(),
+    // Today and yesterday (Dhaka) for the header.
+    db
+      .prepare(
+        `SELECT SUM(o.created_at >= ?1) AS todayOrders,
+                COALESCE(SUM(CASE WHEN o.created_at >= ?1 AND ${BOOKED} THEN o.total_minor END), 0) AS todaySales,
+                SUM(o.created_at < ?1) AS yesterdayOrders,
+                COALESCE(SUM(CASE WHEN o.created_at < ?1 AND ${BOOKED} THEN o.total_minor END), 0) AS yesterdaySales
+         FROM all_orders o WHERE o.created_at >= ?2 AND o.created_at < ?3`,
+      )
+      .bind(new Date(Date.parse(current.to) - 86400_000).toISOString(), new Date(Date.parse(current.to) - 2 * 86400_000).toISOString(), current.to)
+      .first<{ todayOrders: number; todaySales: number; yesterdayOrders: number; yesterdaySales: number }>(),
   ]);
 
   const byDay = new Map(daily.results.map((d) => [d.day, d]));
+  const prevByDay = new Map(prevDaily.results.map((d) => [d.day, d]));
+  const prevDays = rangeForDays(days, new Date(Date.parse(previous.to) - 1)).days;
+  const heatmap = Array.from({ length: 7 }, () => Array<number>(8).fill(0));
+  for (const h of heat.results) heatmap[h.wd]![h.block] = h.n;
+  const n = (v: unknown) => Number(v ?? 0);
   return {
     days,
     now,
@@ -153,6 +206,22 @@ export async function dashboard(db: D1Database, days: number) {
     channels: channels.results,
     coupons: coupons.results,
     todo: Object.fromEntries(todo.results.map((t) => [t.status, t.n])) as Record<string, number>,
+    oldest: Object.fromEntries(todo.results.map((t) => [t.status, t.oldest])) as Record<string, string>,
+    /** Previous period, one point per chart point, in the same order. */
+    previousSeries: bucketSeries(
+      prevDays.map((day) => ({ day, orders: prevByDay.get(day)?.orders ?? 0, revenue: prevByDay.get(day)?.revenue ?? 0, cancelled: 0 })),
+      days > 90,
+    ),
+    /** Orders by Dhaka weekday (0 = Sunday) and 3 hour block (0 = midnight to 3am). */
+    heatmap,
+    sizeStock: sizeStock.results.map((r) => ({ size: r.size, stock: n(r.stock) })),
+    money: { invoices: n(money?.invoices), invoiced: n(money?.invoiced), collected: n(money?.collected) },
+    today: {
+      orders: n(todayRow?.todayOrders),
+      sales: n(todayRow?.todaySales),
+      yesterdayOrders: n(todayRow?.yesterdayOrders),
+      yesterdaySales: n(todayRow?.yesterdaySales),
+    },
     stock: { soldOut: stock?.soldOut ?? 0, lastOne: stock?.lastOne ?? 0 },
   };
 }

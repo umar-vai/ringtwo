@@ -4,7 +4,7 @@ import { sizeRank, suggestUsSize } from '../src/domain/sizes';
 import { addSizes, createProduct } from '../src/server/admin';
 import { getDb, getProductBySlug } from '../src/server/catalog';
 import { createOrder } from '../src/server/orders';
-import { applySizeSwitch, checkDecision, RETIRE, sizeSwitchList } from '../src/server/size-switch';
+import { applySizeSwitch, checkDecision, ringsLeftToSwitch, RETIRE, sizeSwitchList } from '../src/server/size-switch';
 
 const db = env.DB;
 let pid = '';
@@ -65,6 +65,12 @@ describe('switching a ring to US sizes', () => {
       ['23', 'US 10'],
       ['26', null],
     ]);
+  });
+
+  it('the reminder counts only rings with stock left in an old size', async () => {
+    const before = await ringsLeftToSwitch(db);
+    await db.prepare('UPDATE variants SET stock = 0 WHERE product_id = ?').bind(pid).run();
+    expect(await ringsLeftToSwitch(db)).toBe(before - 1);
   });
 
   it('renames, merges sizes that land on the same US size, and retires the rest', async () => {

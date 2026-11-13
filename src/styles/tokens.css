@@ -58,6 +58,16 @@
   --status-cancelled: #ff7a6b;
   --status-returned: #9a9ca2;
 
+  /* Chart series (admin only). Fixed order, never cycled: series 1 is always
+     --chart-1. Checked for colour blind separation on the dark surface. Gold
+     stays the colour of a single series; the previous period is silver. */
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-compare: var(--silver-500);
+
   /* Type */
   --font-display: 'Teko', 'Arial Narrow', sans-serif;
   --font-body: 'Hind Siliguri', system-ui, sans-serif;

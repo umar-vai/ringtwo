@@ -60,6 +60,16 @@ describe('dashboard numbers', () => {
     expect(diff('items')).toBe(3);
     expect(after.series.reduce((n, p) => n + p.orders, 0) - before.series.reduce((n, p) => n + p.orders, 0)).toBe(3);
     expect(after.topProducts.find((p) => p.title === 'Dash Ring')?.qty).toBeGreaterThanOrEqual(3);
+    // Today strip, order-time heatmap and the comparison series line up.
+    expect(after.today.orders - before.today.orders).toBe(3);
+    expect(after.today.sales - before.today.sales).toBe(diff('revenue'));
+    const cells = (x: typeof after) => x.heatmap.flat().reduce((n, v) => n + v, 0);
+    expect(cells(after) - cells(before)).toBe(3);
+    expect(after.previousSeries).toHaveLength(after.series.length);
+    expect(after.oldest.pending).toBeTruthy();
+    // Confirming made an invoice with no money recorded yet.
+    expect(after.money.invoiced - before.money.invoiced).toBe(607000);
+    expect(after.money.collected - before.money.collected).toBe(0);
 
     const list = await customers(db, env.CUSTOMER_DATA_KEY, { sort: 'orders' });
     const repeat = list.find((x) => x.phone === '01700000001')!;

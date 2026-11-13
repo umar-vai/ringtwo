@@ -3,11 +3,16 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
 import BarList from '../../components/admin/BarList.astro';
 import ColumnChart from '../../components/admin/ColumnChart.astro';
+import Donut from '../../components/admin/Donut.astro';
+import Heatmap from '../../components/admin/Heatmap.astro';
+import RunningTotal from '../../components/admin/RunningTotal.astro';
+import SizeDemand from '../../components/admin/SizeDemand.astro';
 import Sparkline from '../../components/admin/Sparkline.astro';
 import StatusPill from '../../components/admin/StatusPill.astro';
 import Icon from '../../components/Icon.astro';
 import { formatBdt } from '../../domain/money';
 import { DISTRICTS } from '../../domain/bd';
+import { FREE_SIZE, US_SIZES } from '../../domain/sizes';
 import { imgUrl } from '../../lib/img';
 import { listOrders } from '../../server/admin';
 import { dashboard, growth, lowStock, rangeForDays } from '../../server/dashboard';
@@ -73,13 +78,53 @@ const tiles = [
 ] as const;
 
 const STATUS_ORDER = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled', 'returned'];
-const actions = [
-  { href: '/admin/orders?status=pending', n: d.todo.pending ?? 0, label: 'New orders to confirm', icon: 'bag', tone: 'pending' },
-  { href: '/admin/orders?status=confirmed', n: d.todo.confirmed ?? 0, label: 'Confirmed, to pack', icon: 'ring', tone: 'confirmed' },
-  { href: '/admin/orders?status=packed', n: d.todo.packed ?? 0, label: 'Packed, to ship', icon: 'truck', tone: 'packed' },
-  { href: '/admin/orders?status=shipped', n: d.todo.shipped ?? 0, label: 'On the way', icon: 'pin', tone: 'shipped' },
-  { href: '/admin/products?filter=no-stock', n: d.stock.soldOut, label: 'Rings sold out', icon: 'grid', tone: 'cancelled' },
-] as const;
+
+// The order pipeline, left to right. "late" = hours an order may wait in that
+// step before the card asks for attention.
+const hoursSince = (iso?: string) => (iso ? (Date.now() - new Date(iso).getTime()) / 3600_000 : 0);
+const waited = (h: number) => (h < 1 ? 'under 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
+const pipeline = ([
+  { status: 'pending', label: 'To confirm', icon: 'bag', late: 12 },
+  { status: 'confirmed', label: 'To pack', icon: 'ring', late: 24 },
+  { status: 'packed', label: 'To ship', icon: 'box', late: 24 },
+  { status: 'shipped', label: 'On the way', icon: 'truck', late: 24 * 5 },
+] as const).map((s) => {
+  const n = d.todo[s.status] ?? 0;
+  const h = hoursSince(d.oldest[s.status]);
+  return { ...s, n, wait: n ? waited(h) : null, isLate: n > 0 && h > s.late };
+});
+const openOrders = pipeline.reduce((n, p) => n + p.n, 0);
+const lateOrders = pipeline.filter((p) => p.isLate);
+
+const toCollect = Math.max(d.money.invoiced - d.money.collected, 0);
+const collectedPct = pct(d.money.collected, d.money.invoiced);
+
+const CHANNELS: Record<string, { label: string; color: string }> = {
+  website: { label: 'Website', color: 'var(--chart-1)' },
+  'old site': { label: 'Old website', color: 'var(--chart-2)' },
+  whatsapp: { label: 'WhatsApp', color: 'var(--chart-3)' },
+  messenger: { label: 'Messenger', color: 'var(--chart-4)' },
+  direct: { label: 'Phone / walk in', color: 'var(--chart-5)' },
+};
+const channelSlices = Object.entries(CHANNELS).map(([key, c]) => {
+  const row = d.channels.find((x) => x.source === key);
+  return { label: c.label, color: c.color, value: row?.orders ?? 0, display: `${row?.orders ?? 0} · ${compact(row?.revenue ?? 0)}` };
+});
+const statusSlices = STATUS_ORDER.map((st) => ({
+  label: st[0]!.toUpperCase() + st.slice(1),
+  color: `var(--status-${st})`,
+  value: d.statuses[st] ?? 0,
+  display: String(d.statuses[st] ?? 0),
+  href: `/admin/orders?status=${st}`,
+}));
+
+const shopSizes = [...US_SIZES, FREE_SIZE];
+const sizeRows = shopSizes.map((size) => ({
+  size,
+  sold: d.sizes.find((x) => x.size === size)?.qty ?? 0,
+  stock: d.sizeStock.find((x) => x.size === size)?.stock ?? 0,
+}));
+const dayChange = growth(d.today.sales, d.today.yesterdaySales);
 ---
 
 <Admin title="Dashboard">
@@ -87,29 +132,76 @@ const actions = [
     <div>
       <p class="dash-head__hello">{greeting}</p>
       <h1>Dashboard</h1>
-      <p class="muted">{today} · showing {periodText}</p>
+      <p class="muted">{today}</p>
     </div>
     <div class="dash-head__actions">
-      <nav class="seg" aria-label="Period">
-        {RANGES.map((r) => <a href={`?days=${r.days}`} aria-current={r.days === days ? 'true' : undefined}>{r.label}</a>)}
-      </nav>
+      <a class="button button--ghost" href="/admin/orders/new?receipt=1">+ Offline sale</a>
       <a class="button" href="/admin/orders/new">+ New order</a>
     </div>
   </header>
 
-  {toSwitch > 0 && <a class="notice" href="/admin/sizes"><strong>{toSwitch} rings</strong> still have old Turkish sizes. Move them to US sizes →</a>}
+  {toSwitch > 0 && <a class="notice" href="/admin/sizes"><strong>{toSwitch} rings</strong> still have stock in old Turkish sizes. Move them to US sizes →</a>}
 
-  <section class="actions" aria-label="Needs attention">
-    {
-      actions.map((a) => (
-        <a href={a.href} class:list={['action', { 'action--hot': a.n > 0 && a.tone === 'pending' }]} style={`--c: var(--status-${a.tone})`}>
-          <span class="action__icon"><Icon name={a.icon} size={20} /></span>
-          <span class="action__n">{a.n}</span>
-          <span class="action__label">{a.label}</span>
-        </a>
-      ))
-    }
+  <section class="today" aria-label="Today">
+    <div>
+      <span class="today__k">Today</span>
+      <strong>{d.today.orders} {d.today.orders === 1 ? 'order' : 'orders'}</strong>
+      <span class="muted">yesterday {d.today.yesterdayOrders}</span>
+    </div>
+    <div>
+      <span class="today__k">Sales today</span>
+      <strong>{formatBdt(d.today.sales)}</strong>
+      <span class:list={['muted', { 'is-good': (dayChange ?? 0) > 0, 'is-bad': (dayChange ?? 0) < 0 }]}>
+        {dayChange === null ? 'none yesterday' : `${dayChange > 0 ? '▲' : dayChange < 0 ? '▼' : ''} ${Math.abs(dayChange)}% vs yesterday`}
+      </span>
+    </div>
+    <div>
+      <span class="today__k">Open orders</span>
+      <strong>{openOrders}</strong>
+      <span class:list={['muted', { 'is-bad': lateOrders.length > 0 }]}>{lateOrders.length ? `${lateOrders.reduce((n, p) => n + p.n, 0)} in a late step` : 'nothing late'}</span>
+    </div>
+    <a href="/admin/receipts">
+      <span class="today__k">Cash to collect</span>
+      <strong>{formatBdt(toCollect)}</strong>
+      <span class="muted">on {d.money.invoices} invoices this period</span>
+    </a>
   </section>
+
+  <section class="panel flow-panel" aria-label="Order pipeline">
+    <div class="panel__head">
+      <h2>Order pipeline</h2>
+      <a class="panel__link" href="/admin/orders">All orders <Icon name="arrow" size={14} /></a>
+    </div>
+    <ol class="flow">
+      {
+        pipeline.map((p) => (
+          <li>
+            <a href={`/admin/orders?status=${p.status}`} class:list={['step', { 'step--late': p.isLate, 'step--empty': p.n === 0 }]} style={`--c: var(--status-${p.status})`}>
+              <span class="step__icon"><Icon name={p.icon} size={18} /></span>
+              <span class="step__n">{p.n}</span>
+              <span class="step__label">{p.label}</span>
+              <span class="step__wait">{p.wait ? <>{p.isLate && <b>Late · </b>}oldest {p.wait}</> : 'All clear'}</span>
+            </a>
+          </li>
+        ))
+      }
+      <li>
+        <a href="/admin/products?filter=no-stock" class="step step--side" style="--c: var(--status-cancelled)">
+          <span class="step__icon"><Icon name="grid" size={18} /></span>
+          <span class="step__n">{d.stock.soldOut}</span>
+          <span class="step__label">Rings sold out</span>
+          <span class="step__wait">{d.stock.lastOne} sizes on the last one</span>
+        </a>
+      </li>
+    </ol>
+  </section>
+
+  <div class="period-bar">
+    <h2>Performance <span class="muted">· {periodText}</span></h2>
+    <nav class="seg" aria-label="Period">
+      {RANGES.map((r) => <a href={`?days=${r.days}`} aria-current={r.days === days ? 'true' : undefined}>{r.label}</a>)}
+    </nav>
+  </div>
 
   <section class="tiles" aria-label="Key numbers">
     {
@@ -136,22 +228,13 @@ const actions = [
   </section>
   <p class="muted note">Arrows compare with the {period.days} days before. Sales (booked) leaves out cancelled and returned orders.</p>
 
-  <section class="panel" aria-label="Confirmed sales by channel">
-    <div class="panel__head"><h2>Confirmed sales by channel</h2><a href="/admin/receipts" class="panel__link">View invoices</a></div>
-    <div class="receipt-split">
-      <a href="/admin/receipts?tab=website"><span class="muted">Website</span><strong>{websiteReceipts?.count ?? 0} sales</strong><span>{formatBdt(websiteReceipts?.amount ?? 0)}</span></a>
-      <a href="/admin/receipts?tab=offline"><span class="muted">Offline</span><strong>{offlineReceipts?.count ?? 0} sales</strong><span>{formatBdt(offlineReceipts?.amount ?? 0)}</span></a>
-      <div><span class="muted">Total</span><strong>{(websiteReceipts?.count ?? 0) + (offlineReceipts?.count ?? 0)} sales</strong><span>{formatBdt((websiteReceipts?.amount ?? 0) + (offlineReceipts?.amount ?? 0))}</span></div>
-    </div>
-    <p class="muted">Counts invoices issued in the selected period and excludes cancelled or returned orders. Collected cash is tracked separately on each receipt.</p>
-  </section>
-
   <section class="panel chart-panel" data-chart-tabs>
     <div class="panel__head">
-      <h2>Performance</h2>
+      <h2>Trend</h2>
       <div class="seg seg--small" role="tablist" aria-label="Chart">
         <button type="button" role="tab" aria-selected="true" data-show="sales">Sales</button>
         <button type="button" role="tab" aria-selected="false" data-show="orders">Orders</button>
+        <button type="button" role="tab" aria-selected="false" data-show="running">Running total</button>
       </div>
     </div>
     <div data-pane="sales">
@@ -159,6 +242,7 @@ const actions = [
         title={d.bucket === 'month' ? 'Sales per month (Tk)' : 'Sales per day (Tk)'}
         points={d.series.map((p) => ({ label: label(p.day), value: p.revenue, display: formatBdt(p.revenue) }))}
         tick={(v) => compact(v)}
+        compare={{ label: 'Period before', values: d.previousSeries.map((p) => p.revenue), display: (v) => formatBdt(v) }}
       />
     </div>
     <div data-pane="orders" hidden>
@@ -166,9 +250,50 @@ const actions = [
         title={d.bucket === 'month' ? 'Orders per month' : 'Orders per day'}
         points={d.series.map((p) => ({ label: label(p.day), value: p.orders, display: `${p.orders} orders${p.cancelled ? `, ${p.cancelled} cancelled` : ''}` }))}
         tick={(v) => String(v)}
+        compare={{ label: 'Period before', values: d.previousSeries.map((p) => p.orders), display: (v) => `${v} orders` }}
+      />
+    </div>
+    <div data-pane="running" hidden>
+      <RunningTotal
+        title="Sales added up through the period (Tk)"
+        labels={d.series.map((p) => label(p.day))}
+        current={d.series.map((p) => p.revenue)}
+        previous={d.previousSeries.map((p) => p.revenue)}
+        format={(v) => formatBdt(v)}
+        tick={(v) => compact(v)}
       />
     </div>
   </section>
+
+  <div class="grid3">
+    <section class="panel money">
+      <h3 class="panel__title">Money in this period</h3>
+      <p class="money__big">{formatBdt(d.money.collected)} <span class="muted">collected</span></p>
+      <div class="meter" role="img" aria-label={`${collectedPct}% of invoiced money collected`}>
+        <span style={`width: ${collectedPct}%`} />
+      </div>
+      <dl class="money__rows">
+        <div><dt>Invoiced</dt><dd>{formatBdt(d.money.invoiced)}</dd></div>
+        <div><dt>Collected (verified)</dt><dd>{formatBdt(d.money.collected)} <span class="muted">· {collectedPct}%</span></dd></div>
+        <div><dt>Still to collect</dt><dd><strong>{formatBdt(toCollect)}</strong></dd></div>
+      </dl>
+      <div class="receipt-split">
+        <a href="/admin/receipts?tab=website"><span class="muted">Website</span><strong>{websiteReceipts?.count ?? 0}</strong><span>{formatBdt(websiteReceipts?.amount ?? 0)}</span></a>
+        <a href="/admin/receipts?tab=offline"><span class="muted">Offline</span><strong>{offlineReceipts?.count ?? 0}</strong><span>{formatBdt(offlineReceipts?.amount ?? 0)}</span></a>
+      </div>
+    </section>
+    <section class="panel">
+      <Donut title="Sales channel" slices={channelSlices} centerValue={String(d.now.booked)} centerLabel="kept orders" />
+    </section>
+    <section class="panel">
+      <Donut title="Order status" slices={statusSlices} centerValue={String(d.now.orders)} centerLabel="orders" empty="No orders in this period." />
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="panel"><SizeDemand rows={sizeRows} /></section>
+    <section class="panel"><Heatmap title="When customers order" grid={d.heatmap} /></section>
+  </div>
 
   <div class="split">
     <section class="panel">
@@ -205,7 +330,7 @@ const actions = [
     <section class="panel">
       <div class="panel__head">
         <h2>Low stock</h2>
-        <a class="panel__link" href="/admin/products?filter=no-stock">Products <Icon name="arrow" size={14} /></a>
+        <a class="panel__link" href="/admin/stock">Update stock <Icon name="arrow" size={14} /></a>
       </div>
       {
         low.length ? (
@@ -238,37 +363,13 @@ const actions = [
       <BarList title="Orders by district" rows={d.districts.map((x) => ({ label: x.name, value: x.orders, display: `${x.orders}`, note: formatBdt(x.revenue) }))} />
     </section>
     <section class="panel">
-      <BarList title="Popular sizes" rows={d.sizes.map((s) => ({ label: `Size ${s.size}`, value: s.qty, display: `${s.qty} sold` }))} />
-    </section>
-    <section class="panel">
-      <h3 class="panel__title">Order status</h3>
-      {
-        d.now.orders ? (
-          <ul class="statuses">
-            {STATUS_ORDER.filter((s) => d.statuses[s]).map((s) => (
-              <li>
-                <StatusPill status={s} />
-                <span class="num">{d.statuses[s]}</span>
-                <span class="muted num">{pct(d.statuses[s]!, d.now.orders)}%</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p class="muted">No orders in this period.</p>
-        )
-      }
-    </section>
-    <section class="panel">
-      <BarList title="Sales channel" rows={d.channels.map((c) => ({ label: c.source, value: c.orders, display: `${c.orders}`, note: formatBdt(c.revenue) }))} />
-    </section>
-    <section class="panel">
       <BarList title="Coupons used" rows={d.coupons.map((c) => ({ label: c.code, value: c.orders, display: `${c.orders}`, note: `${formatBdt(c.discount)} off` }))} empty="No coupons used in this period." />
     </section>
   </div>
 
   <p class="muted note">
-    Days are Dhaka days. Delivered = cash collected. Cancel rate = cancelled ÷ all orders placed in the period; its change is in percentage
-    points. Returns this period: {d.now.returned}.
+    Days are Dhaka days. Collected money counts only payments a staff member recorded on an invoice. Cancel rate = cancelled ÷ all orders placed in the
+    period; its change is in percentage points. Returns this period: {d.now.returned}.
   </p>
 </Admin>
 
@@ -285,8 +386,9 @@ const actions = [
 </script>
 
 <style>
-  .receipt-split { display:grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap:var(--space-3); margin:var(--space-3) 0; }
-  .receipt-split > * { display:grid; gap:var(--space-2); border:1px solid var(--color-line); border-radius:var(--radius-md); padding:var(--space-4); }
+  .receipt-split { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:var(--space-2); }
+  .receipt-split > * { display:grid; gap:2px; border:1px solid var(--color-line); border-radius:var(--radius-md); padding:var(--space-2) var(--space-3); font-size:var(--text-sm); }
+  .receipt-split > :hover { border-color: var(--gold-400); }
   .receipt-split strong { font-size:var(--text-lg); color:var(--color-text); }
   .dash-head {
     display: flex;
@@ -310,30 +412,100 @@ const actions = [
     gap: var(--space-3);
   }
 
-  .actions {
+  .today {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-    gap: var(--space-3);
-  }
-  .action {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    grid-template-rows: auto auto;
-    column-gap: var(--space-3);
-    align-items: center;
-    padding: var(--space-3) var(--space-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    gap: 1px;
+    overflow: hidden;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-lg);
+    /* The 1px gaps show this colour as the lines between cells. */
+    background: var(--color-line);
+  }
+  .today > * {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-3) var(--space-4);
     background: var(--color-surface);
+  }
+  .today__k {
+    font-size: var(--text-xs);
+    color: var(--silver-300);
+    font-weight: 600;
+  }
+  .today strong {
+    font-size: var(--text-lg);
+    font-variant-numeric: tabular-nums;
+  }
+  .today .muted {
+    font-size: var(--text-xs);
+  }
+  .today .is-good {
+    color: var(--color-good);
+  }
+  .today .is-bad {
+    color: var(--color-bad);
+  }
+  a.today__k,
+  .today > a:hover strong {
+    color: var(--gold-200);
+  }
+
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    list-style: none;
+    padding: 0;
+  }
+  .flow li {
+    position: relative;
+  }
+  .flow li:last-child {
+    grid-column: 1 / -1;
+  }
+  /* An arrow between the pipeline steps on wide screens. */
+  @media (min-width: 64rem) {
+    .flow {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.9fr);
+      gap: var(--space-5);
+    }
+    .flow li:not(:nth-last-child(-n + 2))::after {
+      content: '→';
+      position: absolute;
+      top: 50%;
+      right: calc(var(--space-5) / -2);
+      transform: translate(50%, -50%);
+      color: var(--silver-600);
+    }
+    .flow li:last-child {
+      grid-column: auto;
+      padding-left: var(--space-3);
+      border-left: 1px dashed var(--color-line);
+    }
+  }
+  .step {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto auto;
+    column-gap: var(--space-3);
+    align-items: center;
+    height: 100%;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-line);
+    border-top: 3px solid var(--c);
+    border-radius: var(--radius-lg);
+    background: var(--ink-850);
     transition:
       border-color var(--duration) var(--ease),
       transform var(--duration) var(--ease);
   }
-  .action:hover {
+  .step:hover {
     border-color: var(--c);
     transform: translateY(-2px);
   }
-  .action__icon {
+  .step__icon {
     grid-row: span 2;
     display: grid;
     place-items: center;
@@ -343,20 +515,106 @@ const actions = [
     background: color-mix(in srgb, var(--c) 15%, transparent);
     color: var(--c);
   }
-  .action__n {
-    font-size: 1.5rem;
+  .step__n {
+    font-size: 1.6rem;
     font-weight: 700;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
-  .action__label {
+  .step__label {
+    font-size: var(--text-sm);
+    color: var(--silver-200);
+  }
+  .step__wait {
+    grid-column: 1 / -1;
+    margin-top: var(--space-2);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
   }
-  /* New orders waiting: the card glows until they are confirmed. */
-  .action--hot {
+  .step__wait b {
+    color: var(--color-bad);
+  }
+  .step--empty .step__n {
+    color: var(--silver-500);
+  }
+  /* An order waiting too long in a step: the card glows until it moves on. */
+  .step--late {
     border-color: var(--c);
     box-shadow: 0 0 0 1px var(--c), 0 0 24px color-mix(in srgb, var(--c) 25%, transparent);
+  }
+
+  .period-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+  }
+  .period-bar h2 {
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+  .period-bar h2 .muted {
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+
+  .grid3,
+  .grid2 {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  }
+  @media (min-width: 72rem) {
+    .grid3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .grid2 {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+  .money {
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+  }
+  .money__big {
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .money__big .muted {
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+  .meter {
+    height: 10px;
+    border-radius: 5px;
+    background: var(--ink-800);
+    overflow: hidden;
+  }
+  .meter span {
+    display: block;
+    height: 100%;
+    border-radius: 5px;
+    background: var(--gradient-gold);
+  }
+  .money__rows {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+  }
+  .money__rows div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .money__rows dt {
+    color: var(--silver-300);
+  }
+  .money__rows dd {
+    font-variant-numeric: tabular-nums;
   }
 
   .tiles {
@@ -516,20 +774,6 @@ const actions = [
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
     gap: var(--space-3);
-  }
-  .statuses {
-    display: grid;
-    gap: var(--space-2);
-  }
-  .statuses li {
-    display: grid;
-    grid-template-columns: 1fr auto 3.5rem;
-    align-items: center;
-    gap: var(--space-3);
-    text-align: right;
-  }
-  .statuses li > :first-child {
-    justify-self: start;
   }
   .note {
     font-size: var(--text-xs);

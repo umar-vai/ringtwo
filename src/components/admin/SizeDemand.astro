@@ -1,0 +1,155 @@
+---
+// Each shop size: rings sold in the period next to rings on hand now. A size
+// that sells more than is left is flagged for restock in words, not colour.
+interface Props {
+  rows: { size: string; sold: number; stock: number }[];
+}
+const { rows } = Astro.props;
+const max = Math.max(...rows.flatMap((r) => [r.sold, r.stock]), 1);
+const restock = rows.filter((r) => r.sold > 0 && r.stock < r.sold).sort((a, b) => b.sold - b.stock - (a.sold - a.stock));
+const h = (v: number) => `${Math.max(v ? 2 : 0, (v / max) * 100)}%`;
+---
+
+<section class="sd">
+  <div class="sd__head">
+    <h3 class="sd__title">Size demand vs stock</h3>
+    <span class="sd__legend">
+      <span><i class="sd__key sd__key--sold" />Sold this period</span>
+      <span><i class="sd__key sd__key--stock" />In stock now</span>
+    </span>
+  </div>
+  <div class="sd__plot" role="img" aria-label="Rings sold and in stock per size. The table view has every number.">
+    {
+      rows.map((r) => (
+        <div class="sd__group" title={`${r.size}: ${r.sold} sold, ${r.stock} in stock`}>
+          <div class="sd__bars">
+            <span class="sd__bar sd__bar--sold" style={`height: ${h(r.sold)}`}><b>{r.sold}</b></span>
+            <span class="sd__bar sd__bar--stock" style={`height: ${h(r.stock)}`}><b>{r.stock}</b></span>
+          </div>
+          <span class="sd__label">{r.size.replace('US ', '')}{restock.includes(r) && <em aria-label="restock"> !</em>}</span>
+        </div>
+      ))
+    }
+  </div>
+  <p class="sd__note muted">
+    {
+      restock.length ? (
+        <>Restock first: {restock.slice(0, 3).map((r, i) => <>{i ? ', ' : ''}<strong>{r.size}</strong> ({r.sold} sold, {r.stock} left)</>)}</>
+      ) : (
+        'Every size has at least as many rings in stock as were sold in this period.'
+      )
+    }
+  </p>
+  <details class="sd__table">
+    <summary>Table view</summary>
+    <table>
+      <thead><tr><th>Size</th><th>Sold</th><th>In stock</th></tr></thead>
+      <tbody>{rows.map((r) => <tr><td>{r.size}</td><td>{r.sold}</td><td>{r.stock}</td></tr>)}</tbody>
+    </table>
+  </details>
+</section>
+
+<style>
+  .sd {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .sd__head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .sd__title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .sd__legend {
+    display: flex;
+    gap: var(--space-3);
+    font-size: var(--text-xs);
+    color: var(--silver-300);
+  }
+  .sd__legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .sd__key {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  .sd__key--sold,
+  .sd__bar--sold {
+    background: var(--gold-400);
+  }
+  .sd__key--stock,
+  .sd__bar--stock {
+    background: var(--chart-1);
+  }
+  .sd__plot {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    height: 11rem;
+    padding-top: 1.1rem;
+    border-bottom: 1px solid var(--ink-700);
+  }
+  .sd__group {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    min-width: 0;
+  }
+  .sd__bars {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+  }
+  .sd__bar {
+    position: relative;
+    width: min(45%, 1.25rem);
+    border-radius: 4px 4px 0 0;
+  }
+  .sd__bar b {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding-bottom: 2px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--silver-300);
+    font-variant-numeric: tabular-nums;
+  }
+  .sd__label {
+    padding-top: var(--space-1);
+    text-align: center;
+    font-size: var(--text-xs);
+    color: var(--silver-300);
+    white-space: nowrap;
+  }
+  .sd__label em {
+    font-style: normal;
+    font-weight: 700;
+    color: var(--status-pending);
+  }
+  .sd__note {
+    font-size: var(--text-xs);
+  }
+  .sd__note strong {
+    color: var(--color-text);
+  }
+  .sd__table summary {
+    cursor: pointer;
+    font-size: var(--text-xs);
+    color: var(--silver-500);
+  }
+  .sd__table table {
+    margin-top: var(--space-2);
+    max-width: 20rem;
+  }
+</style>

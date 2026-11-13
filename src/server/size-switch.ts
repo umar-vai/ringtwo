@@ -42,12 +42,16 @@ export async function sizeSwitchList(db: D1Database): Promise<SwitchProduct[]> {
   return [...byProduct.values()].sort((a, b) => Number(stock(b) > 0) - Number(stock(a) > 0) || a.title.localeCompare(b.title));
 }
 
-/** How many rings still have a Turkish size on sale, for a reminder in the admin. */
+/**
+ * How many rings still have stock sitting in a Turkish size, for a reminder in
+ * the admin. Old sizes with 0 stock are left over after the switch and need no
+ * action, so they do not count.
+ */
 export async function ringsLeftToSwitch(db: D1Database): Promise<number> {
   const row = await db
     .prepare(
       `SELECT COUNT(DISTINCT v.product_id) AS n FROM variants v JOIN products p ON p.id = v.product_id
-       WHERE v.retired = 0 AND p.status != 'archived' AND v.ring_size GLOB '[0-9][0-9]'`,
+       WHERE v.retired = 0 AND v.stock > 0 AND p.status != 'archived' AND v.ring_size GLOB '[0-9][0-9]'`,
     )
     .first<{ n: number }>();
   return row?.n ?? 0;

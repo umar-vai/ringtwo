@@ -1,0 +1,223 @@
+---
+// Running total of sales through the period, with the period before as a
+// dashed line: "are we ahead of last time?" at a glance. Hover for the
+// numbers on any day; the table view has them all.
+interface Props {
+  title: string;
+  labels: string[];
+  current: number[];
+  previous: number[];
+  format: (v: number) => string;
+  tick: (v: number) => string;
+}
+const { title, labels, current, previous, format, tick } = Astro.props;
+const sum = (xs: number[]) => xs.reduce<number[]>((acc, v) => [...acc, (acc.at(-1) ?? 0) + v], []);
+const cur = sum(current);
+const prev = sum(previous.slice(0, labels.length));
+const W = 720;
+const H = 220;
+const left = 52;
+const right = 12;
+const top = 12;
+const bottom = 26;
+const plotW = W - left - right;
+const plotH = H - top - bottom;
+const max = Math.max(...cur, ...prev, 0);
+const niceStep = (m: number) => {
+  if (m <= 0) return 1;
+  const raw = m / 4;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map((k) => k * pow).find((s) => s >= raw)!;
+};
+const step = niceStep(max);
+const yMax = Math.max(step, Math.ceil(max / step) * step);
+const ticks = Array.from({ length: Math.round(yMax / step) + 1 }, (_, i) => i * step);
+const x = (i: number) => left + (labels.length > 1 ? (i / (labels.length - 1)) * plotW : plotW / 2);
+const y = (v: number) => top + plotH - (v / yMax) * plotH;
+const path = (vs: number[]) => vs.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+const labelEvery = Math.ceil(labels.length / 8);
+const end = cur.at(-1) ?? 0;
+const endBefore = prev.at(-1) ?? 0;
+const diff = endBefore ? Math.round(((end - endBefore) / endBefore) * 1000) / 10 : null;
+const points = labels.map((l, i) => ({ l, tip: `${l}: ${format(cur[i] ?? 0)} so far (before: ${format(prev[i] ?? 0)})`, x: x(i) }));
+const slot = plotW / Math.max(labels.length - 1, 1);
+---
+
+<figure class="rt" data-running>
+  <figcaption class="rt__title">
+    <span>{title}</span>
+    <span class="rt__legend">
+      <span><i class="rt__key" />This period</span>
+      <span><i class="rt__key rt__key--prev" />Period before</span>
+    </span>
+  </figcaption>
+  <p class="rt__sum muted">
+    {format(end)} so far
+    {diff !== null && <> · <strong class:list={[diff >= 0 ? 'up' : 'down']}>{diff >= 0 ? '▲' : '▼'} {Math.abs(diff)}%</strong> vs {format(endBefore)} before</>}
+  </p>
+  <div class="rt__plot">
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${title}. The table view has every value.`}>
+      {
+        ticks.map((t) => (
+          <g>
+            <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} class="grid" />
+            <text x={left - 8} y={y(t) + 4} class="tick" text-anchor="end">{tick(t)}</text>
+          </g>
+        ))
+      }
+      <path class="line line--prev" d={path(prev)} />
+      <path class="area" d={`${path(cur)} L${x(cur.length - 1)},${top + plotH} L${x(0)},${top + plotH} Z`} />
+      <path class="line" d={path(cur)} />
+      <line class="cross" x1="0" x2="0" y1={top} y2={top + plotH} />
+      {
+        points.map((p, i) => (
+          <g class="pt" data-tip={p.tip} data-x={p.x}>
+            <rect class="hit" x={p.x - slot / 2} y={top} width={slot} height={plotH} />
+            {i % labelEvery === 0 && <text x={p.x} y={H - 8} class="tick" text-anchor="middle">{p.l}</text>}
+          </g>
+        ))
+      }
+    </svg>
+    <div class="rt__tip" role="status" hidden></div>
+  </div>
+  <details class="rt__table">
+    <summary>Table view</summary>
+    <table>
+      <thead><tr><th>Day</th><th>This period</th><th>Period before</th></tr></thead>
+      <tbody>{labels.map((l, i) => <tr><td>{l}</td><td>{format(cur[i] ?? 0)}</td><td>{format(prev[i] ?? 0)}</td></tr>)}</tbody>
+    </table>
+  </details>
+</figure>
+
+<style>
+  .rt {
+    margin: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .rt__title {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-weight: 600;
+  }
+  .rt__legend {
+    display: flex;
+    gap: var(--space-3);
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--silver-300);
+  }
+  .rt__legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .rt__key {
+    width: 14px;
+    border-top: 2px solid var(--gold-300);
+  }
+  .rt__key--prev {
+    border-top: 2px dashed var(--chart-compare);
+  }
+  .rt__sum {
+    font-size: var(--text-sm);
+  }
+  .rt__sum .up {
+    color: var(--color-good);
+  }
+  .rt__sum .down {
+    color: var(--color-bad);
+  }
+  .rt__plot {
+    position: relative;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: 220px;
+  }
+  .grid {
+    stroke: var(--ink-700);
+    vector-effect: non-scaling-stroke;
+  }
+  .tick {
+    fill: var(--silver-500);
+    font-size: 11px;
+  }
+  .line {
+    fill: none;
+    stroke: var(--gold-300);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .line--prev {
+    stroke: var(--chart-compare);
+    stroke-dasharray: 5 4;
+  }
+  .area {
+    fill: rgb(226 192 124 / 0.1);
+  }
+  .cross {
+    opacity: 0;
+    stroke: var(--silver-500);
+    vector-effect: non-scaling-stroke;
+  }
+  .rt.is-hover .cross {
+    opacity: 1;
+  }
+  .hit {
+    fill: transparent;
+  }
+  .rt__tip {
+    position: absolute;
+    top: 0;
+    padding: var(--space-1) var(--space-2);
+    background: var(--ink-950);
+    border: 1px solid var(--ink-700);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
+  .rt__table summary {
+    cursor: pointer;
+    font-size: var(--text-xs);
+    color: var(--silver-500);
+  }
+  .rt__table table {
+    margin-top: var(--space-2);
+    max-width: 28rem;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-running]').forEach((chart) => {
+    const tip = chart.querySelector<HTMLElement>('.rt__tip')!;
+    const plot = chart.querySelector<HTMLElement>('.rt__plot')!;
+    const cross = chart.querySelector<SVGLineElement>('.cross')!;
+    const show = (pt: SVGGElement) => {
+      const x = pt.dataset.x!;
+      cross.setAttribute('x1', x);
+      cross.setAttribute('x2', x);
+      chart.classList.add('is-hover');
+      const box = pt.querySelector('.hit')!.getBoundingClientRect();
+      const host = plot.getBoundingClientRect();
+      tip.textContent = pt.dataset.tip!;
+      tip.style.left = `${Math.min(Math.max(box.left + box.width / 2 - host.left, 110), host.width - 110)}px`;
+      tip.hidden = false;
+    };
+    chart.querySelectorAll<SVGGElement>('.pt').forEach((pt) => {
+      pt.addEventListener('pointerenter', () => show(pt));
+      pt.addEventListener('click', () => show(pt));
+    });
+    plot.addEventListener('pointerleave', () => {
+      tip.hidden = true;
+      chart.classList.remove('is-hover');
+    });
+  });
+</script>

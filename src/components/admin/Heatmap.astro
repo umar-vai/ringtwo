@@ -1,0 +1,139 @@
+---
+// When orders come in: Dhaka weekday by 3 hour block. One hue, darker cells =
+// fewer orders. Every cell shows its number on hover and in the table view,
+// and the busiest slot is written out in words.
+interface Props {
+  title: string;
+  /** grid[weekday 0 = Sunday][block 0 = midnight to 3am] = orders */
+  grid: number[][];
+}
+const { title, grid } = Astro.props;
+// The Bangladesh week starts on Saturday.
+const DAYS = [6, 0, 1, 2, 3, 4, 5];
+const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const BLOCKS = ['12am', '3am', '6am', '9am', '12pm', '3pm', '6pm', '9pm'];
+const blockText = (b: number) => `${BLOCKS[b]} to ${BLOCKS[(b + 1) % 8]}`;
+const max = Math.max(...grid.flat(), 0);
+let best = { wd: 0, b: 0, n: 0 };
+grid.forEach((row, wd) => row.forEach((n, b) => n > best.n && (best = { wd, b, n })));
+// Five steps from faint to full gold; zero stays the empty cell colour.
+const level = (n: number) => (n === 0 || max === 0 ? 0 : Math.max(1, Math.ceil((n / max) * 5)));
+---
+
+<section class="heat">
+  <div class="heat__head">
+    <h3 class="heat__title">{title}</h3>
+    <p class="muted heat__best">
+      {best.n ? <>Busiest: <strong>{NAMES[best.wd]}, {blockText(best.b)}</strong> ({best.n} orders)</> : 'No orders in this period.'}
+    </p>
+  </div>
+  <div class="heat__grid" role="img" aria-label={`${title}. The table view has every number.`}>
+    <span />
+    {BLOCKS.map((b) => <span class="heat__col">{b}</span>)}
+    {
+      DAYS.map((wd) => (
+        <>
+          <span class="heat__row">{NAMES[wd]!.slice(0, 3)}</span>
+          {grid[wd]!.map((n, b) => (
+            <span class="heat__cell" data-l={level(n)} title={`${NAMES[wd]}, ${blockText(b)}: ${n} orders`} />
+          ))}
+        </>
+      ))
+    }
+  </div>
+  <div class="heat__scale muted" aria-hidden="true">
+    Fewer <span data-l="1" /><span data-l="2" /><span data-l="3" /><span data-l="4" /><span data-l="5" /> More
+  </div>
+  <details class="heat__table">
+    <summary>Table view</summary>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Day</th>{BLOCKS.map((b) => <th>{b}</th>)}</tr></thead>
+        <tbody>{DAYS.map((wd) => <tr><td>{NAMES[wd]}</td>{grid[wd]!.map((n) => <td>{n}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<style>
+  .heat {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .heat__head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .heat__title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .heat__best {
+    font-size: var(--text-xs);
+  }
+  .heat__best strong {
+    color: var(--color-text);
+  }
+  .heat__grid {
+    display: grid;
+    grid-template-columns: 2.25rem repeat(8, minmax(0, 1fr));
+    gap: 3px;
+    align-items: center;
+  }
+  .heat__col,
+  .heat__row {
+    font-size: 11px;
+    color: var(--silver-500);
+  }
+  .heat__col {
+    text-align: center;
+  }
+  .heat__cell,
+  .heat__scale span {
+    aspect-ratio: 1.6;
+    border-radius: 4px;
+    background: var(--ink-800);
+  }
+  .heat__cell:hover {
+    outline: 2px solid var(--color-text);
+    outline-offset: -1px;
+  }
+  [data-l='1'] {
+    background: color-mix(in srgb, var(--gold-400) 20%, var(--ink-800));
+  }
+  [data-l='2'] {
+    background: color-mix(in srgb, var(--gold-400) 40%, var(--ink-800));
+  }
+  [data-l='3'] {
+    background: color-mix(in srgb, var(--gold-400) 60%, var(--ink-800));
+  }
+  [data-l='4'] {
+    background: color-mix(in srgb, var(--gold-400) 80%, var(--ink-800));
+  }
+  [data-l='5'] {
+    background: var(--gold-300);
+  }
+  .heat__scale {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+    font-size: 11px;
+  }
+  .heat__scale span {
+    width: 1rem;
+  }
+  .heat__table summary {
+    cursor: pointer;
+    font-size: var(--text-xs);
+    color: var(--silver-500);
+  }
+  .heat__table table {
+    margin-top: var(--space-2);
+    font-size: var(--text-xs);
+  }
+</style>
