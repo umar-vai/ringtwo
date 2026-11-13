@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { CheckoutRequest } from '../src/domain/checkout';
 import { createOrder, transitionOrder } from '../src/server/orders';
 import {
-  getSalesInvoice, invoiceNumber, listSalesInvoices, parseTakaToMinor, recordSalesPayment,
+  clearInvoiceEdit, getInvoiceEdit, getSalesInvoice, invoiceNumber, listSalesInvoices, parseInvoiceDoc,
+  parseTakaToMinor, recordSalesPayment, saveInvoiceEdit,
 } from '../src/server/receipts';
 
 const db = env.DB;
@@ -18,6 +19,7 @@ const key = (n: number) => 'receipt-test-key-' + String(n).padStart(10,'0');
 
 beforeEach(async () => {
   await db.batch([
+    db.prepare('DELETE FROM invoice_edits'),
     db.prepare('DROP TRIGGER IF EXISTS sales_payment_no_delete'),
     db.prepare('DROP TRIGGER IF EXISTS sales_origin_no_delete'),
     db.prepare('DROP TRIGGER IF EXISTS sales_invoices_no_delete'),
@@ -146,5 +148,45 @@ describe('confirmed-sale receipts', () => {
     expect(parseTakaToMinor('1.001')).toBeNull();
     expect(parseTakaToMinor('-100')).toBeNull();
     expect(parseTakaToMinor('0')).toBeNull();
+  });
+
+  it('numbers invoices from RH540, continuing the old shop', () => {
+    expect(invoiceNumber(1)).toBe('RH540');
+    expect(invoiceNumber(5)).toBe('RH544');
+    expect(() => invoiceNumber(0)).toThrow();
+  });
+
+  const fields = {
+    address: 'Shop', website: 'www.ringhutbd.com', orderDate: '12.11.2026', invoiceDate: '12.11.2026',
+    invoiceNo: 'RH544', orderNo: 'RHX', customerName: 'Buyer', customerPhone: '+880', customerAddress: 'Dhaka', signature: 'Signature',
+  };
+  const doc = {
+    fields,
+    lines: [{ description: 'Ring', size: '10', weight: '6.25 g', qty: '01', amount: '4,990' }],
+    totals: [{ label: 'Total', value: '4,990' }],
+    notes: ['No refunds at **50%** off.', ''],
+  };
+
+  it('validates invoice editor input', () => {
+    expect(parseInvoiceDoc(JSON.stringify(doc))).toEqual({ ...doc, notes: ['No refunds at **50%** off.'] });
+    expect(parseInvoiceDoc('not json')).toBeNull();
+    expect(parseInvoiceDoc({ ...doc, lines: [{ description: 1 }] })).toBeNull();
+    expect(parseInvoiceDoc({ ...doc, totals: Array(31).fill({ label: 'a', value: '1' }) })).toBeNull();
+    expect(parseInvoiceDoc({ ...doc, fields: { ...fields, extra: 'x' } })!.fields).not.toHaveProperty('extra');
+    expect(parseInvoiceDoc({ ...doc, fields: { ...fields, customerName: 'A\u0000B' } })!.fields.customerName).toBe('AB');
+  });
+
+  it('saves an invoice edit without touching the order or invoice total', async () => {
+    const a = await createOrder(db, env, request(), key(8),
+      {source:'direct',actor:'admin@shop.test',confirmImmediately:true});
+    if (a.status !== 'created') throw new Error('order not created');
+    const i = (await listSalesInvoices(db, 'offline'))[0]!;
+    const parsed = parseInvoiceDoc(doc)!;
+    await saveInvoiceEdit(db, i.sequence, parsed, 'admin@shop.test');
+    await saveInvoiceEdit(db, i.sequence, { ...parsed, notes: ['Second'] }, 'admin@shop.test');
+    expect((await getInvoiceEdit(db, i.sequence))!.doc.notes).toEqual(['Second']);
+    expect(await getSalesInvoice(db, i.sequence)).toMatchObject({ totalMinor: i.totalMinor, netCollectedMinor: 0 });
+    await clearInvoiceEdit(db, i.sequence);
+    expect(await getInvoiceEdit(db, i.sequence)).toBeNull();
   });
 });

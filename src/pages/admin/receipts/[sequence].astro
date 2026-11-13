@@ -5,9 +5,11 @@ import Logo from '../../../components/Logo.astro';
 import { renderSVG } from 'uqr';
 import { getOrder } from '../../../server/admin';
 import { formatBdt } from '../../../domain/money';
+import { formatWeight } from '../../../server/admin';
 import {
-  getSalesInvoice, parseTakaToMinor, recordSalesPayment,
-  type PaymentKind, type PaymentMethod,
+  clearInvoiceEdit, getInvoiceEdit, getSalesInvoice, parseInvoiceDoc, parseTakaToMinor,
+  recordSalesPayment, saveInvoiceEdit,
+  type InvoiceDoc, type PaymentKind, type PaymentMethod,
 } from '../../../server/receipts';
 
 const textId = Astro.params.sequence ?? '';
@@ -16,8 +18,27 @@ if (!sequence) return new Response('Invoice not found', { status: 404 });
 let error = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? 'payment');
+  if (action === 'save-edit' || action === 'reset-edit') {
+    if (!(await getSalesInvoice(env.DB, sequence))) return new Response('Invoice not found', { status: 404 });
+    if (action === 'reset-edit') {
+      await clearInvoiceEdit(env.DB, sequence);
+      return Astro.redirect(`/admin/receipts/${sequence}?reset=1`, 303);
+    }
+    const doc = parseInvoiceDoc(String(form.get('doc') ?? ''));
+    if (doc) {
+      await saveInvoiceEdit(env.DB, sequence, doc, Astro.locals.staff!);
+      return Astro.redirect(`/admin/receipts/${sequence}?edited=1`, 303);
+    }
+    error = 'The edited invoice could not be saved. It may be too long. Try again with less text.';
+  }
   const amount = parseTakaToMinor(String(form.get('amount') ?? ''));
-  if (form.get('verified') !== 'on' || amount === null) {
+  if (action !== 'payment') {
+    // Handled above.
+  } else if (form.get('kind') === 'cod') {
+    // Cash on delivery: no money taken yet, so nothing is recorded.
+    return Astro.redirect(`/admin/receipts/${sequence}`, 303);
+  } else if (form.get('verified') !== 'on' || amount === null) {
     error = 'Enter a valid amount and confirm that the payment/refund already occurred.';
   } else {
     const result = await recordSalesPayment(env.DB, {
@@ -48,10 +69,56 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', {
   timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short',
 });
 const dueMinor = Math.max(0, invoice.totalMinor - invoice.netCollectedMinor);
+const { results: weights } = await env.DB.prepare(
+  `SELECT l.line_no AS lineNo, v.weight_mg AS weightMg
+   FROM order_lines l JOIN orders o ON o.id=l.order_id LEFT JOIN variants v ON v.id=l.variant_id
+   WHERE o.reference=?`,
+).bind(invoice.reference).all<{ lineNo: number; weightMg: number | null }>();
+const weightOf = new Map(weights.map((w) => [w.lineNo, w.weightMg]));
 const dmy = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' }).replaceAll('/', '.');
 const num = (minor: number) => (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const invoiceLabel = `RH_${invoice.sequence}`;
 const subTotalMinor = order.subtotalMinor + order.shippingMinor;
+const original: InvoiceDoc = {
+  fields: {
+    address: '457/3 West Shewrapara,\nMirpur, Dhaka-1216\n01725734544',
+    website: 'www.ringhutbd.com',
+    orderDate: dmy(order.createdAt),
+    invoiceDate: dmy(invoice.issuedAt),
+    invoiceNo: invoice.invoiceNumber,
+    orderNo: invoice.reference,
+    customerName: order.customer?.name ?? 'Customer details unavailable',
+    customerPhone: order.customer?.phone ?? '',
+    customerAddress: order.customer ? `${order.customer.address}${order.district ? `, ${order.district}` : ''}` : '',
+    signature: 'Signature',
+  },
+  lines: order.lines.map((l) => ({
+    description: l.title,
+    size: l.ringSize?.replace(/^US\s*/, '') ?? '',
+    weight: formatWeight(weightOf.get(l.lineNo)),
+    qty: String(l.quantity).padStart(2, '0'),
+    amount: num(l.lineTotalMinor),
+  })),
+  totals: [
+    { label: 'Shipping Cost', value: num(order.shippingMinor) },
+    { label: 'Advance', value: num(invoice.netCollectedMinor) },
+    { label: 'Sub Total', value: num(subTotalMinor) },
+    { label: 'Discount', value: num(order.discountMinor) },
+    { label: 'Total', value: num(invoice.totalMinor) },
+    ...(invoice.netCollectedMinor > 0 ? [{ label: 'Due', value: num(dueMinor) }] : []),
+  ],
+  notes: [
+    'No refunds or exchanges on products purchased at **50%** or more discount.',
+    'Manufacturing defects must be reported within **72** hours of delivery.',
+    'Please check the product size upon delivery. No size-related exchanges will be accepted if the correct size has been delivered.',
+    'No refunds or exchanges for products delivered in proper condition.',
+  ],
+};
+const edit = await getInvoiceEdit(env.DB, sequence);
+const doc = edit?.doc ?? original;
+// Notes allow **bold** only; everything else is escaped.
+const noteHtml = (text: string) => text
+  .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+  .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 const qr = renderSVG(`${Astro.url.origin}/admin/orders/${invoice.reference}`, { border: 0, whiteColor: '#fff', blackColor: '#000' });
 const key = crypto.randomUUID().replaceAll('-', '');
 ---
@@ -60,78 +127,99 @@ const key = crypto.randomUUID().replaceAll('-', '');
   <div class="actions no-print">
     <a href="/admin/receipts">← Sales receipts</a>
     <a href={`/admin/orders/${invoice.reference}`}>Order {invoice.reference}</a>
-    <button type="button" class="button" id="print-receipt">Print / Save PDF</button>
+    <span class="actions__buttons">
+      <span class="view-only"><button type="button" class="button button--ghost" id="edit-start">Edit invoice</button></span>
+      {edit && <span class="view-only"><button type="button" class="button button--ghost" id="edit-reset">Back to original</button></span>}
+      <span class="edit-only"><button type="button" class="button button--ghost" id="edit-cancel">Cancel</button></span>
+      <span class="edit-only"><button type="button" class="button" id="edit-save">Save changes</button></span>
+      <button type="button" class="button" id="print-receipt">Print / Save PDF</button>
+    </span>
   </div>
   {error && <p class="pill pill--warn no-print" role="alert">{error}</p>}
+  {Astro.url.searchParams.has('edited') && <p class="pill pill--good no-print" role="status">Invoice changes saved.</p>}
+  {Astro.url.searchParams.has('reset') && <p class="pill pill--good no-print" role="status">Invoice is back to the original.</p>}
+  {edit && <p class="muted no-print edited-note">This invoice was edited by {edit.actor} on {dhaka(edit.updatedAt)}. The edit changes only the printout, not the order or payment records.</p>}
+  <p class="muted no-print edit-only">Click any text on the invoice to change it. Use + to add a row and × to remove one. Totals are not recalculated, so check them before saving.</p>
 
-  <article class="paper">
+  <article class="paper" id="paper">
     <header class="paper-head">
       <div class="brand">
-        <Logo size={96} />
-        <address>457/3 West Shewrapara,<br />Mirpur, Dhaka-1216<br />01725734544</address>
+        <Logo size={92} tight />
+        <address data-field="address">{doc.fields.address}</address>
       </div>
       <div class="qr">
         <div class="qr__code" set:html={qr} />
-        <p>www.ringhutbd.com</p>
+        <p data-field="website">{doc.fields.website}</p>
       </div>
     </header>
 
     <section class="block">
       <h2 class="underlined">Order Details</h2>
-      <p>Order Date: {dmy(order.createdAt)}</p>
-      <p>Invoice Date: {dmy(invoice.issuedAt)}</p>
-      <p>Invoice No: {invoiceLabel}</p>
-      <p>Order No: {invoice.reference}</p>
+      <p>Order Date: <span data-field="orderDate">{doc.fields.orderDate}</span></p>
+      <p>Invoice Date: <span data-field="invoiceDate">{doc.fields.invoiceDate}</span></p>
+      <p>Invoice No: <span data-field="invoiceNo">{doc.fields.invoiceNo}</span></p>
+      <p>Order No: <span data-field="orderNo">{doc.fields.orderNo}</span></p>
     </section>
 
     <section class="cols">
-      <div class="cols__head"><span>Customar Details</span><span>Mobile</span><span>Shipping Address</span></div>
-      {order.customer ? (
-        <div class="cols__row">
-          <span>{order.customer.name}</span>
-          <span>{order.customer.phone}</span>
-          <span>{order.customer.address}{order.district ? `, ${order.district}` : ''}</span>
-        </div>
-      ) : <p>Customer details unavailable. Reopen with the correct encryption key.</p>}
+      <div class="cols__head"><span>Customer Details</span><span>Mobile</span><span>Shipping Address</span></div>
+      <div class="cols__row">
+        <span data-field="customerName">{doc.fields.customerName}</span>
+        <span data-field="customerPhone">{doc.fields.customerPhone}</span>
+        <span data-field="customerAddress">{doc.fields.customerAddress}</span>
+      </div>
     </section>
 
     <table class="items">
       <thead><tr><th>DESCRIPTION</th><th class="c">QUANTITY</th><th class="c">AMOUNT (BDT)</th></tr></thead>
-      <tbody>
-        {order.lines.map((l) => (
-          <tr>
+      <tbody data-list="lines">
+        {doc.lines.map((l) => (
+          <tr data-row>
             <td>
-              {l.title}
-              {l.ringSize && <><br />Size:{l.ringSize.replace(/^US\s*/, '')}</>}
+              <span class="line__title" data-key="description">{l.description}</span>
+              <span class="line__meta" data-meta="size">Size: <span data-key="size">{l.size}</span></span>
+              <span class="line__meta" data-meta="weight">Weight: <span data-key="weight">{l.weight}</span></span>
             </td>
-            <td class="c">{String(l.quantity).padStart(2, '0')}</td>
-            <td class="c">{num(l.lineTotalMinor)}</td>
+            <td class="c" data-key="qty">{l.qty}</td>
+            <td class="c"><span data-key="amount">{l.amount}</span><button type="button" class="row-x no-print" data-remove aria-label="Remove row">×</button></td>
           </tr>
         ))}
       </tbody>
     </table>
+    <button type="button" class="add-row no-print" data-add="lines">+ Add item</button>
 
-    <dl class="totals">
-      <dt>Shipping Cost</dt><dd>{num(order.shippingMinor)}</dd>
-      <dt class="shade">Advance</dt><dd class="shade">{num(invoice.netCollectedMinor)}</dd>
-      <dt>Sub Total</dt><dd>{num(subTotalMinor)}</dd>
-      <dt class="shade">Discount</dt><dd class="shade">{num(order.discountMinor)}</dd>
-      <dt>Total</dt><dd>{num(invoice.totalMinor)}</dd>
-      {invoice.netCollectedMinor > 0 && <><dt class="shade">Due</dt><dd class="shade">{num(dueMinor)}</dd></>}
-    </dl>
+    <div class="totals" data-list="totals">
+      {doc.totals.map((t) => (
+        <div class="totals__row" data-row>
+          <span data-key="label">{t.label}</span><span data-key="value">{t.value}</span>
+          <button type="button" class="row-x no-print" data-remove aria-label="Remove row">×</button>
+        </div>
+      ))}
+    </div>
+    <button type="button" class="add-row add-row--right no-print" data-add="totals">+ Add total row</button>
 
     <section class="note">
       <h3 class="underlined">Note:</h3>
-      <ol>
-        <li>No refunds or exchanges on products purchased at <strong>50%</strong> or more discount.</li>
-        <li>Manufacturing defects must be reported within <strong>72</strong> hours of delivery.</li>
-        <li>Please check the product size upon delivery. No size-related exchanges will be accepted if the correct size has been delivered.</li>
-        <li>No refunds or exchanges for products delivered in proper condition.</li>
+      <ol data-list="notes">
+        {doc.notes.map((n) => (
+          <li data-row><span data-key="note" set:html={noteHtml(n)} /><button type="button" class="row-x no-print" data-remove aria-label="Remove note">×</button></li>
+        ))}
       </ol>
+      <button type="button" class="add-row no-print" data-add="notes">+ Add note</button>
     </section>
-    <p class="signature"><span>Signature</span></p>
+    <p class="signature"><span data-field="signature">{doc.fields.signature}</span></p>
     {['cancelled','returned'].includes(invoice.status) && <p class="void no-print">Order {invoice.status}. Do not hand this invoice to the customer.</p>}
   </article>
+
+  <template id="tpl-lines"><tr data-row><td><span class="line__title" data-key="description">New item</span><span class="line__meta" data-meta="size">Size: <span data-key="size"></span></span><span class="line__meta" data-meta="weight">Weight: <span data-key="weight"></span></span></td><td class="c" data-key="qty">01</td><td class="c"><span data-key="amount">0</span><button type="button" class="row-x no-print" data-remove aria-label="Remove row">×</button></td></tr></template>
+  <template id="tpl-totals"><div class="totals__row" data-row><span data-key="label">Label</span><span data-key="value">0</span><button type="button" class="row-x no-print" data-remove aria-label="Remove row">×</button></div></template>
+  <template id="tpl-notes"><li data-row><span data-key="note">New note</span><button type="button" class="row-x no-print" data-remove aria-label="Remove note">×</button></li></template>
+
+  <form method="post" id="edit-form" hidden>
+    <input type="hidden" name="action" value="save-edit" />
+    <input type="hidden" name="doc" />
+  </form>
+  <form method="post" id="reset-form" hidden><input type="hidden" name="action" value="reset-edit" /></form>
 
   <section class="card no-print">
     <h2 class="label">Payment activity</h2>
@@ -143,20 +231,22 @@ const key = crypto.randomUUID().replaceAll('-', '');
     ) : <p class="muted">No payment has been verified for this invoice.</p>}
 
     <h3>Record an actual collection or refund</h3>
-    <p class="muted">Only record money that staff actually received or refunded. Confirming COD or delivering a parcel is not proof of payment.</p>
-    <form method="post" class="pay-form">
-      <input type="hidden" name="key" value={key} />
+    <p class="muted">Only record money that staff actually received or refunded. Confirming COD or delivering a parcel is not proof of payment. Money recorded here shows as <strong>Advance</strong> on the invoice and lowers the Due.</p>
+    <form method="post" class="pay-form" id="pay-form">
+      <input type="hidden" name="action" value="payment" />
+    <input type="hidden" name="key" value={key} />
       <label>Action
-        <select name="kind">
+        <select name="kind" id="pay-kind">
+          <option value="cod" selected>Cash on delivery (COD)</option>
           <option value="collected">Money received</option>
           <option value="refunded">Money refunded</option>
         </select>
       </label>
       <label>Amount in taka
-        <input name="amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" placeholder="e.g. 1799" required />
+        <input name="amount" id="pay-amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" placeholder="e.g. 1799" required />
       </label>
       <label>Method
-        <select name="method">
+        <select name="method" id="pay-method">
           <option value="cash">Cash</option>
           <option value="cod">COD collection</option>
           <option value="mobile_wallet">Mobile wallet</option>
@@ -164,17 +254,82 @@ const key = crypto.randomUUID().replaceAll('-', '');
           <option value="other">Other</option>
         </select>
       </label>
-      <label class="confirm"><input type="checkbox" name="verified" required /> I personally verified that this payment or refund took place.</label>
-      <button class="button" type="submit">Record payment event</button>
+      <label class="confirm"><input type="checkbox" name="verified" id="pay-verified" required /> I personally verified that this payment or refund took place.</label>
+      <p class="muted pay-cod" id="pay-cod">The full amount will be collected on delivery, so Advance stays 0. Nothing to record now.</p>
+      <button class="button" type="submit" id="pay-submit">Record payment event</button>
     </form>
   </section>
   <script>
+    const paper = document.getElementById('paper')!;
+    const editable = () => paper.querySelectorAll<HTMLElement>('[data-field], [data-key]');
+    const setEditing = (on: boolean) => {
+      document.body.classList.toggle('invoice-editing', on);
+      editable().forEach((el) => { if (on) el.contentEditable = 'true'; else el.removeAttribute('contenteditable'); });
+    };
+    const text = (el: Element | null) => ((el as HTMLElement | null)?.innerText ?? '').replace(/\u00a0/g, ' ').trim();
+    // Keeps bold (from the original or Ctrl+B) as **text**; drops other formatting.
+    const noteText = (el: Element): string => [...el.childNodes].map((n) => {
+      if (n.nodeType === Node.TEXT_NODE) return n.textContent ?? '';
+      if (!(n instanceof HTMLElement)) return '';
+      if (n.tagName === 'BR') return ' ';
+      const inner = noteText(n);
+      return ['B', 'STRONG'].includes(n.tagName) && inner.trim() ? `**${inner.trim()}**` : inner;
+    }).join('').replace(/\s+/g, ' ').trim();
+    const rowsOf = (list: string) => [...paper.querySelectorAll(`[data-list="${list}"] [data-row]`)];
+    const collect = () => ({
+      fields: Object.fromEntries([...paper.querySelectorAll<HTMLElement>('[data-field]')].map((el) => [el.dataset.field, text(el)])),
+      lines: rowsOf('lines').map((r) => Object.fromEntries(
+        ['description', 'size', 'weight', 'qty', 'amount'].map((k) => [k, text(r.querySelector(`[data-key="${k}"]`))]),
+      )),
+      totals: rowsOf('totals').map((r) => ({ label: text(r.querySelector('[data-key="label"]')), value: text(r.querySelector('[data-key="value"]')) })),
+      notes: rowsOf('notes').map((r) => noteText(r.querySelector('[data-key="note"]')!)).filter(Boolean),
+    });
+
+    // COD (the default) means no money has been taken yet: nothing to enter.
+    const payKind = document.getElementById('pay-kind') as HTMLSelectElement | null;
+    const syncPay = () => {
+      const cod = payKind?.value === 'cod';
+      for (const id of ['pay-amount', 'pay-method', 'pay-verified', 'pay-submit']) {
+        const el = document.getElementById(id) as HTMLInputElement | null;
+        if (el) el.disabled = cod;
+      }
+      if (cod) (document.getElementById('pay-amount') as HTMLInputElement).value = '';
+      document.getElementById('pay-cod')!.hidden = !cod;
+    };
+    payKind?.addEventListener('change', syncPay);
+    syncPay();
+
     document.getElementById('print-receipt')?.addEventListener('click', () => window.print());
+    document.getElementById('edit-start')?.addEventListener('click', () => setEditing(true));
+    document.getElementById('edit-cancel')?.addEventListener('click', () => location.reload());
+    document.getElementById('edit-save')?.addEventListener('click', () => {
+      const form = document.getElementById('edit-form') as HTMLFormElement;
+      (form.elements.namedItem('doc') as HTMLInputElement).value = JSON.stringify(collect());
+      form.submit();
+    });
+    document.getElementById('edit-reset')?.addEventListener('click', () => {
+      if (confirm('Remove all edits and show the original invoice?')) (document.getElementById('reset-form') as HTMLFormElement).submit();
+    });
+    paper.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      const remove = target.closest('[data-remove]');
+      if (remove) { remove.closest('[data-row]')?.remove(); return; }
+      const add = target.closest<HTMLElement>('[data-add]');
+      if (!add) return;
+      const list = add.dataset.add!;
+      const tpl = document.getElementById(`tpl-${list}`) as HTMLTemplateElement;
+      const row = tpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      paper.querySelector(`[data-list="${list}"]`)!.appendChild(row);
+      row.querySelectorAll<HTMLElement>('[data-key]').forEach((el) => { el.contentEditable = 'true'; });
+      row.querySelector<HTMLElement>('[data-key]')?.focus();
+    });
   </script>
 </Admin>
 
 <style>
   .actions { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); flex-wrap:wrap; margin-bottom:var(--space-4); }
+  .actions__buttons { display:flex; gap:var(--space-2); flex-wrap:wrap; }
+  .edited-note { margin:0 0 var(--space-3); }
 
   /* The printed document: plain white A4 paper, independent of the dark admin theme. */
   .paper {
@@ -182,56 +337,77 @@ const key = crypto.randomUUID().replaceAll('-', '');
     background:#fff; color:#222; font:13px/1.55 Cambria, Georgia, 'Hind Siliguri', serif;
     border-radius:var(--radius-lg); box-shadow:0 10px 40px rgb(0 0 0 / .35);
   }
-  .paper h2,.paper h3,.paper p,.paper dl,.paper ol { margin:0; color:inherit; font:inherit; }
+  .paper h2,.paper h3,.paper p,.paper ol,.paper address { margin:0; color:inherit; font:inherit; }
   .underlined { text-decoration:underline; text-underline-offset:3px; }
   .paper-head { display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:1rem; border-bottom:1px dashed #555; }
-  .brand { color:#000; }
-  .brand address { font-style:normal; font-size:11px; line-height:1.7; text-align:center; margin-top:.4rem; width:11rem; }
+  /* Logo and address share one left edge. */
+  .brand { display:flex; flex-direction:column; align-items:flex-start; gap:.6rem; color:#000; }
+  .brand :global(svg) { display:block; }
+  .paper .brand address { font-style:normal; font-size:11px; line-height:1.6; white-space:pre-line; text-align:left; }
   .qr { text-align:center; font-size:10px; }
-  .qr__code { width:96px; height:96px; }
+  .qr__code { width:96px; height:96px; margin-left:auto; }
   .qr__code :global(svg) { width:100%; height:100%; display:block; }
-  .qr p { margin-top:.2rem; }
+  .paper .qr p { margin-top:.2rem; }
   .block { padding:1.5rem 0 .9rem; font-size:12px; }
-  .block h2 { font-size:15px; margin-bottom:.6rem; }
+  .paper .block h2 { font-size:15px; margin-bottom:.6rem; }
   .cols { border-top:1px dashed #555; padding-top:.35rem; }
   .cols__head, .cols__row { display:grid; grid-template-columns:1.2fr 1fr 1.2fr; gap:1rem; }
   .cols__head { font-size:12px; padding-bottom:.35rem; border-bottom:1px dashed #888; }
-  .cols__head span:last-child, .cols__row span:last-child { padding-left:2rem; }
-  .cols__row { padding:1.1rem 0 1rem .4rem; font-size:13px; }
+  .cols__row { padding:1.1rem 0 1rem; font-size:13px; white-space:pre-line; }
   .items { width:100%; border-collapse:collapse; margin-top:.5rem; background:#fff; color:#222; }
-  .items th { text-align:left; font-weight:400; font-size:12px; padding:.45rem .4rem; border-top:1px dashed #555; border-bottom:1px dashed #555; background:transparent; color:#222; text-transform:none; letter-spacing:0; }
-  .items td { padding:.9rem .4rem; border-bottom:1px dashed #555; vertical-align:top; background:transparent; color:#222; line-height:1.75; }
-  .items .c { text-align:center; width:8rem; }
+  .items th { text-align:left; font-weight:400; font-size:12px; padding:.45rem 0; border-top:1px dashed #555; border-bottom:1px dashed #555; background:transparent; color:#222; text-transform:none; letter-spacing:0; }
+  .items td { padding:.9rem 0; border-bottom:1px dashed #555; vertical-align:top; background:transparent; color:#222; line-height:1.75; }
+  .items .c { text-align:center; width:8rem; position:relative; }
   .items tbody tr:hover { background:transparent; }
-  .paper .totals { display:grid; grid-template-columns:1fr 6rem; width:13.5rem; margin:0 0 0 auto; font-size:12px; }
-  .totals dt, .totals dd { margin:0; padding:.55rem .6rem; }
-  .totals dd { text-align:center; }
-  .totals .shade { background:#eee; }
+  .line__title, .line__meta { display:block; }
+  :global(body:not(.invoice-editing)) .line__meta:has([data-key]:empty) { display:none; }
+  .totals { width:13.5rem; margin:0 0 0 auto; font-size:12px; }
+  .totals__row { display:grid; grid-template-columns:1fr 6rem; position:relative; }
+  .totals__row > span { padding:.55rem .6rem; }
+  .totals__row > span + span { text-align:center; }
+  .totals__row:nth-child(even) { background:#eee; }
   .note { margin-top:2.5rem; padding-top:1.2rem; border-top:1px dashed #555; font-size:12px; }
-  .note h3 { margin-bottom:.5rem; }
-  .note ol { padding-left:2.2rem; }
-  .note li { margin:.15rem 0; }
-  .signature { margin-top:5rem; text-align:right; }
+  .paper .note h3 { margin-bottom:.5rem; }
+  .paper .note ol { padding-left:2.2rem; }
+  .note li { margin:.15rem 0; position:relative; }
+  .paper .signature { margin-top:5.5rem; text-align:right; }
   .signature span { display:inline-block; min-width:7.5rem; padding-top:.2rem; border-top:1px solid #222; text-align:center; font-size:12px; }
-  .void { margin-top:1rem !important; padding:.6rem .8rem !important; background:#fdecea; color:#a3261b; border-radius:.3rem; }
+  .paper .void { margin-top:1rem; padding:.6rem .8rem; background:#fdecea; color:#a3261b; border-radius:.3rem; }
+
+  /* Invoice editor: controls exist only while editing and never print. */
+  .edit-only, .row-x, .add-row { display:none; }
+  :global(body.invoice-editing) .edit-only { display:inline; }
+  :global(body.invoice-editing) p.edit-only { display:block; margin:0 0 var(--space-3); }
+  :global(body.invoice-editing) .view-only { display:none; }
+  :global(body.invoice-editing) .add-row { display:inline-block; margin:.4rem 0; padding:.15rem .5rem; font:12px/1.4 system-ui, sans-serif; color:#1a5fb4; background:#eef4fc; border:1px dashed #1a5fb4; border-radius:.3rem; cursor:pointer; }
+  :global(body.invoice-editing) .add-row--right { display:block; margin-left:auto; }
+  :global(body.invoice-editing) .row-x { display:inline-grid; place-items:center; position:absolute; right:-1.6rem; top:.5rem; width:1.2rem; height:1.2rem; padding:0; font:14px/1 system-ui, sans-serif; color:#a3261b; background:#fdecea; border:0; border-radius:50%; cursor:pointer; }
+  :global(body.invoice-editing) .line__meta { display:block; }
+  .paper :global([contenteditable]) { outline:1px dashed #9db8e0; outline-offset:1px; border-radius:2px; }
+  .paper :global([contenteditable]:focus) { outline:2px solid #1a5fb4; background:#f5f9ff; }
+  .paper :global([contenteditable]:empty) { display:inline-block; min-width:3em; min-height:1em; }
 
   .pay-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); align-items:end; gap:var(--space-3); margin-top:var(--space-4); }
   .pay-form label:not(.confirm) { display:grid; gap:var(--space-1); }
+  .pay-cod { grid-column:1/-1; margin:0; }
+  .pay-form :disabled { opacity:.45; cursor:not-allowed; }
   .confirm { grid-column:1/-1; display:flex; align-items:center; gap:var(--space-2); }
   @media (max-width:36rem) {
     .cols__head, .cols__row { grid-template-columns:1fr; gap:.2rem; }
-    .cols__head span:last-child, .cols__row span:last-child { padding-left:0; }
     .items .c { width:auto; }
   }
 </style>
 <style is:global>
   @media print {
-    body.admin, body.admin .admin__main { background:#fff !important; color:#17202a !important; }
-    .admin__side,.admin__top,.admin__scrim,.admin__flash,.no-print { display:none !important; }
+    /* Zero page margin stops the browser printing its own date, title, URL
+       and page numbers; the paper's padding gives the white border instead. */
+    @page { size:A4; margin:0; }
+    html, body.admin, body.admin .admin__main { background:#fff !important; color:#17202a !important; }
+    .admin__side,.admin__top,.admin__scrim,.admin__flash,.no-print,.edit-only,.view-only,.row-x,.add-row { display:none !important; }
     .admin__shell { display:block !important; }
-    .admin__main { padding:0 !important; max-width:none !important; display:block !important; }
-    .paper { border:0 !important; border-radius:0 !important; padding:0 !important; box-shadow:none !important; max-width:none !important; margin:0 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .admin__main { padding:0 !important; margin:0 !important; max-width:none !important; display:block !important; }
+    .paper { border:0 !important; border-radius:0 !important; padding:12mm 14mm !important; box-shadow:none !important; max-width:none !important; margin:0 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .paper [contenteditable] { outline:0 !important; background:transparent !important; }
     .paper table, .paper .totals, .paper .note { break-inside:avoid; }
-    @page { size:A4; margin:14mm; }
   }
 </style>

@@ -83,6 +83,8 @@ export const variants = sqliteTable(
     // A size no longer sold (e.g. an old Turkish size after the switch to US
     // sizes). Kept, never deleted, because past orders point at it.
     retired: integer('retired', { mode: 'boolean' }).notNull().default(false),
+    // Ring weight in milligrams (6.25 g = 6250), shown on invoices. Optional.
+    weightMg: integer('weight_mg'),
   },
   (t) => [
     index('variants_product_idx').on(t.productId, t.position),
@@ -92,6 +94,7 @@ export const variants = sqliteTable(
     // oversell fails its whole batch.
     check('variants_stock_check', sql`${t.stock} >= 0`),
     check('variants_price_check', sql`${t.priceMinor} >= 0`),
+    check('variants_weight_check', sql`${t.weightMg} IS NULL OR ${t.weightMg} > 0`),
   ],
 );
 
@@ -449,3 +452,12 @@ export const salesPaymentEvents = sqliteTable(
     check('sales_payment_amount_check', sql`${t.amountMinor} > 0`),
   ],
 );
+
+// What staff typed in the invoice editor before printing. Display only: it
+// never changes the order, the invoice total or payment records.
+export const invoiceEdits = sqliteTable('invoice_edits', {
+  invoiceSequence: integer('invoice_sequence').primaryKey().references(() => salesInvoices.sequence),
+  doc: text('doc').notNull(),
+  actor: text('actor').notNull(),
+  updatedAt: timestamp('updated_at'),
+});

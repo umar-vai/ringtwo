@@ -162,16 +162,30 @@ export async function getProductAdmin(db: D1Database, id: string) {
   const [variants, images, cats] = await Promise.all([
     db
       .prepare(
-        `SELECT id, sku, ring_size AS ringSize, price_minor AS priceMinor, compare_at_minor AS compareAtMinor, stock,
+        `SELECT id, sku, ring_size AS ringSize, price_minor AS priceMinor, compare_at_minor AS compareAtMinor, stock, weight_mg AS weightMg,
                 EXISTS (SELECT 1 FROM order_lines l WHERE l.variant_id = variants.id) AS ordered
          FROM variants WHERE product_id = ? AND retired = 0 ORDER BY position`,
       )
       .bind(id)
-      .all<{ id: string; sku: string; ringSize: string | null; priceMinor: number; compareAtMinor: number | null; stock: number; ordered: number }>(),
+      .all<{ id: string; sku: string; ringSize: string | null; priceMinor: number; compareAtMinor: number | null; stock: number; weightMg: number | null; ordered: number }>(),
     db.prepare('SELECT id, r2_key AS key FROM product_images WHERE product_id = ? ORDER BY position').bind(id).all<{ id: string; key: string }>(),
     db.prepare('SELECT category_id AS id FROM product_categories WHERE product_id = ?').bind(id).all<{ id: string }>(),
   ]);
   return { ...product, variants: variants.results, images: images.results, categoryIds: cats.results.map((c) => c.id) };
+}
+
+/** "6.25" grams to 6250 mg. Empty is null (no weight); anything else invalid is NaN. */
+export function gramsToMg(value: unknown): number | null {
+  const text = String(value ?? '').trim();
+  if (text === '') return null;
+  if (!/^\d{1,4}(?:\.\d{1,3})?$/.test(text)) return NaN;
+  const mg = Math.round(Number(text) * 1000);
+  return mg > 0 ? mg : NaN;
+}
+
+/** 6250 mg to "6.25 g". */
+export function formatWeight(mg: number | null | undefined): string {
+  return mg ? `${Number((mg / 1000).toFixed(3))} g` : '';
 }
 
 export function slugify(text: string): string {
@@ -376,7 +390,7 @@ export const summary = (db: D1Database, productId: string) =>
     )
     .bind(productId);
 
-export type VariantEdit = { id: string; priceMinor: number; compareAtMinor: number | null; stock: number };
+export type VariantEdit = { id: string; priceMinor: number; compareAtMinor: number | null; stock: number; weightMg?: number | null };
 
 /**
  * Saves product fields and every size row in one batch. Stock is written as
@@ -405,8 +419,8 @@ export async function saveProduct(
   for (const v of variants) {
     stmts.push(
       db
-        .prepare('UPDATE variants SET price_minor = ?, compare_at_minor = ? WHERE id = ? AND product_id = ?')
-        .bind(v.priceMinor, v.compareAtMinor, v.id, p.id),
+        .prepare('UPDATE variants SET price_minor = ?, compare_at_minor = ?, weight_mg = ? WHERE id = ? AND product_id = ?')
+        .bind(v.priceMinor, v.compareAtMinor, v.weightMg ?? null, v.id, p.id),
     );
     const delta = v.stock - v.stockShown;
     if (delta !== 0) {

@@ -15,6 +15,7 @@ import {
   moveImage,
   saveProduct,
   slugify,
+  gramsToMg,
 } from '../../../server/admin';
 
 const id = Astro.params.id ?? '';
@@ -50,17 +51,18 @@ if (Astro.request.method === 'POST') {
       compareAtMinor: toMinor(form.get(`compare_${v.id}`)),
       stock: bulkStock !== '' ? Number(bulkStock) : Number(form.get(`stock_${v.id}`)),
       stockShown: Number(form.get(`shown_${v.id}`)),
+      weightMg: gramsToMg(form.get(`weight_${v.id}`)),
     }));
     const bad = edits.find(
       (e) =>
         e.priceMinor === null || Number.isNaN(e.priceMinor) || Number.isNaN(e.compareAtMinor) ||
-        !Number.isInteger(e.stock) || e.stock < 0 || e.stock > 999 || !Number.isInteger(e.stockShown),
+        !Number.isInteger(e.stock) || e.stock < 0 || e.stock > 999 || !Number.isInteger(e.stockShown) || Number.isNaN(e.weightMg),
     );
     const slugTaken = slug && slug !== current.slug && (await env.DB.prepare('SELECT 1 FROM products WHERE slug = ?').bind(slug).first());
     if (!title || !['draft', 'active', 'archived'].includes(status)) error = 'Title and status are required.';
     else if (!slug) error = 'The link (slug) cannot be empty.';
     else if (slugTaken) error = 'Another product already uses that link (slug).';
-    else if (bad) error = 'Check prices (numbers in Taka) and stock (whole numbers, 0 or more).';
+    else if (bad) error = 'Check prices (numbers in Taka), stock (whole numbers, 0 or more) and weight (grams, like 6.25).';
     else if (status === 'active' && current.variants.length === 0) error = 'Add at least one size before making the product active.';
     else {
       try {
@@ -181,7 +183,7 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
         <>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Size</th><th>Price (Tk)</th><th>Was (Tk, for sale)</th><th>Stock</th><th></th></tr></thead>
+              <thead><tr><th>Size</th><th>Price (Tk)</th><th>Was (Tk, for sale)</th><th>Stock</th><th>Weight (g)</th><th></th></tr></thead>
               <tbody>
                 {product.variants.map((v) => (
                   <tr>
@@ -192,6 +194,7 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
                       <input name={`stock_${v.id}`} value={v.stock} type="number" min="0" max="999" required />
                       <input type="hidden" name={`shown_${v.id}`} value={v.stock} />
                     </td>
+                    <td><input name={`weight_${v.id}`} value={v.weightMg ? String(v.weightMg / 1000) : ''} inputmode="decimal" size="5" placeholder="6.25" /></td>
                     <td>
                       <button
                         class="link link--danger"
