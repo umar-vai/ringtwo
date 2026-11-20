@@ -141,24 +141,35 @@ async function findByKey(db: D1Database, key: string) {
  *  - order_requests.key is the primary key, so a double submit cannot
  *    create a second order.
  */
+/** An item sold in the shop that is not listed on the website. Staff type it in. */
+export type ManualLine = { title: string; size: string | null; quantity: number; unitPriceMinor: number };
+const MAX_MANUAL_UNIT_MINOR = 100_000_000; // Tk 1,000,000
+
 export async function createOrder(
   db: D1Database,
   secrets: OrderSecrets,
   req: CheckoutRequest,
   idempotencyKey: string,
-  opts: { source?: OrderSource; actor?: string; customerId?: string; confirmImmediately?: boolean; origin?: 'phone' | 'walk_in'; saleTotalMinor?: number } = {},
+  opts: { source?: OrderSource; actor?: string; customerId?: string; confirmImmediately?: boolean; origin?: 'phone' | 'walk_in'; saleTotalMinor?: number; manualLines?: ManualLine[] } = {},
 ): Promise<CreateOrderResult> {
   const source = opts.source ?? 'website';
   const actor = opts.actor ?? 'checkout';
+  const manual = opts.manualLines ?? [];
+  if (manual.length + req.lines.length < 1 || manual.length + req.lines.length > 20 ||
+      manual.some((m) => !m.title || m.title.length > 200 || (m.size !== null && m.size.length > 60) ||
+        !Number.isSafeInteger(m.quantity) || m.quantity < 1 || m.quantity > 20 ||
+        !Number.isSafeInteger(m.unitPriceMinor) || m.unitPriceMinor < 1 || m.unitPriceMinor > MAX_MANUAL_UNIT_MINOR)) {
+    throw new Error('invalid_manual_order');
+  }
   if (!isIdempotencyKey(idempotencyKey)) throw new Error('invalid_idempotency_key');
   if (!['website', 'whatsapp', 'messenger', 'direct'].includes(source) ||
-      ((opts.confirmImmediately || opts.origin || opts.saleTotalMinor !== undefined) &&
+      ((opts.confirmImmediately || opts.origin || opts.saleTotalMinor !== undefined || manual.length > 0) &&
         (source === 'website' || actor === 'checkout')) ||
       (opts.origin && source !== 'direct')) throw new Error('invalid_manual_order');
   // Preserve website idempotency compatibility across releases. Staff-only
   // receipt modes include their options in the immutable replay fingerprint.
   const requestHash = await sha256Hex(JSON.stringify(source === 'website' ? req :
-    [req, source, Boolean(opts.confirmImmediately), opts.origin ?? null, opts.saleTotalMinor ?? null]));
+    [req, source, Boolean(opts.confirmImmediately), opts.origin ?? null, opts.saleTotalMinor ?? null, ...(manual.length ? [manual] : [])]));
 
   const replay = async (): Promise<CreateOrderResult | null> => {
     const existing = await findByKey(db, idempotencyKey);
@@ -182,12 +193,24 @@ export async function createOrder(
       .first<{ n: number }>();
     if ((open?.n ?? 0) >= MAX_OPEN_ORDERS_PER_PHONE) return { status: 'too_many' };
   }
-  const priced = await quoteForCheckout(db, req, zone, phoneHash);
-  if (!priced.shipping) return { status: 'shipping_unavailable' };
-  if (!priced.ok) return { status: 'unavailable', problems: priced.problems };
-  if ('couponProblem' in priced && priced.couponProblem) return { status: 'coupon', reason: priced.couponProblem };
-  let quote: Quote = priced.quote;
-  const coupon = 'coupon' in priced ? priced.coupon : undefined;
+  let quote: Quote;
+  let coupon: Coupon | undefined;
+  if (req.lines.length === 0) {
+    // Only manual items: no stock, no coupon, just delivery on top.
+    const fee = await shippingFee(db, zone);
+    if (fee === null) return { status: 'shipping_unavailable' };
+    quote = { lines: [], subtotalMinor: 0, shippingMinor: fee, discountMinor: 0, totalMinor: fee };
+  } else {
+    const priced = await quoteForCheckout(db, req, zone, phoneHash);
+    if (!priced.shipping) return { status: 'shipping_unavailable' };
+    if (!priced.ok) return { status: 'unavailable', problems: priced.problems };
+    if ('couponProblem' in priced && priced.couponProblem) return { status: 'coupon', reason: priced.couponProblem };
+    quote = priced.quote;
+    coupon = 'coupon' in priced ? priced.coupon : undefined;
+  }
+  const manualSubtotal = manual.reduce((sum, m) => sum + m.quantity * m.unitPriceMinor, 0);
+  if (!Number.isSafeInteger(manualSubtotal)) throw new Error('invalid_manual_order');
+  quote = { ...quote, subtotalMinor: quote.subtotalMinor + manualSubtotal, totalMinor: quote.totalMinor + manualSubtotal };
   if (opts.saleTotalMinor !== undefined) {
     const max = quote.subtotalMinor + quote.shippingMinor;
     if (!Number.isSafeInteger(opts.saleTotalMinor) || opts.saleTotalMinor < 0 || opts.saleTotalMinor > max || coupon) {
@@ -246,6 +269,17 @@ export async function createOrder(
     );
   });
 
+  manual.forEach((m, i) => {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO order_manual_lines (order_id, line_no, title, ring_size, quantity, unit_price_minor, line_total_minor)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(orderId, quote.lines.length + i + 1, m.title, m.size, m.quantity, m.unitPriceMinor, m.quantity * m.unitPriceMinor),
+    );
+  });
+
   stmts.push(
     db
       .prepare(
@@ -253,8 +287,8 @@ export async function createOrder(
          VALUES (?, ?, NULL, 'pending', ?, ?)`,
       )
       .bind(crypto.randomUUID(), orderId, actor, now),
-    refreshInStock(db, quote.lines.map((l) => l.variantId)),
   );
+  if (quote.lines.length) stmts.push(refreshInStock(db, quote.lines.map((l) => l.variantId)));
 
   // An offline sale confirmed at entry is exactly one D1 batch: one set of
   // stock movements, one status transition, and the invoice SQL trigger.

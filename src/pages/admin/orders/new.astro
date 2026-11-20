@@ -5,7 +5,7 @@ import { DISTRICTS } from '../../../domain/bd';
 import { parseCheckout } from '../../../domain/checkout';
 import { formatBdt } from '../../../domain/money';
 import { imgUrl } from '../../../lib/img';
-import { createOrder, type OrderSource } from '../../../server/orders';
+import { createOrder, type ManualLine, type OrderSource } from '../../../server/orders';
 import { sendOrderEmail, type MailEnv } from '../../../server/mail';
 import { parseTakaToMinor } from '../../../server/receipts';
 
@@ -16,6 +16,8 @@ const receiptMode = Astro.url.searchParams.get('receipt') === '1';
 let error = '';
 let fields: Record<string, string> = {};
 let picked = new Map<string, number>();
+// Items sold in the shop that are not on the website (receipt mode only).
+let manualRows: { title: string; size: string; qty: string; price: string }[] = [];
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -25,6 +27,29 @@ if (Astro.request.method === 'POST') {
     .map(String)
     .map((variantId) => ({ variantId, quantity: Number(form.get(`qty_${variantId}`) || 1) }));
   picked = new Map(lines.map((l) => [l.variantId, l.quantity]));
+  const mTitle = form.getAll('manual_title').map(String);
+  const mSize = form.getAll('manual_size').map(String);
+  const mQty = form.getAll('manual_qty').map(String);
+  const mPrice = form.getAll('manual_price').map(String);
+  manualRows = mTitle.map((t, i) => ({ title: t, size: mSize[i] ?? '', qty: mQty[i] ?? '1', price: mPrice[i] ?? '' }))
+    .filter((r) => r.title.trim() || r.price.trim());
+  const manualLines: ManualLine[] = [];
+  let manualError = '';
+  if (receiptMode) {
+    for (const r of manualRows) {
+      const title = r.title.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim();
+      const size = r.size.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim();
+      const unit = parseTakaToMinor(r.price.trim());
+      const quantity = Number(r.qty);
+      if (!title || title.length > 200 || size.length > 60 || unit === null || unit > 100_000_000 ||
+          !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 20) {
+        manualError = 'Check the manual items: each needs a name, a price in taka and a quantity from 1 to 20.';
+        break;
+      }
+      manualLines.push({ title, size: size || null, quantity, unitPriceMinor: unit });
+    }
+  }
+  if (lines.length + manualLines.length > 20) manualError = 'At most 20 items in one sale.';
   const parsed = parseCheckout({
     customer: {
       name: form.get('name'),
@@ -35,7 +60,7 @@ if (Astro.request.method === 'POST') {
       email: form.get('email') ?? '',
     },
     lines,
-  });
+  }, { allowNoLines: receiptMode && manualLines.length > 0 });
   const selected = String(form.get('source') ?? 'phone');
   const channel = SOURCES.includes(selected as (typeof SOURCES)[number]) ? selected : 'phone';
   const source: OrderSource = channel === 'phone' || channel === 'walk_in' ? 'direct' : channel as OrderSource;
@@ -44,10 +69,11 @@ if (Astro.request.method === 'POST') {
   const totalRaw = String(form.get('saleTotal') ?? '').trim();
   const saleTotalMinor = totalRaw ? parseTakaToMinor(totalRaw) : undefined;
   if (!parsed.ok) error = Object.values(parsed.errors).join(' · ');
+  else if (manualError) error = manualError;
   else if (saleTotalMinor === null) error = 'Enter a valid sale total in taka.';
   else {
     const result = await createOrder(env.DB, env, parsed.value, String(form.get('key')), {
-      source, actor: Astro.locals.staff!, origin, confirmImmediately: confirmed, saleTotalMinor,
+      source, actor: Astro.locals.staff!, origin, confirmImmediately: confirmed, saleTotalMinor, manualLines,
     });
     if (result.status === 'created' || result.status === 'replayed') {
       const mail = result.status === 'created' ? await sendOrderEmail(env as MailEnv, env.DB, result.orderId, confirmed ? 'confirmed' : 'placed') : 'off';
@@ -144,6 +170,34 @@ const key = fields.key || crypto.randomUUID().replace(/-/g, '');
       <p class="picker__sel" id="picker-sel" aria-live="polite">No items selected yet.</p>
     </section>
 
+    {receiptMode && (
+      <section class="manual" id="manual">
+        <h2 class="label">Item not listed on the website (optional)</h2>
+        <p class="muted">For offline items that are not in the catalogue. Type the name or details and the price. These items do not use website stock.</p>
+        <div id="manual-rows">
+          {manualRows.map((r) => (
+            <div class="manual__row">
+              <input name="manual_title" value={r.title} placeholder="Item name or details" maxlength="200" aria-label="Item name or details" />
+              <input name="manual_size" value={r.size} placeholder="Size (optional)" maxlength="60" aria-label="Size" />
+              <input name="manual_qty" type="number" min="1" max="20" value={r.qty} aria-label="Quantity" />
+              <input name="manual_price" value={r.price} inputmode="decimal" placeholder="Price each (Tk)" aria-label="Price each in taka" />
+              <button type="button" class="manual__x" aria-label="Remove item">×</button>
+            </div>
+          ))}
+        </div>
+        <button type="button" class="button button--ghost" id="manual-add">+ Add item not on website</button>
+        <template id="manual-tpl">
+          <div class="manual__row">
+            <input name="manual_title" placeholder="Item name or details" maxlength="200" aria-label="Item name or details" />
+            <input name="manual_size" placeholder="Size (optional)" maxlength="60" aria-label="Size" />
+            <input name="manual_qty" type="number" min="1" max="20" value="1" aria-label="Quantity" />
+            <input name="manual_price" inputmode="decimal" placeholder="Price each (Tk)" aria-label="Price each in taka" />
+            <button type="button" class="manual__x" aria-label="Remove item">×</button>
+          </div>
+        </template>
+      </section>
+    )}
+
     <section class="customer">
       <h2 class="label">Customer</h2>
       <label>Channel
@@ -168,7 +222,7 @@ const key = fields.key || crypto.randomUUID().replace(/-/g, '');
       </label>
     </section>
     <p class="muted">The system verifies catalogue prices, delivery and every size's stock. Stock is deducted exactly once. {receiptMode ? 'This sale is confirmed immediately and receives a unique invoice; money is not marked as paid.' : 'The invoice is issued when this order is confirmed.'}</p>
-    <button class="button" type="submit" id="submit-sale" disabled={picked.size === 0}>{receiptMode ? 'Confirm sale & generate invoice' : 'Create order'}</button>
+    <button class="button" type="submit" id="submit-sale" disabled={picked.size === 0 && manualRows.length === 0}>{receiptMode ? 'Confirm sale & generate invoice' : 'Create order'}</button>
   </form>
   <script>
     const q = document.getElementById('picker-q') as HTMLInputElement | null;
@@ -203,8 +257,30 @@ const key = fields.key || crypto.randomUUID().replace(/-/g, '');
         s.classList.toggle('size--on', !!(s.querySelector('input[name="line"]') as HTMLInputElement | null)?.checked);
       });
       if (sel) sel.textContent = on.length ? `${on.length} size${on.length === 1 ? '' : 's'} selected.` : 'No items selected yet.';
-      if (submit) submit.disabled = on.length === 0;
+      if (submit) submit.disabled = on.length === 0 && manualCount() === 0;
     }
+    // A manual row counts once it has a name and a price.
+    function manualCount() {
+      return [...document.querySelectorAll<HTMLElement>('#manual-rows .manual__row')].filter((r) => {
+        const v = (n: string) => (r.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value ?? '').trim();
+        return v('manual_title') && v('manual_price');
+      }).length;
+    }
+    const manualRowsEl = document.getElementById('manual-rows');
+    document.getElementById('manual-add')?.addEventListener('click', () => {
+      const tpl = document.getElementById('manual-tpl') as HTMLTemplateElement | null;
+      if (tpl && manualRowsEl) {
+        manualRowsEl.appendChild(tpl.content.cloneNode(true));
+        manualRowsEl.querySelector<HTMLInputElement>('.manual__row:last-child input')?.focus();
+      }
+    });
+    manualRowsEl?.addEventListener('input', summary);
+    manualRowsEl?.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).classList.contains('manual__x')) {
+        (e.target as HTMLElement).closest('.manual__row')?.remove();
+        summary();
+      }
+    });
     q?.addEventListener('input', filter);
     // Enter in the filter box must not submit the whole sale form.
     q?.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
@@ -222,6 +298,16 @@ const key = fields.key || crypto.randomUUID().replace(/-/g, '');
 </Admin>
 
 <style>
+  .manual { display: grid; gap: var(--space-3); max-width: 48rem; }
+  .manual h2 { margin: 0; }
+  .manual p { margin: 0; }
+  #manual-rows { display: grid; gap: var(--space-2); }
+  .manual__row { display: grid; grid-template-columns: 2fr 1fr 4.5rem 1fr auto; gap: var(--space-2); align-items: center; }
+  .manual__x { min-height: 0; width: 2rem; height: 2rem; border: 0; border-radius: 50%; background: var(--color-surface-raised); cursor: pointer; }
+  @media (max-width: 40rem) {
+    .manual__row { grid-template-columns: 1fr 1fr; }
+    .manual__row input:first-child { grid-column: 1 / -1; }
+  }
   .order { display: grid; gap: var(--space-5); }
   .customer { display: grid; gap: var(--space-3); max-width: 32rem; }
   .customer label { display: grid; gap: var(--space-1); font-weight: 600; }

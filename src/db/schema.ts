@@ -207,6 +207,28 @@ export const orderLines = sqliteTable(
   ],
 );
 
+// Items sold offline that are not listed on the website. Typed by staff, no
+// stock. See 0015_manual_sale_lines.sql.
+export const orderManualLines = sqliteTable(
+  'order_manual_lines',
+  {
+    orderId: text('order_id')
+      .notNull()
+      .references(() => orders.id),
+    lineNo: integer('line_no').notNull(),
+    title: text('title').notNull(),
+    ringSize: text('ring_size'),
+    quantity: integer('quantity').notNull(),
+    unitPriceMinor: integer('unit_price_minor').notNull(),
+    lineTotalMinor: integer('line_total_minor').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orderId, t.lineNo] }),
+    check('order_manual_lines_qty_check', sql`${t.quantity} BETWEEN 1 AND 20`),
+    check('order_manual_lines_total_check', sql`${t.lineTotalMinor} = ${t.quantity} * ${t.unitPriceMinor}`),
+  ],
+);
+
 // One row per checkout submission key. A retry with the same key and the same
 // request returns the existing order; a different request with that key is rejected.
 export const orderRequests = sqliteTable('order_requests', {

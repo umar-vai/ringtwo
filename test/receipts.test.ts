@@ -33,6 +33,9 @@ beforeEach(async () => {
     db.prepare('DELETE FROM order_events'),
     db.prepare('DELETE FROM order_requests'),
     db.prepare('DROP TRIGGER IF EXISTS order_lines_no_delete'),
+    db.prepare('DROP TRIGGER IF EXISTS order_manual_lines_no_delete'),
+    db.prepare('DELETE FROM order_manual_lines'),
+    db.prepare("CREATE TRIGGER order_manual_lines_no_delete BEFORE DELETE ON order_manual_lines BEGIN SELECT RAISE(ABORT,'order_lines_immutable'); END"),
     db.prepare('DELETE FROM order_lines'),
     db.prepare('DELETE FROM orders'),
     db.prepare('DELETE FROM variants'),
@@ -79,6 +82,34 @@ describe('confirmed-sale receipts', () => {
     const discount = await db.prepare('SELECT discount_minor AS d FROM orders WHERE id=?')
       .bind(a.status === 'created' ? a.orderId : '').first<{ d: number }>();
     expect(discount?.d).toBe(17100);
+  });
+
+  it('sells an item that is not on the website: no stock used, total from server, one invoice', async () => {
+    const opts = { source:'direct' as const, actor:'admin@shop.test', origin:'walk_in' as const, confirmImmediately:true,
+      manualLines:[{ title:'Old silver chain', size:null, quantity:2, unitPriceMinor:150000 }] };
+    const onlyManual = { customer, lines: [] };
+    const a = await createOrder(db, env, onlyManual, key(20), opts);
+    expect(a.status).toBe('created');
+    expect((await createOrder(db, env, onlyManual, key(20), opts)).status).toBe('replayed');
+    expect(await invoices()).toBe(1);
+    expect(await stock()).toBe(5);
+    const inv = (await listSalesInvoices(db,'offline'))[0]!;
+    expect(inv.totalMinor).toBe(300000 + 7000); // 2 x Tk 1500 plus Dhaka delivery (Tk 70)
+    const row = await db.prepare("SELECT title, quantity, line_total_minor AS t FROM all_order_lines WHERE order_id=?")
+      .bind(a.status === 'created' ? a.orderId : '').first<{ title: string; quantity: number; t: number }>();
+    expect(row).toMatchObject({ title:'Old silver chain', quantity:2, t:300000 });
+  });
+
+  it('mixes a listed ring with a manual item and rejects manual items on website orders', async () => {
+    const opts = { source:'direct' as const, actor:'admin@shop.test', origin:'phone' as const, confirmImmediately:true,
+      manualLines:[{ title:'Custom pendant', size:'M', quantity:1, unitPriceMinor:50000 }] };
+    const a = await createOrder(db, env, request(), key(21), opts);
+    expect(a.status).toBe('created');
+    expect(await stock()).toBe(4);
+    expect((await listSalesInvoices(db,'offline'))[0]!.totalMinor).toBe(300000 + 50000 + 7000);
+    await expect(createOrder(db, env, request(), key(22), { manualLines: opts.manualLines })).rejects.toThrow('invalid_manual_order');
+    await expect(createOrder(db, env, request(), key(23), { ...opts, manualLines:[{ title:'x', size:null, quantity:1, unitPriceMinor:0 }] }))
+      .rejects.toThrow('invalid_manual_order');
   });
 
   it('walk-in and WhatsApp invoices share one sequence without reuse', async () => {
