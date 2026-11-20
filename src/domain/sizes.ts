@@ -17,8 +17,25 @@ export const US_CHART = [
   { us: 13, circumferenceMm: 69.7, diameterMm: 22.2 },
 ] as const;
 
-/** A size the shop sells today: a whole US size 7 to 13, or Free Size. */
-export const isShopSize = (label: string) => (US_SIZES as readonly string[]).includes(label) || label === FREE_SIZE;
+/** Smaller US sizes (0 to 6) that staff can add to a ring. */
+export const SMALL_US_SIZES = ['US 0', 'US 1', 'US 2', 'US 3', 'US 4', 'US 5', 'US 6'] as const;
+
+/** Every size staff can tick when adding sizes, smallest first, Free Size last. */
+export const ADD_SIZE_CHOICES = [...SMALL_US_SIZES, ...US_SIZES, FREE_SIZE] as const;
+
+/**
+ * Turns what staff typed ("5.5", "us 14", "US 3") into a size label ("US 5.5"),
+ * or null when it is not a US size from 0 to 20 in whole or half steps.
+ */
+export function normalizeUsSize(input: string): string | null {
+  const m = /^(?:us\s*)?(\d{1,2}(?:\.5)?)$/i.exec(input.trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 0 && n <= 20 ? `US ${n}` : null;
+}
+
+/** A size the shop sells: a US size (0 to 20, whole or half) or Free Size. */
+export const isShopSize = (label: string) => label === FREE_SIZE || normalizeUsSize(label) === label;
 
 /** An old Turkish size such as "22". */
 export const isTurkishSize = (label: string | null) => label !== null && /^\d{2}$/.test(label);

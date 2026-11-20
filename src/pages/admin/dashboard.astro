@@ -12,7 +12,7 @@ import StatusPill from '../../components/admin/StatusPill.astro';
 import Icon from '../../components/Icon.astro';
 import { formatBdt } from '../../domain/money';
 import { DISTRICTS } from '../../domain/bd';
-import { FREE_SIZE, US_SIZES } from '../../domain/sizes';
+import { FREE_SIZE, sizeRank, US_SIZES } from '../../domain/sizes';
 import { imgUrl } from '../../lib/img';
 import { listOrders } from '../../server/admin';
 import { dashboard, growth, lowStock, rangeForDays } from '../../server/dashboard';
@@ -118,7 +118,12 @@ const statusSlices = STATUS_ORDER.map((st) => ({
   href: `/admin/orders?status=${st}`,
 }));
 
-const shopSizes = [...US_SIZES, FREE_SIZE];
+// The usual sizes, plus any other size (like US 5) that has stock or sales.
+const usual: string[] = [...US_SIZES, FREE_SIZE];
+const extra = [...d.sizes.filter((x) => x.qty > 0), ...d.sizeStock.filter((x) => x.stock > 0)]
+  .map((x) => x.size)
+  .filter((size): size is string => Boolean(size) && !usual.includes(size!) && (size!.startsWith('US ')));
+const shopSizes = [...new Set([...usual, ...extra])].sort((a, b) => sizeRank(a) - sizeRank(b));
 const sizeRows = shopSizes.map((size) => ({
   size,
   sold: d.sizes.find((x) => x.size === size)?.qty ?? 0,

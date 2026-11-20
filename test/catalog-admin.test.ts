@@ -1,6 +1,7 @@
+import { normalizeUsSize } from '../src/domain/sizes';
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addImage, addSizes, createProduct, deleteImage, deleteProduct, deleteSize, isSizeLabel, listProductsAdmin, moveImage, retireEmptyOldSizes } from '../src/server/admin';
+import { addImage, addSizes, createProduct, deleteImage, deleteProduct, deleteSize, isSizeLabel, listProductsAdmin, reorderImages, reorderCategories, retireEmptyOldSizes } from '../src/server/admin';
 import { createOrder } from '../src/server/orders';
 
 const db = env.DB;
@@ -28,9 +29,23 @@ describe('product management', () => {
     expect(p).toEqual({ mn: 450000, mx: 500000 });
   });
 
-  it('accepts whole US sizes 7 to 13 and Free Size only', () => {
-    for (const ok of ['US 7', 'US 10', 'US 13', 'Free Size', 'One size']) expect(isSizeLabel(ok)).toBe(true);
-    for (const bad of ['', '7', '22', 'US 10.5', 'US 6', 'US 14', 'size 20', '<b>', 'US']) expect(isSizeLabel(bad)).toBe(false);
+  it('accepts US sizes 0 to 20 (whole or half), Free Size and One size only', () => {
+    for (const ok of ['US 0', 'US 3', 'US 6', 'US 7', 'US 10', 'US 13', 'US 5.5', 'US 14', 'Free Size', 'One size']) expect(isSizeLabel(ok)).toBe(true);
+    for (const bad of ['', '7', '22', 'US 10.3', 'US 21', 'US -1', 'US 05', 'size 20', '<b>', 'US']) expect(isSizeLabel(bad)).toBe(false);
+  });
+
+  it('turns typed sizes into labels', () => {
+    expect(['5', 'us 5.5', 'US4', ' 14 ', '0'].map(normalizeUsSize)).toEqual(['US 5', 'US 5.5', 'US 4', 'US 14', 'US 0']);
+    expect(['', 'abc', '5.3', '21', '-1', '5,5'].map(normalizeUsSize)).toEqual([null, null, null, null, null, null]);
+  });
+
+  it('keeps the order staff drag categories into, and ignores unknown ids', async () => {
+    const order = async () => (await db.prepare('SELECT id FROM categories ORDER BY position').all<{ id: string }>()).results.map((r) => r.id);
+    const before = await order();
+    if (before.length < 2) return;
+    const flipped = [...before].reverse();
+    await reorderCategories(db, [...flipped, 'nope']);
+    expect(await order()).toEqual(flipped);
   });
 
   it('deletes an unordered size and retires an ordered one, keeping the order', async () => {
@@ -112,7 +127,7 @@ describe('product management', () => {
     const ids = async () =>
       (await db.prepare('SELECT id, r2_key AS k FROM product_images WHERE product_id = ? ORDER BY position').bind(pid).all<{ id: string; k: string }>()).results;
     const before = await ids();
-    await moveImage(db, pid, before[1]!.id, -1);
+    await reorderImages(db, pid, [before[1]!.id, before[0]!.id]);
     expect((await ids()).map((r) => r.k)).toEqual([`products/${pid}-b`, `products/${pid}-a`]);
     expect(await deleteImage(db, pid, before[0]!.id)).toBe(`products/${pid}-a`);
     expect((await ids()).length).toBe(1);
