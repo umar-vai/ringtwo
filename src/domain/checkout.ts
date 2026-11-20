@@ -31,7 +31,7 @@ function cleanText(value: unknown, max: number): string | null {
  * Validates a COD checkout form. Error messages are in Bangla because they
  * are shown to shoppers as they are. Prices are never part of the request.
  */
-export function parseCheckout(input: unknown): { ok: true; value: CheckoutRequest } | { ok: false; errors: FieldErrors } {
+export function parseCheckout(input: unknown, opts: { allowNoLines?: boolean } = {}): { ok: true; value: CheckoutRequest } | { ok: false; errors: FieldErrors } {
   const body = (input ?? {}) as Record<string, unknown>;
   const c = (body.customer ?? {}) as Record<string, unknown>;
   const errors: FieldErrors = {};
@@ -59,7 +59,7 @@ export function parseCheckout(input: unknown): { ok: true; value: CheckoutReques
 
   let lines: CartLine[] = [];
   try {
-    lines = parseCartLines(body.lines);
+    lines = opts.allowNoLines && Array.isArray(body.lines) && body.lines.length === 0 ? [] : parseCartLines(body.lines);
   } catch {
     errors.lines = 'কার্টে কোনো সমস্যা হয়েছে, আবার চেষ্টা করুন';
   }
