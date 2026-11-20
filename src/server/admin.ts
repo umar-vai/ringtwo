@@ -2,6 +2,9 @@ import { openCustomer } from '../domain/crypto';
 import { DISTRICTS, type DistrictCode } from '../domain/bd';
 import type { OrderStatus } from '../domain/order';
 import { isShopSize } from '../domain/sizes';
+import { applyOrder } from '../lib/order';
+
+export { parseIds } from '../lib/order';
 
 // Admin reads and writes. Every stock change writes a stock_movements row
 // with the staff email, so there is always a record of who changed what.
@@ -210,7 +213,7 @@ export async function createProduct(db: D1Database, title: string, description: 
   return id;
 }
 
-/** A size that can be added to a product today: US 7 to 13, Free Size or One size. */
+/** A size that can be added to a product: a US size (0 to 20, whole or half), Free Size or One size. */
 export function isSizeLabel(value: string): boolean {
   return isShopSize(value) || value === 'One size';
 }
@@ -354,15 +357,11 @@ export async function addImage(db: D1Database, productId: string, key: string, w
     .run();
 }
 
-/** Moves a photo one place earlier or later. Position 0 is the main photo. */
-export async function moveImage(db: D1Database, productId: string, imageId: string, dir: -1 | 1) {
+/** Saves a new photo order after a drag and drop. Position 0 is the main photo. */
+export async function reorderImages(db: D1Database, productId: string, wanted: string[]) {
   const { results } = await db.prepare('SELECT id FROM product_images WHERE product_id = ? ORDER BY position').bind(productId).all<{ id: string }>();
-  const ids = results.map((r) => r.id);
-  const i = ids.indexOf(imageId);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= ids.length) return;
-  [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  await db.batch(ids.map((id, pos) => db.prepare('UPDATE product_images SET position = ? WHERE id = ?').bind(pos, id)));
+  const ids = applyOrder(results.map((r) => r.id), wanted);
+  await db.batch(ids.map((id, pos) => db.prepare('UPDATE product_images SET position = ? WHERE id = ? AND product_id = ?').bind(pos, id, productId)));
 }
 
 /** Removes a photo from the product; returns its R2 key base so the files can be deleted. */
@@ -460,6 +459,13 @@ export async function listCategoriesAdmin(db: D1Database) {
   ).results;
 }
 
+/** Saves a new category order after a drag and drop (positions 10, 20, 30 ...). */
+export async function reorderCategories(db: D1Database, wanted: string[]) {
+  const { results } = await db.prepare('SELECT id FROM categories ORDER BY kind DESC, position').all<{ id: string }>();
+  const ids = applyOrder(results.map((r) => r.id), wanted);
+  await db.batch(ids.map((id, i) => db.prepare('UPDATE categories SET position = ? WHERE id = ?').bind((i + 1) * 10, id)));
+}
+
 export async function saveCategory(
   db: D1Database,
   c: { id?: string; slug: string; name: string; kind: 'stone' | 'collection'; description: string; position: number },
@@ -471,8 +477,8 @@ export async function saveCategory(
       .run();
   } else {
     await db
-      .prepare('INSERT INTO categories (id, slug, name, kind, description, position) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(`cat-${c.slug}`, c.slug, c.name, c.kind, c.description || null, c.position)
+      .prepare('INSERT INTO categories (id, slug, name, kind, description, position) VALUES (?, ?, ?, ?, ?, COALESCE((SELECT MAX(position) + 10 FROM categories), 10))')
+      .bind(`cat-${c.slug}`, c.slug, c.name, c.kind, c.description || null)
       .run();
   }
 }

@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import { imgUrl } from '../../../lib/img';
 import { IMAGE_WIDTHS } from '../../../lib/img';
-import { FREE_SIZE, isTurkishSize, US_SIZES } from '../../../domain/sizes';
+import { ADD_SIZE_CHOICES, isTurkishSize, normalizeUsSize } from '../../../domain/sizes';
 import {
   addSizes,
   deleteImage,
@@ -12,7 +12,8 @@ import {
   getProductAdmin,
   isSizeLabel,
   listCategoriesAdmin,
-  moveImage,
+  parseIds,
+  reorderImages,
   saveProduct,
   slugify,
   gramsToMg,
@@ -30,7 +31,6 @@ const toMinor = (v: FormDataEntryValue | null): number | null => {
   return Math.round(Number(s) * 100);
 };
 
-const STANDARD_SIZES = [...US_SIZES, FREE_SIZE];
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -79,9 +79,14 @@ if (Astro.request.method === 'POST') {
     }
   } else if (action === 'add-sizes') {
     const sizes = form.getAll('size').map(String);
+    // "Other sizes": typed by staff, like "5.5, 14".
+    const typed = String(form.get('other') ?? '').split(/[,\s]+/).filter(Boolean);
+    const typedSizes = typed.map(normalizeUsSize);
+    sizes.push(...typedSizes.filter((s): s is string => s !== null));
     const price = toMinor(form.get('price'));
-    if (!sizes.length) error = 'Tick at least one size to add.';
-    else if (sizes.some((s) => !isSizeLabel(s))) error = 'Sizes are US 7 to US 13 or Free Size.';
+    if (typedSizes.includes(null)) error = `"${typed[typedSizes.indexOf(null)]}" is not a size. Type a US size from 0 to 20, like 5 or 5.5.`;
+    else if (!sizes.length) error = 'Tick at least one size, or type one in "Other sizes".';
+    else if (sizes.some((s) => !isSizeLabel(s))) error = 'Sizes are US sizes (0 to 20) or Free Size.';
     else if (price === null || Number.isNaN(price)) error = 'Enter a price for the new sizes.';
     else {
       await addSizes(env.DB, id, sizes, price);
@@ -101,9 +106,9 @@ if (Astro.request.method === 'POST') {
       }
       return Astro.redirect(`/admin/products?archived=${encodeURIComponent(current.title)}`, 303);
     }
-  } else if (action === 'image-up' || action === 'image-down') {
-    await moveImage(env.DB, id, String(form.get('image')), action === 'image-up' ? -1 : 1);
-    return back();
+  } else if (action === 'reorder') {
+    await reorderImages(env.DB, id, parseIds(form.get('ids')));
+    return new Response(null, { status: 204 });
   } else if (action === 'image-delete') {
     const unused = await deleteImage(env.DB, id, String(form.get('image')));
     if (unused) await env.MEDIA.delete(IMAGE_WIDTHS.map((w) => `${unused}-${w}.webp`));
@@ -127,17 +132,16 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
 
   <section class="card">
     <h2 class="label">Photos</h2>
-    <ul class="photos">
+    {product.images.length > 1 && <p class="muted">Drag a photo to change its place. The first photo is the main one.</p>}
+    <ul class="photos" data-sortable>
       {
-        product.images.map((img, i) => (
-          <li>
-            <img src={imgUrl(img.key, 400)} alt="" width="120" height="150" loading="lazy" />
-            {i === 0 && <span class="pill">Main</span>}
+        product.images.map((img) => (
+          <li data-id={img.id}>
+            <img data-drag-handle src={imgUrl(img.key, 400)} alt="" width="120" height="150" loading="lazy" />
+            <span class="pill" data-main>Main</span>
             <form method="post" class="photo-actions">
               <input type="hidden" name="image" value={img.id} />
-              <button name="action" value="image-up" disabled={i === 0} aria-label="Move earlier">←</button>
-              <button name="action" value="image-down" disabled={i === product.images.length - 1} aria-label="Move later">→</button>
-              <button name="action" value="image-delete" data-confirm="Remove this photo?" aria-label="Remove photo">✕</button>
+              <button name="action" value="image-delete" data-confirm="Remove this photo?" aria-label="Remove photo">✕ Remove</button>
             </form>
           </li>
         ))
@@ -244,7 +248,7 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
     <h2 class="label">Add sizes</h2>
     <div class="size-picks">
       {
-        STANDARD_SIZES.map((s) => (
+        ADD_SIZE_CHOICES.map((s) => (
           <label class="chip">
             <input type="checkbox" name="size" value={s} disabled={haveSizes.has(s)} />
             <span>{s.replace('Free Size', 'Free').replace('US ', 'US ')}</span>
@@ -252,11 +256,14 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
         ))
       }
     </div>
+    <label>Other sizes <span class="muted">for a size not above, like 5.5 or 14. Separate several with a comma.</span>
+      <input name="other" placeholder="5.5, 14" autocomplete="off" maxlength="60" />
+    </label>
     <div class="row">
       <label>Price for new sizes (Tk) <input name="price" value={firstPrice} inputmode="decimal" required size="7" /></label>
       <button class="button button--ghost" type="submit">Add sizes</button>
     </div>
-    <p class="muted">Rings are sold in US sizes 7 to 13. New sizes start with stock 0.</p>
+    <p class="muted">New sizes start with stock 0. Sizes you already have are greyed out.</p>
   </form>
 </Admin>
 
@@ -326,8 +333,9 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
     min-height: 2rem;
     border: 1px solid var(--color-line);
   }
-  .photo-actions button:disabled {
-    opacity: 0.3;
+  /* Only the first photo shows the "Main" tag, wherever it is dragged. */
+  .photos li:not(:first-child) [data-main] {
+    display: none;
   }
   .upload {
     display: inline-grid;

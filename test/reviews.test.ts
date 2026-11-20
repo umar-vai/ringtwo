@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { addGalleryItem, deleteGalleryItem, deleteReview, listGallery, listReviews, moveGalleryItem, saveReview, updateGalleryItem } from '../src/server/reviews';
+import { addGalleryItem, deleteGalleryItem, deleteReview, listGallery, listReviews, reorderGallery, saveReview, updateGalleryItem } from '../src/server/reviews';
 
 const db = env.DB;
 const base = { location: null, rating: 5, productId: null, imageKey: null, imageWidth: null, imageHeight: null, position: 0 };
@@ -33,7 +33,7 @@ describe('gallery', () => {
     let items = await listGallery(db);
     expect(items.map((g) => g.caption)).toEqual(['two', 'one']);
 
-    await moveGalleryItem(db, items[1]!.id, -1);
+    await reorderGallery(db, [items[1]!.id, items[0]!.id]);
     items = await listGallery(db);
     expect(items.map((g) => g.caption)).toEqual(['one', 'two']);
 

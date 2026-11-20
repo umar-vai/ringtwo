@@ -2,14 +2,18 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
 import { IMAGE_WIDTHS, imgUrl } from '../../lib/img';
-import { deleteGalleryItem, listGallery, moveGalleryItem, updateGalleryItem } from '../../server/reviews';
+import { deleteGalleryItem, listGallery, reorderGallery, updateGalleryItem } from '../../server/reviews';
+import { parseIds } from '../../server/admin';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const id = String(form.get('id') ?? '');
   const action = String(form.get('action'));
   if (action === 'save') await updateGalleryItem(env.DB, id, String(form.get('caption') ?? '').trim().slice(0, 160), form.get('published') === 'on');
-  if (action === 'up' || action === 'down') await moveGalleryItem(env.DB, id, action === 'up' ? -1 : 1);
+  if (action === 'reorder') {
+    await reorderGallery(env.DB, parseIds(form.get('ids')));
+    return new Response(null, { status: 204 });
+  }
   if (action === 'delete') {
     const key = await deleteGalleryItem(env.DB, id);
     if (key) await env.MEDIA.delete(IMAGE_WIDTHS.map((w) => `${key}-${w}.webp`));
@@ -31,19 +35,18 @@ const items = await listGallery(env.DB);
     <p class="muted" data-status>Pick one or more photos. They are resized in your browser before upload.</p>
   </gallery-upload>
 
-  <ul class="grid">
+  {items.length > 1 && <p class="muted">Drag a photo to change its place on the Reviews page.</p>}
+  <ul class="grid" data-sortable>
     {
-      items.map((g, i) => (
-        <li>
-          <img src={imgUrl(g.imageKey, 400)} alt="" width="200" height="250" loading="lazy" />
+      items.map((g) => (
+        <li data-id={g.id}>
+          <img data-drag-handle src={imgUrl(g.imageKey, 400)} alt="" width="200" height="250" loading="lazy" />
           <form method="post" class="item">
             <input type="hidden" name="id" value={g.id} />
             <input name="caption" value={g.caption} placeholder="Caption (optional)" maxlength="160" aria-label="Caption" />
             <label class="check"><input type="checkbox" name="published" checked={Boolean(g.published)} /> Show</label>
             <div class="actions">
               <button name="action" value="save" class="button button--ghost">Save</button>
-              <button name="action" value="up" disabled={i === 0} aria-label="Move earlier">←</button>
-              <button name="action" value="down" disabled={i === items.length - 1} aria-label="Move later">→</button>
               <button name="action" value="delete" data-confirm="Delete this photo?" aria-label="Delete">✕</button>
             </div>
           </form>

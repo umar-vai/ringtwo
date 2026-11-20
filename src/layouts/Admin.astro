@@ -81,6 +81,8 @@ storeUrl.hostname = storeUrl.hostname.replace(/^admin\./, '');
       </main>
     </div>
     <script>
+      import '../client/sortable';
+
       const side = document.getElementById('admin-side')!;
       const scrim = document.querySelector<HTMLElement>('.admin__scrim')!;
       const btn = document.querySelector<HTMLButtonElement>('[data-side-open]')!;
@@ -98,6 +100,41 @@ storeUrl.hostname = storeUrl.hostname.replace(/^admin\./, '');
 </html>
 
 <style is:global>
+  /* Drag and drop lists (see src/client/sortable.ts). */
+  [data-sortable] [data-drag-handle] {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  [data-sortable] img {
+    -webkit-user-drag: none;
+  }
+  [data-sortable] > .is-dragging {
+    position: relative;
+    z-index: 20;
+    cursor: grabbing;
+    opacity: 0.95;
+    background: var(--color-surface);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+    outline: 2px solid var(--color-focus);
+  }
+  [data-sortable].is-sorting {
+    cursor: grabbing;
+    user-select: none;
+  }
+  [data-sortable].is-saving {
+    opacity: 0.6;
+  }
+  .grip {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    color: var(--color-text-muted);
+    font-size: 1.1rem;
+    line-height: 1;
+    letter-spacing: -0.1em;
+  }
   .admin {
     font-size: var(--text-sm);
   }

@@ -2,13 +2,18 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
 import { IMAGE_WIDTHS, imgUrl } from '../../lib/img';
-import { deleteReview, listReviews, saveReview } from '../../server/reviews';
+import { deleteReview, listReviews, reorderReviews, saveReview } from '../../server/reviews';
+import { parseIds } from '../../server/admin';
 
 let error = '';
 const clean = (v: FormDataEntryValue | null, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  if (form.get('action') === 'reorder') {
+    await reorderReviews(env.DB, parseIds(form.get('ids')));
+    return new Response(null, { status: 204 });
+  }
   if (form.get('action') === 'delete') {
     const key = await deleteReview(env.DB, String(form.get('id')));
     if (key) await env.MEDIA.delete(IMAGE_WIDTHS.map((w) => `${key}-${w}.webp`));
@@ -89,7 +94,7 @@ const editing = reviews.find((r) => r.id === Astro.url.searchParams.get('edit'))
 
     <div class="row">
       <label class="check"><input type="checkbox" name="published" checked={editing ? Boolean(editing.published) : true} /> Published</label>
-      <label>Order <input name="position" type="number" value={editing?.position ?? 0} /> <span class="muted">lower shows first</span></label>
+      <input name="position" type="hidden" value={editing?.position ?? 0} />
     </div>
     <div class="row">
       <button class="button" type="submit">{editing ? 'Save review' : 'Add review'}</button>
@@ -97,14 +102,16 @@ const editing = reviews.find((r) => r.id === Astro.url.searchParams.get('edit'))
     </div>
   </form>
 
+  {reviews.length > 1 && <p class="muted">Drag a row by its dots to change the order reviews show on the site.</p>}
   <div class="table-wrap">
     <table>
-      <thead><tr><th></th><th>Customer</th><th>Review</th><th>Rating</th><th>Status</th><th></th></tr></thead>
-      <tbody>
+      <thead><tr><th></th><th></th><th>Customer</th><th>Review</th><th>Rating</th><th>Status</th><th></th></tr></thead>
+      <tbody data-sortable>
         {
           reviews.length ? (
             reviews.map((r) => (
-              <tr>
+              <tr data-id={r.id}>
+                <td><span class="grip" data-drag-handle title="Drag to change the order" aria-hidden="true">⋮⋮</span></td>
                 <td>{r.imageKey && <img src={imgUrl(r.imageKey, 400)} alt="" width="40" height="50" loading="lazy" class="thumb" />}</td>
                 <td>{r.name}{r.location && <span class="muted"> · {r.location}</span>}</td>
                 <td class="body">{r.body}</td>
@@ -121,7 +128,7 @@ const editing = reviews.find((r) => r.id === Astro.url.searchParams.get('edit'))
               </tr>
             ))
           ) : (
-            <tr><td colspan="6" class="muted">No reviews yet.</td></tr>
+            <tr><td colspan="7" class="muted">No reviews yet.</td></tr>
           )
         }
       </tbody>

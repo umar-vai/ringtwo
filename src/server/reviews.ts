@@ -1,6 +1,8 @@
 // Reviews and gallery photos, entered by staff from real customer messages
 // and photos. Only published items appear on the site.
 
+import { applyOrder } from '../lib/order';
+
 export type Review = {
   id: string;
   name: string;
@@ -106,14 +108,18 @@ export async function updateGalleryItem(db: D1Database, id: string, caption: str
   await db.prepare('UPDATE gallery_items SET caption = ?, published = ? WHERE id = ?').bind(caption, published ? 1 : 0, id).run();
 }
 
-/** Moves a gallery photo one place earlier or later. */
-export async function moveGalleryItem(db: D1Database, id: string, dir: -1 | 1) {
-  const ids = (await db.prepare('SELECT id FROM gallery_items ORDER BY position ASC, created_at DESC').all<{ id: string }>()).results.map((r) => r.id);
-  const i = ids.indexOf(id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= ids.length) return;
-  [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  await db.batch(ids.map((x, pos) => db.prepare('UPDATE gallery_items SET position = ? WHERE id = ?').bind(pos, x)));
+/** Saves a new gallery order after a drag and drop. */
+export async function reorderGallery(db: D1Database, wanted: string[]) {
+  const { results } = await db.prepare('SELECT id FROM gallery_items ORDER BY position ASC, created_at DESC').all<{ id: string }>();
+  const ids = applyOrder(results.map((r) => r.id), wanted);
+  await db.batch(ids.map((id, pos) => db.prepare('UPDATE gallery_items SET position = ? WHERE id = ?').bind(pos, id)));
+}
+
+/** Saves a new review order after a drag and drop. */
+export async function reorderReviews(db: D1Database, wanted: string[]) {
+  const { results } = await db.prepare('SELECT id FROM reviews ORDER BY position ASC, created_at DESC').all<{ id: string }>();
+  const ids = applyOrder(results.map((r) => r.id), wanted);
+  await db.batch(ids.map((id, pos) => db.prepare('UPDATE reviews SET position = ? WHERE id = ?').bind(pos, id)));
 }
 
 export async function deleteGalleryItem(db: D1Database, id: string) {
