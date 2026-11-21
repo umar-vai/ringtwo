@@ -15,7 +15,7 @@ import { DISTRICTS } from '../../domain/bd';
 import { FREE_SIZE, sizeRank, US_SIZES } from '../../domain/sizes';
 import { imgUrl } from '../../lib/img';
 import { listOrders } from '../../server/admin';
-import { dashboard, growth, lowStock, rangeForDays } from '../../server/dashboard';
+import { dashboard, growth, lowStock, monthBounds, rangeForDates, rangeForDays } from '../../server/dashboard';
 import { ringsLeftToSwitch } from '../../server/size-switch';
 
 const RANGES = [
@@ -25,11 +25,18 @@ const RANGES = [
   { days: 365, label: '1Y' },
   { days: 730, label: '2Y' },
 ] as const;
-const asked = Number(Astro.url.searchParams.get('days'));
-const days = RANGES.some((r) => r.days === asked) ? asked : 30;
-const [d, recent, low, toSwitch] = await Promise.all([dashboard(env.DB, days), listOrders(env.DB, '', 1), lowStock(env.DB, 7), ringsLeftToSwitch(env.DB)]);
+const query = Astro.url.searchParams;
+const asked = Number(query.get('days'));
+// A picked month or a from/to range wins over the quick buttons.
+const picked = monthBounds(query.get('month')) ?? { from: query.get('from'), to: query.get('to') };
+const custom = rangeForDates(picked.from, picked.to);
+const pickedMonth = monthBounds(query.get('month')) && custom ? query.get('month')! : '';
+const quickDays = RANGES.some((r) => r.days === asked) ? asked : 30;
+const [d, recent, low, toSwitch] = await Promise.all([dashboard(env.DB, custom ?? quickDays), listOrders(env.DB, '', 1), lowStock(env.DB, 7), ringsLeftToSwitch(env.DB)]);
+const days = d.days;
 const recentOrders = recent.orders.slice(0, 7);
-const receiptRange = rangeForDays(days).current;
+const receiptRange = d.range;
+const todayDay = rangeForDays(1).days[0]!;
 const receiptRows = await env.DB.prepare(
   `SELECT CASE WHEN i.source='website' THEN 'website' ELSE 'offline' END AS grp,
           COUNT(*) AS count, COALESCE(SUM(i.total_minor),0) AS amount
@@ -58,8 +65,14 @@ const now = new Date();
 const hour = Number(now.toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Dhaka' }));
 const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 const today = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka' });
-const period = RANGES.find((r) => r.days === days)!;
-const periodText = days === 365 ? 'the last 12 months' : days === 730 ? 'the last 2 years' : `the last ${days} days`;
+const fullDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const periodText = custom
+  ? pickedMonth
+    ? new Date(`${pickedMonth}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : custom.from === custom.to
+      ? fullDay(custom.from)
+      : `${fullDay(custom.from)} to ${fullDay(custom.to)}`
+  : days === 365 ? 'the last 12 months' : days === 730 ? 'the last 2 years' : `the last ${days} days`;
 
 const aov = d.now.booked ? d.now.revenue / d.now.booked : 0;
 const aovBefore = d.before.booked ? d.before.revenue / d.before.booked : 0;
@@ -204,8 +217,22 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
   <div class="period-bar">
     <h2>Performance <span class="muted">· {periodText}</span></h2>
     <nav class="seg" aria-label="Period">
-      {RANGES.map((r) => <a href={`?days=${r.days}`} aria-current={r.days === days ? 'true' : undefined}>{r.label}</a>)}
+      {RANGES.map((r) => <a href={`?days=${r.days}`} aria-current={!custom && r.days === days ? 'true' : undefined}>{r.label}</a>)}
     </nav>
+  </div>
+  <div class="pickers">
+    <form method="get" class="picker" data-auto-submit>
+      <label for="pick-month">Month</label>
+      <input id="pick-month" type="month" name="month" value={pickedMonth} max={todayDay.slice(0, 7)} required />
+    </form>
+    <form method="get" class="picker">
+      <label for="pick-from">From</label>
+      <input id="pick-from" type="date" name="from" value={custom && !pickedMonth ? custom.from : ''} max={todayDay} required />
+      <label for="pick-to">To</label>
+      <input id="pick-to" type="date" name="to" value={custom && !pickedMonth ? custom.to : ''} max={todayDay} required />
+      <button class="button button--ghost" type="submit">Show</button>
+    </form>
+    {custom && <a class="panel__link" href="/admin/dashboard">Clear</a>}
   </div>
 
   <section class="tiles" aria-label="Key numbers">
@@ -231,7 +258,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
       })
     }
   </section>
-  <p class="muted note">Arrows compare with the {period.days} days before. Sales (booked) leaves out cancelled and returned orders.</p>
+  <p class="muted note">Arrows compare with the {days} days before. Sales (booked) leaves out cancelled and returned orders.</p>
 
   <section class="panel chart-panel" data-chart-tabs>
     <div class="panel__head">
@@ -379,6 +406,11 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
 </Admin>
 
 <script>
+  document.querySelectorAll<HTMLFormElement>('[data-auto-submit]').forEach((f) => {
+    f.addEventListener('change', () => {
+      if (f.checkValidity()) f.submit();
+    });
+  });
   document.querySelectorAll<HTMLElement>('[data-chart-tabs]').forEach((box) => {
     const tabs = [...box.querySelectorAll<HTMLButtonElement>('[data-show]')];
     tabs.forEach((t) =>
@@ -563,6 +595,24 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
   .period-bar h2 .muted {
     font-size: var(--text-sm);
     font-weight: 400;
+  }
+
+  .pickers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    font-size: var(--text-sm);
+  }
+  .picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .picker label {
+    color: var(--silver-300);
+    font-weight: 600;
   }
 
   .grid3,

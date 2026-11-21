@@ -10,14 +10,65 @@ const BOOKED = "o.status NOT IN ('cancelled','returned')";
 export type Range = { from: string; to: string }; // ISO instants, to exclusive
 
 /** A range of whole Dhaka days ending today, and the same-length range before it. */
-export function rangeForDays(days: number, now = new Date()): { current: Range; previous: Range; days: string[] } {
-  const dhakaNow = new Date(now.getTime() + 6 * 3600_000);
-  const todayStartUtc = Date.UTC(dhakaNow.getUTCFullYear(), dhakaNow.getUTCMonth(), dhakaNow.getUTCDate()) - 6 * 3600_000;
-  const end = todayStartUtc + 86400_000;
-  const start = end - days * 86400_000;
-  const iso = (t: number) => new Date(t).toISOString();
-  const list = Array.from({ length: days }, (_, i) => new Date(start + 6 * 3600_000 + i * 86400_000).toISOString().slice(0, 10));
-  return { current: { from: iso(start), to: iso(end) }, previous: { from: iso(start - days * 86400_000), to: iso(start) }, days: list };
+export type Period = { current: Range; previous: Range; days: string[]; previousDays: string[] };
+
+const DAY = 86400_000;
+const SIX_HOURS = 6 * 3600_000;
+const iso = (t: number) => new Date(t).toISOString();
+const dayLabels = (start: number, count: number) =>
+  Array.from({ length: count }, (_, i) => new Date(start + SIX_HOURS + i * DAY).toISOString().slice(0, 10));
+
+/** `count` whole Dhaka days starting at `start` (a UTC instant at Dhaka midnight), and the same length before it. */
+function period(start: number, count: number): Period {
+  const end = start + count * DAY;
+  const before = start - count * DAY;
+  return {
+    current: { from: iso(start), to: iso(end) },
+    previous: { from: iso(before), to: iso(start) },
+    days: dayLabels(start, count),
+    previousDays: dayLabels(before, count),
+  };
+}
+
+function dhakaToday(now: Date): string {
+  return new Date(now.getTime() + SIX_HOURS).toISOString().slice(0, 10);
+}
+
+/** A range of whole Dhaka days ending today, and the same-length range before it. */
+export function rangeForDays(days: number, now = new Date()): Period {
+  const end = Date.parse(`${dhakaToday(now)}T00:00:00Z`) - SIX_HOURS + DAY;
+  return period(end - days * DAY, days);
+}
+
+export const MAX_RANGE_DAYS = 1100;
+const isDay = (s: string | null | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+
+/**
+ * A range between two Dhaka calendar days, both included. Swaps them when
+ * reversed, never goes past today, and is capped at MAX_RANGE_DAYS.
+ * Returns null when either day is not a real date.
+ */
+export function rangeForDates(from: string | null, to: string | null, now = new Date()): (Period & { from: string; to: string }) | null {
+  if (!isDay(from) || !isDay(to)) return null;
+  const today = dhakaToday(now);
+  let a = from <= to ? from : to;
+  let b = from <= to ? to : from;
+  if (a > today) return null;
+  if (b > today) b = today;
+  let count = Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY) + 1;
+  if (count > MAX_RANGE_DAYS) {
+    count = MAX_RANGE_DAYS;
+    a = new Date(Date.parse(`${b}T00:00:00Z`) - (count - 1) * DAY).toISOString().slice(0, 10);
+  }
+  return { ...period(Date.parse(`${a}T00:00:00Z`) - SIX_HOURS, count), from: a, to: b };
+}
+
+/** First and last day of a "YYYY-MM" month, or null when it is not a real month. */
+export function monthBounds(month: string | null): { from: string; to: string } | null {
+  if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
 }
 
 export type Kpis = {
@@ -68,8 +119,13 @@ async function kpis(db: D1Database, r: Range): Promise<Kpis> {
   };
 }
 
-export async function dashboard(db: D1Database, days: number) {
-  const { current, previous, days: dayList } = rangeForDays(days);
+/** `period` is a number of days ending today, or a ready made range from rangeForDates. */
+export async function dashboard(db: D1Database, spec: number | Period) {
+  const p = typeof spec === 'number' ? rangeForDays(spec) : spec;
+  const { current, previous, days: dayList, previousDays: prevDays } = p;
+  const days = dayList.length;
+  // "Today" in the header is always the real today, even when a past range is shown.
+  const todayStart = rangeForDays(1).current;
   const b = [current.from, current.to];
   const [now, before, daily, statuses, topProducts, sizes, districts, channels, coupons, todo, stock, prevDaily, heat, sizeStock, money, todayRow] = await Promise.all([
     kpis(db, current),
@@ -179,18 +235,18 @@ export async function dashboard(db: D1Database, days: number) {
                 COALESCE(SUM(CASE WHEN o.created_at < ?1 AND ${BOOKED} THEN o.total_minor END), 0) AS yesterdaySales
          FROM all_orders o WHERE o.created_at >= ?2 AND o.created_at < ?3`,
       )
-      .bind(new Date(Date.parse(current.to) - 86400_000).toISOString(), new Date(Date.parse(current.to) - 2 * 86400_000).toISOString(), current.to)
+      .bind(todayStart.from, new Date(Date.parse(todayStart.from) - DAY).toISOString(), todayStart.to)
       .first<{ todayOrders: number; todaySales: number; yesterdayOrders: number; yesterdaySales: number }>(),
   ]);
 
   const byDay = new Map(daily.results.map((d) => [d.day, d]));
   const prevByDay = new Map(prevDaily.results.map((d) => [d.day, d]));
-  const prevDays = rangeForDays(days, new Date(Date.parse(previous.to) - 1)).days;
   const heatmap = Array.from({ length: 7 }, () => Array<number>(8).fill(0));
   for (const h of heat.results) heatmap[h.wd]![h.block] = h.n;
   const n = (v: unknown) => Number(v ?? 0);
   return {
     days,
+    range: current,
     now,
     before,
     // Up to 90 days the charts show days; longer ranges add the days up per month ("2025-03").

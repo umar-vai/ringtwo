@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { CheckoutRequest } from '../src/domain/checkout';
-import { customers, dashboard, growth, rangeForDays } from '../src/server/dashboard';
+import { customers, dashboard, growth, monthBounds, rangeForDates, rangeForDays } from '../src/server/dashboard';
 import { createOrder, transitionOrder } from '../src/server/orders';
 import { DEFAULT_ANNOUNCEMENTS, getAnalytics, getAnnouncements, saveAnalyticsField, saveAnnouncements } from '../src/server/site-settings';
 
@@ -15,6 +15,25 @@ describe('date ranges and growth', () => {
     expect(r.days).toHaveLength(7);
     expect(r.current.to).toBe('2026-11-03T18:00:00.000Z');
     expect(r.previous.to).toBe(r.current.from);
+  });
+
+  it('picks a month or a from/to range of Dhaka days', () => {
+    const now = new Date('2026-11-21T05:00:00Z');
+    const oct = monthBounds('2026-10')!;
+    expect(oct).toEqual({ from: '2026-10-01', to: '2026-10-31' });
+    const r = rangeForDates(oct.from, oct.to, now)!;
+    expect(r.days).toHaveLength(31);
+    expect(r.current.from).toBe('2026-09-30T18:00:00.000Z');
+    expect(r.current.to).toBe('2026-10-31T18:00:00.000Z');
+    expect(r.previous.to).toBe(r.current.from);
+    expect(r.previousDays).toHaveLength(31);
+    expect(monthBounds('2026-02')!.to).toBe('2026-02-28');
+    expect(monthBounds('2026-13')).toBeNull();
+    // Reversed days are swapped, the end is capped at today, junk and future ranges are rejected.
+    expect(rangeForDates('2026-10-10', '2026-10-05', now)!.from).toBe('2026-10-05');
+    expect(rangeForDates('2026-11-01', '2026-12-31', now)!.to).toBe('2026-11-21');
+    expect(rangeForDates('2026-12-01', '2026-12-31', now)).toBeNull();
+    expect(rangeForDates('nope', '2026-10-01', now)).toBeNull();
   });
 
   it('growth handles zero and decimals', () => {
