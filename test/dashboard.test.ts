@@ -5,6 +5,9 @@ import { customers, dashboard, growth, monthBounds, rangeForDates, rangeForDays 
 import { createOrder, transitionOrder } from '../src/server/orders';
 import { DEFAULT_ANNOUNCEMENTS, getAnalytics, getAnnouncements, saveAnalyticsField, saveAnnouncements } from '../src/server/site-settings';
 
+import { datePresets, lastDay, shiftMonth } from '../src/domain/admin-period';
+import { metricReport } from '../src/server/dashboard-report';
+
 const db = env.DB;
 
 describe('date ranges and growth', () => {
@@ -34,6 +37,15 @@ describe('date ranges and growth', () => {
     expect(rangeForDates('2026-11-01', '2026-12-31', now)!.to).toBe('2026-11-21');
     expect(rangeForDates('2026-12-01', '2026-12-31', now)).toBeNull();
     expect(rangeForDates('nope', '2026-10-01', now)).toBeNull();
+  });
+
+  it('builds date presets at month and year boundaries', () => {
+    const presets=datePresets('2026-01-01');
+    expect(presets.find(p=>p.label==='Yesterday')).toMatchObject({from:'2025-12-31',to:'2025-12-31'});
+    expect(presets.find(p=>p.label==='Last month')).toMatchObject({from:'2025-12-01',to:'2025-12-31'});
+    expect(shiftMonth('2026-01',-1)).toBe('2025-12');
+    expect(lastDay('2028-02')).toBe('2028-02-29');
+    expect(rangeForDates('2026-02-30','2026-03-01',new Date('2026-03-02'))).toBeNull();
   });
 
   it('growth handles zero and decimals', () => {
@@ -90,6 +102,26 @@ describe('dashboard numbers', () => {
     expect(after.money.invoiced - before.money.invoiced).toBe(607000);
     expect(after.money.collected - before.money.collected).toBe(0);
 
+    const period = rangeForDays(7);
+    const sales = await metricReport(db,'sales',period);
+    expect(sales.kind).toBe('orders');
+    expect(sales.count).toBe(after.now.booked);
+    if(sales.kind==='orders') {
+      expect(sales.total).toBe(after.now.revenue);
+      expect(sales.rows.every(r=>!['cancelled','returned'].includes(r.status))).toBe(true);
+    }
+    const delivered=await metricReport(db,'delivered',period);
+    expect(delivered.count).toBe(after.now.deliveredOrders);
+    if(delivered.kind==='orders') expect(delivered.total).toBe(after.now.delivered);
+    const cancelled=await metricReport(db,'cancelled',period);
+    expect(cancelled.count).toBe(after.now.cancelled);
+    const placed=await metricReport(db,'orders',period);
+    expect(placed.count).toBe(after.now.orders);
+    const groups=await metricReport(db,'customers',period);
+    expect(groups.count).toBe(after.now.customers);
+    const cash=await metricReport(db,'cash',period);
+    expect(cash.kind).toBe('cash');
+    if(cash.kind==='cash') expect(cash.current).toEqual(after.money);
     const list = await customers(db, env.CUSTOMER_DATA_KEY, { sort: 'orders' });
     const repeat = list.find((x) => x.phone === '01700000001')!;
     expect(repeat).toMatchObject({ name: 'Buyer 01', booked: 2, district: 'Dhaka' });

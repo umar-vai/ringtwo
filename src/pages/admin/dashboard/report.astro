@@ -1,0 +1,102 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../layouts/Admin.astro';
+import DateRange from '../../../components/admin/DateRange.astro';
+import ColumnChart from '../../../components/admin/ColumnChart.astro';
+import { formatBdt } from '../../../domain/money';
+import { DISTRICTS } from '../../../domain/bd';
+import { rangeForDates, rangeForDays, growth } from '../../../server/dashboard';
+import { METRICS, isMetric, metricReport, type Metric } from '../../../server/dashboard-report';
+const q = Astro.url.searchParams;
+const raw = q.get('metric');
+const metric = isMetric(raw) ? raw : 'sales';
+const period = rangeForDates(q.get('from'), q.get('to')) ?? rangeForDays(30);
+const from = period.days[0]!, to = period.days.at(-1)!;
+const today = rangeForDays(1).days[0]!;
+const report = await metricReport(env.DB, metric, period, Number(q.get('page')));
+const labels:Record<Metric,string> = {sales:'Sales (booked)',orders:'Orders placed',delivered:'Delivered order value',average:'Average order',customers:'Customers',cancelled:'Cancel rate',open:'Open orders',cash:'Cash to collect','cash-website':'Website invoices','cash-offline':'Offline invoices'};
+const description:Record<Metric,string> = {
+ sales:'Orders placed in the selected period that are not currently cancelled or returned. Total includes shipping and discounts.',
+ orders:'Every order placed in this period, including cancelled and returned orders.',
+ delivered:'Orders placed in this period that are currently delivered. Delivery does not prove cash was received.',
+ average:'Booked order value divided by kept orders; cancelled and returned orders are excluded.',
+ customers:'Unique customer groups by phone, among kept orders. Repeat means a kept order existed before another kept order.',
+ cancelled:'Cancelled orders divided by all orders placed in the same period. Returned orders are separate.',
+ open:'Live workflow queue for the new shop, not a historical date filter.',
+ cash:'Invoices issued in the selected period, excluding cancelled and returned orders. Net verified payment events on those invoices determine the outstanding balance.',
+ 'cash-website':'Website invoices issued during the selected period, excluding cancelled and returned orders.',
+ 'cash-offline':'Offline invoices issued during the selected period, excluding cancelled and returned orders.'
+};
+const href = (m:Metric, p=1) => '/admin/dashboard/report?' + new URLSearchParams({metric:m,from,to,page:String(p)});
+const back = '/admin/dashboard?' + new URLSearchParams({from,to});
+const dhaka = (iso:string) => new Date(iso).toLocaleString('en-GB',{timeZone:'Asia/Dhaka',dateStyle:'medium',timeStyle:'short'});
+const dayText = (day:string) => new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+const district = (code:string) => DISTRICTS[code as keyof typeof DISTRICTS] ?? code;
+const pct = (a:number,b:number) => b ? Math.round(a/b*1000)/10 : 0;
+const money = formatBdt;
+const cells:{label:string;value:string;note?:string}[] = [];
+if(report.kind === 'cash'){
+ const c=report.current,p=report.previous;
+ cells.push({label:'Invoiced',value:money(c.invoiced),note:c.invoices+' invoices'},{label:'Verified collected',value:money(c.collected),note:pct(c.collected,c.invoiced)+'% collected'},{label:'Outstanding',value:money(Math.max(0,c.invoiced-c.collected))},{label:'Previous period outstanding',value:money(Math.max(0,p.invoiced-p.collected))});
+}else{
+ const c=report.current,p=report.previous;
+ const value = (k:typeof c) => metric==='sales'?k.revenue:metric==='orders'?k.orders:metric==='delivered'?k.delivered:metric==='average'?(k.booked?k.revenue/k.booked:0):metric==='customers'?k.customers:pct(k.cancelled,k.orders);
+ const fmt = (n:number) => ['sales','delivered','average'].includes(metric)?money(metric==='average'?Math.round(n/100)*100:n):metric==='cancelled'?n+'%':String(n);
+ if(metric==='open') cells.push({label:'Open orders now',value:String(report.count)},{label:'Open order value',value:money(report.total)});
+ else {
+  const delta=metric==='cancelled'?Math.round((value(c)-value(p))*10)/10:growth(value(c),value(p));
+  cells.push({label:labels[metric],value:fmt(value(c))},{label:'Previous period',value:fmt(value(p))},{label:'Change',value:delta===null?'New':(delta>0?'+':'')+delta+(metric==='cancelled'?' pts':'%')});
+  if(metric==='customers') cells.push({label:'Repeat customers',value:String(c.repeatCustomers)},{label:'New customers',value:String(c.customers-c.repeatCustomers)});
+  else if(metric==='cancelled') cells.push({label:'Cancelled',value:String(c.cancelled)},{label:'All orders',value:String(c.orders)},{label:'Returned separately',value:String(c.returned)});
+  else if(metric==='delivered') cells.push({label:'Delivered orders',value:String(c.deliveredOrders)});
+  else cells.push({label:'Kept orders',value:String(c.booked)},{label:'Kept order value',value:money(c.revenue)},{label:'Rings in kept orders',value:String(c.items)});
+ }
+}
+const chartMoney = ['sales','delivered','average','cash','cash-website','cash-offline'].includes(metric);
+const daily = report.daily;
+const monthly = period.days.length>90;
+const dailyMap = new Map<string,{orders:number;value:number}>();
+if(metric!=='open') for(const day of period.days) dailyMap.set(monthly?day.slice(0,7):day,{orders:0,value:0});
+for(const row of daily){const key=monthly?row.day.slice(0,7):row.day;const entry=dailyMap.get(key)??{orders:0,value:0};entry.orders+=row.orders;entry.value+=row.value;dailyMap.set(key,entry);}
+const points = Array.from(dailyMap,([day,row])=>({label:day,value:chartMoney?row.value:row.orders,display:chartMoney?money(row.value):String(row.orders)}));
+const breakouts= report.kind==='cash' ? [{title:'Invoice channels',rows:report.channels,unit:'Invoices'}] : [
+ {title:'Order channels',rows:report.channels,unit:'Orders'},{title:'Order statuses',rows:report.statuses,unit:'Orders'},
+ {title:'Products',rows:report.products,unit:'Quantity'},{title:'Districts',rows:report.districts.map(r=>({...r,label:district(r.label)})),unit:'Orders'},
+ {title:'Ring sizes',rows:report.sizes,unit:'Quantity'},{title:'Coupons',rows:report.coupons,unit:'Orders',valueLabel:'Discount'}
+];
+---
+<Admin title={labels[metric] + ' report'}>
+ <header class="report-head"><div><a class="back" href={back}>← Dashboard</a><h1>{labels[metric]}</h1><p class="muted">{description[metric]}</p></div></header>
+ <nav class="report-nav" aria-label="Reports">{METRICS.map(m=><a href={href(m)} aria-current={m===metric?'page':undefined}>{labels[m]}</a>)}</nav>
+ {metric!=='open' && <><DateRange from={from} to={to} today={today} action="/admin/dashboard/report" hiddenFields={{metric}} clearHref={'/admin/dashboard/report?metric='+metric}/><p class="muted">{dayText(from)} – {dayText(to)} · {period.days.length} days · Dhaka time</p></>}
+ <section class="summary" aria-label="Report totals">{cells.map(c=><article class="panel"><p class="muted">{c.label}</p><strong>{c.value}</strong>{c.note && <small class="muted">{c.note}</small>}</article>)}</section>
+ {metric!=='open' && <section class="panel"><ColumnChart title={chartMoney?(report.kind==='cash'?'Invoice value':'Matching order value'):'Matching orders'} points={points} tick={chartMoney?v=>money(v):v=>String(v)}/>{metric==='customers'&&<p class="muted">The chart counts kept orders, not unique customers per day.</p>}{metric==='cancelled'&&<p class="muted">Chart shows cancelled order counts; overall rate uses all placed orders.</p>}{metric==='average'&&<p class="muted">Chart shows booked value; average is the total divided by kept orders above.</p>}</section>}
+ <section class="panel">
+  <div class="report-head"><div><h2>{report.kind==='cash'?'Matching invoices':report.kind==='customers'?'Customer groups':'Matching orders'}</h2><p class="muted">{report.count} records · Page {report.page} of {Math.max(1,Math.ceil(report.count/report.per))}</p></div>{report.kind==='cash'&&<a class="back" href="/admin/receipts">Manage receipts</a>}</div>
+  {report.rows.length===0?<p class="empty muted">No records on this page.</p>:<div class="table-wrap">
+  {report.kind==='cash'?<table><thead><tr><th>Invoice</th><th>Order</th><th>Issued (Dhaka)</th><th>Source</th><th>Invoice value</th><th>Verified paid</th><th>Outstanding</th><th>Order status</th></tr></thead><tbody>{report.rows.map(r=><tr><td><a href={'/admin/receipts/'+r.sequence}>{r.invoice}</a></td><td><a href={'/admin/orders/'+encodeURIComponent(r.reference)}>{r.reference}</a></td><td>{dhaka(r.createdAt)}</td><td>{r.source}</td><td>{money(r.total)}</td><td>{money(r.paid)}</td><td>{money(Math.max(0,r.total-r.paid))}</td><td>{r.status}</td></tr>)}</tbody></table>:
+  report.kind==='customers'?<table><thead><tr><th>Example order</th><th>Kept orders</th><th>Booked value</th><th>First in range</th><th>Last in range</th><th>Customer type</th></tr></thead><tbody>{report.rows.map(r=><tr><td><a href={'/admin/orders/'+encodeURIComponent(r.reference)}>{r.reference}</a></td><td>{r.orders}</td><td>{money(r.total)}</td><td>{dhaka(r.first)}</td><td>{dhaka(r.last)}</td><td>{r.repeat?'Repeat':'New'}</td></tr>)}</tbody></table>:
+  <table><thead><tr><th>Order</th><th>Placed (Dhaka)</th><th>Status</th><th>Channel</th><th>District</th><th>Items</th><th>Subtotal</th><th>Shipping</th><th>Discount</th><th>Total</th></tr></thead><tbody>{report.rows.map(r=><tr><td><a href={'/admin/orders/'+encodeURIComponent(r.reference)}>{r.reference}</a></td><td>{dhaka(r.createdAt)}</td><td>{r.status}</td><td>{r.source}</td><td>{district(r.district)}</td><td>{r.items}</td><td>{money(r.subtotal)}</td><td>{money(r.shipping)}</td><td>{money(r.discount)}</td><td>{money(r.total)}</td></tr>)}</tbody></table>}
+  </div>}
+  <nav class="report-nav pagination" aria-label="Report pages">{report.page>1&&<a href={href(metric,report.page-1)}>← Previous</a>}{report.page*report.per<report.count&&<a href={href(metric,report.page+1)}>Next →</a>}</nav>
+ </section>
+ <div class="breakdowns">{breakouts.map(b=><section class="panel"><h2>{b.title}</h2>{b.rows.length?<div class="table-wrap"><table><thead><tr><th>{b.title}</th><th>{b.unit}</th><th>{'valueLabel' in b?b.valueLabel:'Value'}</th></tr></thead><tbody>{b.rows.map(r=><tr><td>{r.label}</td><td>{r.orders}</td><td>{money(r.value)}</td></tr>)}</tbody></table></div>:<p class="muted">No matching data.</p>}</section>)}</div>
+ <p class="muted">Product and size values are line totals, not order totals. Reports use current order statuses, not historical status snapshots.</p>
+</Admin>
+<style>
+ .report-head {display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:1rem}
+ .report-head h1 {margin:.3rem 0}
+ .back,.table-wrap a {color:var(--gold-200);text-decoration:underline;text-underline-offset:3px}
+ .report-nav {display:flex;flex-wrap:wrap;gap:.5rem}
+ .report-nav a {padding:.45rem .7rem;border:1px solid var(--color-line);border-radius:var(--radius-md)}
+ .report-nav a[aria-current=page] {background:var(--gold-300);color:var(--ink-900);font-weight:700}
+ .summary,.breakdowns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:var(--space-3)}
+ .summary article {display:grid;gap:.35rem;align-content:start}
+ .summary strong {font-size:1.65rem;font-variant-numeric:tabular-nums}
+ .table-wrap {overflow:auto;max-width:100%;margin-top:.75rem}
+ td,th {white-space:nowrap}
+ .breakdowns {grid-template-columns:repeat(auto-fit,minmax(min(23rem,100%),1fr))}
+ .breakdowns .table-wrap {max-height:25rem;overflow:auto}
+ .pagination {margin-top:1rem}
+ .empty {padding:1rem 0}
+</style>

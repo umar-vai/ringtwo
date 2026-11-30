@@ -1,0 +1,151 @@
+---
+import { datePresets } from '../../domain/admin-period';
+interface Props {
+  from: string;
+  to: string;
+  today: string;
+  action: string;
+  hiddenFields?: Record<string, string>;
+  clearHref?: string;
+}
+const { from, to, today, action, hiddenFields = {}, clearHref } = Astro.props;
+const presets = datePresets(today);
+const display = (day: string) => day && Number.isFinite(Date.parse(day + 'T00:00:00Z')) ? new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+const selected = from && to ? presets.find(p => p.from === from && p.to === to)?.label : undefined;
+---
+<details class="date-range" data-range data-today={today}>
+  <summary><span>▦ {selected ? selected + ': ' : ''}{from && to ? display(from) + ' – ' + display(to) : 'Select date range'}</span><span aria-hidden="true">▾</span></summary>
+  <form method="get" action={action} class="range-pop">
+    {Object.entries(hiddenFields).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
+    <div class="range-body">
+      <aside class="presets" aria-label="Date presets">
+        <p>Quick date ranges</p>
+        {presets.map(p => <button type="button" data-preset data-from={p.from} data-to={p.to} aria-pressed={p.from === from && p.to === to ? 'true' : 'false'}>{p.label}</button>)}
+      </aside>
+      <div class="range-main">
+        <div class="calendar-nav" data-calendar-nav hidden>
+          <button type="button" data-prev aria-label="Previous month">‹</button>
+          <label>Jump to month <input type="month" data-jump max={today.slice(0, 7)} value={(to || today).slice(0, 7)} /></label>
+          <button type="button" data-next aria-label="Next month">›</button>
+        </div>
+        <div class="calendars" data-calendars hidden></div>
+        <div class="date-inputs">
+          <label>Start date <input type="date" name="from" value={from} max={today} required /></label>
+          <label>End date <input type="date" name="to" value={to} max={today} required /></label>
+        </div>
+        <p class="muted" data-range-hint aria-live="polite">Dates are shown in Dhaka time. Both dates are included (up to 1,100 days).</p>
+      </div>
+    </div>
+    <footer>
+      {clearHref && <a href={clearHref}>Reset</a>}
+      <button type="button" class="button button--ghost" data-cancel>Cancel</button>
+      <button type="submit" class="button">Update</button>
+    </footer>
+  </form>
+</details>
+<script>
+  import { shiftDay, shiftMonth, lastDay } from '../../domain/admin-period';
+  document.querySelectorAll<HTMLDetailsElement>('[data-range]').forEach(root => {
+    const form = root.querySelector<HTMLFormElement>('form')!;
+    const from = form.querySelector<HTMLInputElement>('[name=from]')!;
+    const to = form.querySelector<HTMLInputElement>('[name=to]')!;
+    const today = root.dataset.today!;
+    const calendar = root.querySelector<HTMLElement>('[data-calendars]')!;
+    const nav = root.querySelector<HTMLElement>('[data-calendar-nav]')!;
+    const next = root.querySelector<HTMLButtonElement>('[data-next]')!;
+    const jump = root.querySelector<HTMLInputElement>('[data-jump]')!;
+    const presets = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-preset]'));
+    const hint = root.querySelector<HTMLElement>('[data-range-hint]')!;
+    let anchor = shiftMonth((to.value || today).slice(0, 7), -1);
+    let choosingEnd = false;
+    const setMonth = () => { anchor = shiftMonth((to.value || today).slice(0, 7), -1); };
+    function render(focusDay?: string) {
+      calendar.replaceChildren();
+      next.disabled = shiftMonth(anchor, 1) >= today.slice(0, 7);
+      jump.value = shiftMonth(anchor, 1);
+      for (const offset of [0, 1]) {
+        const month = shiftMonth(anchor, offset);
+        const box = document.createElement('section');
+        const title = document.createElement('h3');
+        title.textContent = new Date(month + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        box.append(title);
+        const grid = document.createElement('div');
+        grid.className = 'day-grid';
+        for (const label of ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']) {
+          const el = document.createElement('span'); el.textContent = label; grid.append(el);
+        }
+        const first = month + '-01';
+        for (let n = 0; n < new Date(first + 'T00:00:00Z').getUTCDay(); n++) grid.append(document.createElement('span'));
+        for (let day = first; day <= lastDay(month); day = shiftDay(day, 1)) {
+          const value = day;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.day = value;
+          button.textContent = String(Number(value.slice(-2)));
+          button.setAttribute('aria-label', value);
+          button.disabled = value > today;
+          const included = value >= from.value && value <= to.value;
+          button.setAttribute('aria-pressed', String(included));
+          if (value === from.value || value === to.value) button.dataset.edge = 'true';
+          button.addEventListener('click', () => {
+            if (!choosingEnd) { from.value = value; to.value = value; choosingEnd = true; }
+            else { const a = from.value; from.value = a <= value ? a : value; to.value = a <= value ? value : a; choosingEnd = false; }
+            render(value);
+          });
+          grid.append(button);
+        }
+        box.append(grid); calendar.append(box);
+      }
+      const days = from.value && to.value ? (Date.parse(to.value) - Date.parse(from.value)) / 86400000 + 1 : 0;
+      to.setCustomValidity(days < 1 || days > 1100 ? 'Choose an ordered range of 1 to 1,100 days.' : '');
+      hint.textContent = choosingEnd ? 'Start selected. Choose the end date.' : days > 0 ? days + ' days selected · Dhaka time · both dates included' : 'Choose start and end dates · Dhaka time';
+      presets.forEach(p => p.setAttribute('aria-pressed', String(p.dataset.from === from.value && p.dataset.to === to.value)));
+      if (focusDay) calendar.querySelector<HTMLButtonElement>('[data-day="' + focusDay + '"]')?.focus();
+    }
+    nav.hidden = false; calendar.hidden = false;
+    root.querySelector('[data-prev]')!.addEventListener('click', () => { anchor = shiftMonth(anchor, -1); render(); });
+    next.addEventListener('click', () => { anchor = shiftMonth(anchor, 1); render(); });
+    jump.addEventListener('change', () => { if (jump.value && jump.value <= today.slice(0, 7)) { anchor = shiftMonth(jump.value, -1); render(); } });
+    presets.forEach(p => p.addEventListener('click', () => { from.value = p.dataset.from!; to.value = p.dataset.to!; choosingEnd = false; setMonth(); render(); }));
+    [from, to].forEach(input => input.addEventListener('change', () => { choosingEnd = false; if (from.value && to.value && from.value > to.value) { const a = from.value; from.value = to.value; to.value = a; } setMonth(); render(); }));
+    function cancel() { form.reset(); choosingEnd = false; setMonth(); render(); root.open = false; root.querySelector('summary')?.focus(); }
+    root.querySelector('[data-cancel]')!.addEventListener('click', cancel);
+    root.addEventListener('keydown', e => { if (e.key === 'Escape' && root.open) { e.preventDefault(); cancel(); } });
+    root.addEventListener('toggle', () => { if (!root.open) { form.reset(); choosingEnd = false; setMonth(); render(); } });
+    render();
+  });
+</script>
+<style>
+  .date-range { position: relative; width: fit-content; max-width: 100%; }
+  summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; cursor: pointer; border: 1px solid var(--color-line); padding: .7rem 1rem; border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); }
+  summary::-webkit-details-marker { display:none; }
+  .range-pop { position: absolute; top: calc(100% + .5rem); left: 0; z-index: 15; width: min(48rem, calc(100vw - 3rem)); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: 0 12px 36px #0007; overflow: hidden; }
+  .range-body { display: grid; grid-template-columns: 10rem minmax(0, 1fr); }
+  .presets { display: grid; align-content:start; gap: 2px; padding: .7rem; border-right: 1px solid var(--color-line); max-height: 24rem; overflow:auto; }
+  .presets p { font-size: var(--text-xs); color: var(--color-text-muted); padding: .3rem; }
+  .presets button { padding: .45rem .5rem; text-align: left; border-radius: var(--radius-md); }
+  .presets button[aria-pressed=true] { background: var(--ink-800); color: var(--gold-200); font-weight: 700; }
+  .range-main { min-width:0; padding: .8rem; display:grid; gap:.8rem; align-content:start; }
+  .calendar-nav { display:flex; align-items:center; justify-content:space-between; gap: .5rem; font-size: var(--text-xs); }
+  .calendar-nav button { width: 2rem; height:2rem; border:1px solid var(--color-line); border-radius:var(--radius-md); font-size:1.4rem; }
+  .calendar-nav label { display:flex; gap:.35rem; align-items:center; flex-wrap:wrap; }
+  .calendar-nav input { min-width:0; max-width:10rem; color-scheme:dark; }
+  .calendar-nav button:disabled { opacity:.35; }
+  .calendars { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem; }
+  [hidden] { display:none !important; }
+  .calendars :global(h3) { text-align:center; font-size:var(--text-sm); margin-bottom:.5rem; }
+  .calendars :global(.day-grid) { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; }
+  .calendars :global(.day-grid > *) { text-align:center; min-width:0; min-height:2rem; display:grid; place-items:center; font-size:var(--text-xs); }
+  .calendars :global(.day-grid button) { border-radius:4px; }
+  .calendars :global(.day-grid button[aria-pressed=true]) { background:color-mix(in srgb,var(--gold-400) 25%,transparent); }
+  .calendars :global(.day-grid button[data-edge=true]) { background:var(--gold-300); color:var(--ink-900); font-weight:700; }
+  .calendars :global(.day-grid button:disabled) { opacity:.3; }
+  .range-pop button:focus-visible, .range-pop input:focus-visible, summary:focus-visible { outline:2px solid var(--gold-300); outline-offset:2px; }
+  .date-inputs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; }
+  .date-inputs label { display:grid; gap:.3rem; font-size:var(--text-xs); }
+  .date-inputs input { width:100%; min-width:0; color-scheme:dark; }
+  footer { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.5rem; padding:.8rem; border-top:1px solid var(--color-line); }
+  footer a { margin-right:auto; color:var(--gold-200); }
+  @media(max-width: 64rem) { .range-pop { position:static; margin-top:.5rem; width:min(48rem,100%); } .date-range[open] { width:100%; } }
+  @media(max-width: 42rem) { .range-body { grid-template-columns:1fr; } .presets { display:flex; overflow:auto; border-right:0; border-bottom:1px solid var(--color-line); } .presets p { display:none; } .presets button { white-space:nowrap; } .calendars { grid-template-columns:1fr; } .calendars :global(.day-grid > *) { min-height:2.5rem; } }
+</style>

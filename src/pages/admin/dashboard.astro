@@ -1,6 +1,7 @@
 ---
 import { env } from 'cloudflare:workers';
 import Admin from '../../layouts/Admin.astro';
+import DateRange from '../../components/admin/DateRange.astro';
 import BarList from '../../components/admin/BarList.astro';
 import ColumnChart from '../../components/admin/ColumnChart.astro';
 import Donut from '../../components/admin/Donut.astro';
@@ -32,7 +33,11 @@ const picked = monthBounds(query.get('month')) ?? { from: query.get('from'), to:
 const custom = rangeForDates(picked.from, picked.to);
 const pickedMonth = monthBounds(query.get('month')) && custom ? query.get('month')! : '';
 const quickDays = RANGES.some((r) => r.days === asked) ? asked : 30;
-const [d, recent, low, toSwitch] = await Promise.all([dashboard(env.DB, custom ?? quickDays), listOrders(env.DB, '', 1), lowStock(env.DB, 7), ringsLeftToSwitch(env.DB)]);
+const activePeriod = custom ?? rangeForDays(quickDays);
+const fromDay = activePeriod.days[0]!;
+const toDay = activePeriod.days.at(-1)!;
+const reportLink = (metric: string, from = fromDay, to = toDay) => `/admin/dashboard/report?${new URLSearchParams({ metric, from, to })}`;
+const [d, recent, low, toSwitch] = await Promise.all([dashboard(env.DB, activePeriod), listOrders(env.DB, '', 1), lowStock(env.DB, 7), ringsLeftToSwitch(env.DB)]);
 const days = d.days;
 const recentOrders = recent.orders.slice(0, 7);
 const receiptRange = d.range;
@@ -82,12 +87,12 @@ const cancelBefore = pct(d.before.cancelled, d.before.orders);
 // Each tile: value, change vs previous period, whether "up" is good, and an
 // optional trend line from the chart series.
 const tiles = [
-  { icon: 'cash', label: 'Sales (booked)', value: formatBdt(d.now.revenue), delta: growth(d.now.revenue, d.before.revenue), upGood: true, sub: `${d.now.booked} orders kept`, spark: d.series.map((p) => p.revenue) },
-  { icon: 'bag', label: 'Orders placed', value: String(d.now.orders), delta: growth(d.now.orders, d.before.orders), upGood: true, sub: `${d.now.items} rings`, spark: d.series.map((p) => p.orders) },
-  { icon: 'truck', label: 'Delivered order value', value: formatBdt(d.now.delivered), delta: growth(d.now.delivered, d.before.delivered), upGood: true, sub: `${d.now.deliveredOrders} delivered · not verified cash` },
-  { icon: 'ring', label: 'Average order', value: formatBdt(Math.round(aov / 100) * 100), delta: growth(aov, aovBefore), upGood: true, sub: 'per kept order' },
-  { icon: 'user', label: 'Customers', value: String(d.now.customers), delta: growth(d.now.customers, d.before.customers), upGood: true, sub: `${d.now.repeatCustomers} came back` },
-  { icon: 'close', label: 'Cancel rate', value: `${cancelRate}%`, delta: Math.round((cancelRate - cancelBefore) * 10) / 10, upGood: false, sub: `${d.now.cancelled} of ${d.now.orders} orders`, points: true },
+  { icon: 'cash', metric: 'sales', label: 'Sales (booked)', value: formatBdt(d.now.revenue), delta: growth(d.now.revenue, d.before.revenue), upGood: true, sub: `${d.now.booked} orders kept`, spark: d.series.map((p) => p.revenue) },
+  { icon: 'bag', metric: 'orders', label: 'Orders placed', value: String(d.now.orders), delta: growth(d.now.orders, d.before.orders), upGood: true, sub: `${d.now.items} rings`, spark: d.series.map((p) => p.orders) },
+  { icon: 'truck', metric: 'delivered', label: 'Delivered order value', value: formatBdt(d.now.delivered), delta: growth(d.now.delivered, d.before.delivered), upGood: true, sub: `${d.now.deliveredOrders} delivered · not verified cash` },
+  { icon: 'ring', metric: 'average', label: 'Average order', value: formatBdt(Math.round(aov / 100) * 100), delta: growth(aov, aovBefore), upGood: true, sub: 'per kept order' },
+  { icon: 'user', metric: 'customers', label: 'Customers', value: String(d.now.customers), delta: growth(d.now.customers, d.before.customers), upGood: true, sub: `${d.now.repeatCustomers} came back` },
+  { icon: 'close', metric: 'cancelled', label: 'Cancel rate', value: `${cancelRate}%`, delta: Math.round((cancelRate - cancelBefore) * 10) / 10, upGood: false, sub: `${d.now.cancelled} of ${d.now.orders} orders`, points: true },
 ] as const;
 
 const STATUS_ORDER = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled', 'returned'];
@@ -128,7 +133,7 @@ const statusSlices = STATUS_ORDER.map((st) => ({
   color: `var(--status-${st})`,
   value: d.statuses[st] ?? 0,
   display: String(d.statuses[st] ?? 0),
-  href: `/admin/orders?status=${st}`,
+  href: `/admin/orders?${new URLSearchParams({ status: st, from: fromDay, to: toDay })}`,
 }));
 
 // The usual sizes, plus any other size (like US 5) that has stock or sales.
@@ -161,24 +166,24 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
   {toSwitch > 0 && <a class="notice" href="/admin/sizes"><strong>{toSwitch} rings</strong> still have stock in old Turkish sizes. Move them to US sizes →</a>}
 
   <section class="today" aria-label="Today">
-    <div>
+    <a href={reportLink("orders", todayDay, todayDay)}>
       <span class="today__k">Today</span>
       <strong>{d.today.orders} {d.today.orders === 1 ? 'order' : 'orders'}</strong>
       <span class="muted">yesterday {d.today.yesterdayOrders}</span>
-    </div>
-    <div>
+    </a>
+    <a href={reportLink("sales", todayDay, todayDay)}>
       <span class="today__k">Sales today</span>
       <strong>{formatBdt(d.today.sales)}</strong>
       <span class:list={['muted', { 'is-good': (dayChange ?? 0) > 0, 'is-bad': (dayChange ?? 0) < 0 }]}>
         {dayChange === null ? 'none yesterday' : `${dayChange > 0 ? '▲' : dayChange < 0 ? '▼' : ''} ${Math.abs(dayChange)}% vs yesterday`}
       </span>
-    </div>
-    <div>
+    </a>
+    <a href={reportLink("open")}>
       <span class="today__k">Open orders</span>
       <strong>{openOrders}</strong>
       <span class:list={['muted', { 'is-bad': lateOrders.length > 0 }]}>{lateOrders.length ? `${lateOrders.reduce((n, p) => n + p.n, 0)} in a late step` : 'nothing late'}</span>
-    </div>
-    <a href="/admin/receipts">
+    </a>
+    <a href={reportLink("cash")}>
       <span class="today__k">Cash to collect</span>
       <strong>{formatBdt(toCollect)}</strong>
       <span class="muted">on {d.money.invoices} invoices this period</span>
@@ -220,27 +225,14 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
       {RANGES.map((r) => <a href={`?days=${r.days}`} aria-current={!custom && r.days === days ? 'true' : undefined}>{r.label}</a>)}
     </nav>
   </div>
-  <div class="pickers">
-    <form method="get" class="picker" data-auto-submit>
-      <label for="pick-month">Month</label>
-      <input id="pick-month" type="month" name="month" value={pickedMonth} max={todayDay.slice(0, 7)} required />
-    </form>
-    <form method="get" class="picker">
-      <label for="pick-from">From</label>
-      <input id="pick-from" type="date" name="from" value={custom && !pickedMonth ? custom.from : ''} max={todayDay} required />
-      <label for="pick-to">To</label>
-      <input id="pick-to" type="date" name="to" value={custom && !pickedMonth ? custom.to : ''} max={todayDay} required />
-      <button class="button button--ghost" type="submit">Show</button>
-    </form>
-    {custom && <a class="panel__link" href="/admin/dashboard">Clear</a>}
-  </div>
+  <DateRange from={fromDay} to={toDay} today={todayDay} action="/admin/dashboard" clearHref="/admin/dashboard" />
 
   <section class="tiles" aria-label="Key numbers">
     {
       tiles.map((t) => {
         const good = t.delta === null || t.delta === 0 ? null : (t.delta > 0) === t.upGood;
         return (
-          <article class="tile">
+          <a class="tile" href={reportLink(t.metric)} aria-label={`${t.label}: ${t.value}. View detailed report`}>
             <div class="tile__top">
               <p class="tile__label">{t.label}</p>
               <span class="tile__icon"><Icon name={t.icon} size={18} /></span>
@@ -253,7 +245,8 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
               <span class="muted">{t.sub}</span>
             </div>
             {'spark' in t && <Sparkline values={t.spark} />}
-          </article>
+            <span class="tile__detail">View details <Icon name="arrow" size={14} /></span>
+          </a>
         );
       })
     }
@@ -299,7 +292,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
 
   <div class="grid3">
     <section class="panel money">
-      <h3 class="panel__title">Money in this period</h3>
+      <div class="panel__head"><h3>Money in this period</h3><a class="panel__link" href={reportLink("cash")}>View details <Icon name="arrow" size={14} /></a></div>
       <p class="money__big">{formatBdt(d.money.collected)} <span class="muted">collected</span></p>
       <div class="meter" role="img" aria-label={`${collectedPct}% of invoiced money collected`}>
         <span style={`width: ${collectedPct}%`} />
@@ -310,21 +303,23 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
         <div><dt>Still to collect</dt><dd><strong>{formatBdt(toCollect)}</strong></dd></div>
       </dl>
       <div class="receipt-split">
-        <a href="/admin/receipts?tab=website"><span class="muted">Website</span><strong>{websiteReceipts?.count ?? 0}</strong><span>{formatBdt(websiteReceipts?.amount ?? 0)}</span></a>
-        <a href="/admin/receipts?tab=offline"><span class="muted">Offline</span><strong>{offlineReceipts?.count ?? 0}</strong><span>{formatBdt(offlineReceipts?.amount ?? 0)}</span></a>
+        <a href={reportLink("cash-website")}><span class="muted">Website</span><strong>{websiteReceipts?.count ?? 0}</strong><span>{formatBdt(websiteReceipts?.amount ?? 0)}</span></a>
+        <a href={reportLink("cash-offline")}><span class="muted">Offline</span><strong>{offlineReceipts?.count ?? 0}</strong><span>{formatBdt(offlineReceipts?.amount ?? 0)}</span></a>
       </div>
     </section>
     <section class="panel">
+      <a class="panel__link" href={reportLink("sales")}>Channel report <Icon name="arrow" size={14} /></a>
       <Donut title="Sales channel" slices={channelSlices} centerValue={String(d.now.booked)} centerLabel="kept orders" />
     </section>
     <section class="panel">
+      <a class="panel__link" href={reportLink("orders")}>Status report <Icon name="arrow" size={14} /></a>
       <Donut title="Order status" slices={statusSlices} centerValue={String(d.now.orders)} centerLabel="orders" empty="No orders in this period." />
     </section>
   </div>
 
   <div class="grid2">
-    <section class="panel"><SizeDemand rows={sizeRows} /></section>
-    <section class="panel"><Heatmap title="When customers order" grid={d.heatmap} /></section>
+    <section class="panel"><a class="panel__link" href={reportLink("sales")}>Sales breakdown <Icon name="arrow" size={14} /></a><SizeDemand rows={sizeRows} /></section>
+    <section class="panel"><a class="panel__link" href={reportLink("orders")}>Order report <Icon name="arrow" size={14} /></a><Heatmap title="When customers order" grid={d.heatmap} /></section>
   </div>
 
   <div class="split">
@@ -389,12 +384,15 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
 
   <div class="breakdown">
     <section class="panel">
+      <a class="panel__link" href={reportLink("sales")}>Full sales report <Icon name="arrow" size={14} /></a>
       <BarList title="Best selling rings" rows={d.topProducts.map((p) => ({ label: p.title, value: p.qty, display: `${p.qty} sold`, note: formatBdt(p.revenue) }))} />
     </section>
     <section class="panel">
+      <a class="panel__link" href={reportLink("sales")}>Full sales report <Icon name="arrow" size={14} /></a>
       <BarList title="Orders by district" rows={d.districts.map((x) => ({ label: x.name, value: x.orders, display: `${x.orders}`, note: formatBdt(x.revenue) }))} />
     </section>
     <section class="panel">
+      <a class="panel__link" href={reportLink("sales")}>Full sales report <Icon name="arrow" size={14} /></a>
       <BarList title="Coupons used" rows={d.coupons.map((c) => ({ label: c.code, value: c.orders, display: `${c.orders}`, note: `${formatBdt(c.discount)} off` }))} empty="No coupons used in this period." />
     </section>
   </div>
@@ -406,11 +404,6 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
 </Admin>
 
 <script>
-  document.querySelectorAll<HTMLFormElement>('[data-auto-submit]').forEach((f) => {
-    f.addEventListener('change', () => {
-      if (f.checkValidity()) f.submit();
-    });
-  });
   document.querySelectorAll<HTMLElement>('[data-chart-tabs]').forEach((box) => {
     const tabs = [...box.querySelectorAll<HTMLButtonElement>('[data-show]')];
     tabs.forEach((t) =>
@@ -597,24 +590,6 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
     font-weight: 400;
   }
 
-  .pickers {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3) var(--space-5);
-    font-size: var(--text-sm);
-  }
-  .picker {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .picker label {
-    color: var(--silver-300);
-    font-weight: 600;
-  }
-
   .grid3,
   .grid2 {
     display: grid;
@@ -691,6 +666,9 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
     border-radius: var(--radius-lg);
     background: linear-gradient(160deg, var(--ink-850), var(--ink-900));
   }
+  .tile:hover, .tile:focus-visible { border-color: var(--gold-400); background: var(--ink-850); }
+  .tile:focus-visible, .today a:focus-visible { outline: 2px solid var(--gold-300); outline-offset: 2px; }
+  .tile__detail { display: flex; gap: 4px; align-items: center; color: var(--gold-200); font-size: var(--text-xs); margin-top: auto; }
   .tile__top {
     display: flex;
     justify-content: space-between;

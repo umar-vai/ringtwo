@@ -156,3 +156,7 @@ test/         Vitest tests, run inside workerd
 ## Caching
 
 Public pages and `/img/*` photos go through the Cloudflare edge cache (`src/server/edge-cache.ts`, used in `src/worker.ts`). A page is cached only if it answers 200, sets no cookie and has `s-maxage` in its `Cache-Control`. Ad click ids (`fbclid`, `utm_*`, `gclid`) are ignored in the cache key. Responses carry `X-Edge-Cache: HIT` or `MISS`. Admin, checkout, account and `/api/me` are `no-store` and never cached. The Cache API does not run on `workers.dev`, only on the real domains.
+
+## Dashboard reports and date ranges (30 Nov 2026)
+
+The dashboard KPI and today-strip cards link to protected read-only reports with the same Dhaka calendar range. Booked and delivered order values use current statuses and order creation dates; cash reports use invoice issuance dates and net verified payment events. Open orders remain a live workflow queue. The shared date picker has presets, two calendars, manual date inputs, explicit Update/Cancel and a 1,100-day limit. Reports include paginated records and relevant breakdowns; customer groups do not expose phone hashes. CI and authenticated preview acceptance are required before production deployment.

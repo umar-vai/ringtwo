@@ -2,6 +2,8 @@
 import { env } from 'cloudflare:workers';
 import StatusPill from '../../../components/admin/StatusPill.astro';
 import Admin from '../../../layouts/Admin.astro';
+import DateRange from '../../../components/admin/DateRange.astro';
+import { rangeForDays } from '../../../server/dashboard';
 import { formatBdt } from '../../../domain/money';
 import { DISTRICTS } from '../../../domain/bd';
 import { ORDER_STATUSES } from '../../../db/schema';
@@ -26,6 +28,9 @@ const sourceRaw = sp.get('source') ?? '';
 const source = sourceRaw in SOURCES ? sourceRaw : undefined;
 const { orders, counts, per } = await listOrders(env.DB, status, page, { sort, dir, from, to, district, source });
 const filtered = Boolean(from || to || district || source);
+const today = rangeForDays(1).days[0]!;
+const dateFields = { status:status||'all', sort, dir, district:district??'', source:source??'' };
+const resetDates = '/admin/orders?' + new URLSearchParams(dateFields);
 // Links that keep every filter and change one thing.
 const link = (extra: Record<string, string>, drop: string[] = []) => {
   const u = new URLSearchParams(sp);
@@ -70,12 +75,13 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
     {ORDER_STATUSES.map((s) => <a href={link({ status: s }, ['page'])} aria-current={s === status ? 'true' : undefined}>{s} ({counts[s] ?? 0})</a>)}
     <a href={link({ status: 'all' }, ['page'])} aria-current={status === '' ? 'true' : undefined}>all ({Object.values(counts).reduce((a, b) => a + b, 0)})</a>
   </nav>
+  <DateRange from={from} to={to} today={today} action="/admin/orders" hiddenFields={dateFields} clearHref={resetDates} />
   <form class="filters" method="get">
     <input type="hidden" name="status" value={status || 'all'} />
     <input type="hidden" name="sort" value={sort} />
     <input type="hidden" name="dir" value={dir} />
-    <label>From <input type="date" name="from" value={from} /></label>
-    <label>To <input type="date" name="to" value={to} /></label>
+    <input type="hidden" name="from" value={from} />
+    <input type="hidden" name="to" value={to} />
     <label>
       District
       <select name="district">
