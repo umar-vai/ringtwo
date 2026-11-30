@@ -2,7 +2,7 @@ import { openCustomer } from '../domain/crypto';
 import { DISTRICTS, type DistrictCode } from '../domain/bd';
 
 // Numbers for the admin dashboard. Days are Dhaka calendar days (UTC+6).
-// "Booked" = not cancelled and not returned; "delivered" = cash collected.
+// "Booked" = not cancelled and not returned; "delivered" is order value, not verified cash.
 
 const DHAKA = "'+6 hours'";
 const BOOKED = "o.status NOT IN ('cancelled','returned')";
@@ -41,7 +41,7 @@ export function rangeForDays(days: number, now = new Date()): Period {
 }
 
 export const MAX_RANGE_DAYS = 1100;
-const isDay = (s: string | null | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+const isDay = (s: string | null | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 
 /**
  * A range between two Dhaka calendar days, both included. Swaps them when
@@ -84,7 +84,7 @@ export type Kpis = {
   repeatCustomers: number;
 };
 
-async function kpis(db: D1Database, r: Range): Promise<Kpis> {
+export async function kpis(db: D1Database, r: Range): Promise<Kpis> {
   const row = await db
     .prepare(
       `SELECT COUNT(*) AS orders,
