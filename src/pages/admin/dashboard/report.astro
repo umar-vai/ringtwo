@@ -8,6 +8,7 @@ import { DISTRICTS } from '../../../domain/bd';
 import { rangeForDates, rangeForDays, growth } from '../../../server/dashboard';
 import { METRICS, isMetric, metricReport, type Metric } from '../../../server/dashboard-report';
 const q = Astro.url.searchParams;
+const compare = q.get('compare') === '1';
 const raw = q.get('metric');
 const metric = isMetric(raw) ? raw : 'sales';
 const period = rangeForDates(q.get('from'), q.get('to')) ?? rangeForDays(30);
@@ -27,8 +28,8 @@ const description:Record<Metric,string> = {
  'cash-website':'Website invoices issued during the selected period, excluding cancelled and returned orders.',
  'cash-offline':'Offline invoices issued during the selected period, excluding cancelled and returned orders.'
 };
-const href = (m:Metric, p=1) => '/admin/dashboard/report?' + new URLSearchParams({metric:m,from,to,page:String(p)});
-const back = '/admin/dashboard?' + new URLSearchParams({from,to});
+const href = (m:Metric, p=1) => '/admin/dashboard/report?' + new URLSearchParams({metric:m,from,to,page:String(p),compare:compare?'1':'0'});
+const back = '/admin/dashboard?' + new URLSearchParams({from,to,compare:compare?'1':'0'});
 const dhaka = (iso:string) => new Date(iso).toLocaleString('en-GB',{timeZone:'Asia/Dhaka',dateStyle:'medium',timeStyle:'short'});
 const dayText = (day:string) => new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
 const district = (code:string) => DISTRICTS[code as keyof typeof DISTRICTS] ?? code;
@@ -68,8 +69,8 @@ const breakouts= report.kind==='cash' ? [{title:'Invoice channels',rows:report.c
 <Admin title={labels[metric] + ' report'}>
  <header class="report-head"><div><a class="back" href={back}>← Dashboard</a><h1>{labels[metric]}</h1><p class="muted">{description[metric]}</p></div></header>
  <nav class="report-nav" aria-label="Reports">{METRICS.map(m=><a href={href(m)} aria-current={m===metric?'page':undefined}>{labels[m]}</a>)}</nav>
- {metric!=='open' && <><DateRange from={from} to={to} today={today} action="/admin/dashboard/report" hiddenFields={{metric}} clearHref={'/admin/dashboard/report?metric='+metric}/><p class="muted">{dayText(from)} – {dayText(to)} · {period.days.length} days · Dhaka time</p></>}
- <section class="summary" aria-label="Report totals">{cells.map(c=><article class="panel"><p class="muted">{c.label}</p><strong>{c.value}</strong>{c.note && <small class="muted">{c.note}</small>}</article>)}</section>
+ {metric!=='open' && <><DateRange from={from} to={to} today={today} action="/admin/dashboard/report" hiddenFields={{metric}} compare={compare} clearHref={'/admin/dashboard/report?metric='+metric}/><p class="muted">{dayText(from)} – {dayText(to)} · {period.days.length} days · Dhaka time</p></>}
+ <section class="summary" aria-label="Report totals">{cells.filter(c=>compare||(!c.label.startsWith('Previous period')&&c.label!=='Change')).map(c=><article class="panel"><p class="muted">{c.label}</p><strong>{c.value}</strong>{c.note && <small class="muted">{c.note}</small>}</article>)}</section>
  {metric!=='open' && <section class="panel"><ColumnChart title={chartMoney?(report.kind==='cash'?'Invoice value':'Matching order value'):'Matching orders'} points={points} tick={chartMoney?v=>money(v):v=>String(v)}/>{metric==='customers'&&<p class="muted">The chart counts kept orders, not unique customers per day.</p>}{metric==='cancelled'&&<p class="muted">Chart shows cancelled order counts; overall rate uses all placed orders.</p>}{metric==='average'&&<p class="muted">Chart shows booked value; average is the total divided by kept orders above.</p>}</section>}
  <section class="panel">
   <div class="report-head"><div><h2>{report.kind==='cash'?'Matching invoices':report.kind==='customers'?'Customer groups':'Matching orders'}</h2><p class="muted">{report.count} records · Page {report.page} of {Math.max(1,Math.ceil(report.count/report.per))}</p></div>{report.kind==='cash'&&<a class="back" href="/admin/receipts">Manage receipts</a>}</div>
