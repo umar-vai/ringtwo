@@ -5,7 +5,7 @@ import { customers, dashboard, growth, monthBounds, rangeForDates, rangeForDays 
 import { createOrder, transitionOrder } from '../src/server/orders';
 import { DEFAULT_ANNOUNCEMENTS, getAnalytics, getAnnouncements, saveAnalyticsField, saveAnnouncements } from '../src/server/site-settings';
 
-import { datePresets, lastDay, shiftMonth } from '../src/domain/admin-period';
+import { datePresets, lastDay, shiftMonth, previousPeriod } from '../src/domain/admin-period';
 import { metricReport } from '../src/server/dashboard-report';
 
 const db = env.DB;
@@ -173,5 +173,17 @@ describe('top banner messages', () => {
   it('an empty box hides the banner', async () => {
     expect(await saveAnnouncements(db, '  \n ')).toBeNull();
     expect(await getAnnouncements(db)).toEqual([]);
+  });
+});
+
+
+describe('Meta date range additions', () => {
+  it('selects the full previous calendar year including leap day', () => {
+    expect(datePresets('2025-01-01').find(p => p.label === 'Last year')).toEqual({label:'Last year', from:'2024-01-01', to:'2024-12-31'});
+  });
+  it('compares equally long inclusive periods across month and year boundaries', () => {
+    expect(previousPeriod('2026-11-01', '2026-11-30')).toEqual({from:'2026-10-02', to:'2026-10-31'});
+    expect(previousPeriod('2026-01-01', '2026-01-01')).toEqual({from:'2025-12-31', to:'2025-12-31'});
+    expect(previousPeriod('2024-03-01', '2024-03-01')).toEqual({from:'2024-02-29', to:'2024-02-29'});
   });
 });
