@@ -7,13 +7,15 @@ interface Props {
   action: string;
   hiddenFields?: Record<string, string>;
   clearHref?: string;
+  alignEnd?: boolean;
+  compare?: boolean;
 }
-const { from, to, today, action, hiddenFields = {}, clearHref } = Astro.props;
+const { from, to, today, action, hiddenFields = {}, clearHref, alignEnd = false, compare } = Astro.props;
 const presets = datePresets(today);
 const display = (day: string) => day && Number.isFinite(Date.parse(day + 'T00:00:00Z')) ? new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
 const selected = from && to ? presets.find(p => p.from === from && p.to === to)?.label : undefined;
 ---
-<details class="date-range" data-range data-today={today}>
+<details class:list={["date-range", {"date-range--end": alignEnd}]} data-range data-today={today}>
   <summary><span>▦ {selected ? selected + ': ' : ''}{from && to ? display(from) + ' – ' + display(to) : 'Select date range'}</span><span aria-hidden="true">▾</span></summary>
   <form method="get" action={action} class="range-pop">
     {Object.entries(hiddenFields).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
@@ -21,6 +23,7 @@ const selected = from && to ? presets.find(p => p.from === from && p.to === to)?
       <aside class="presets" aria-label="Date presets">
         <p>Quick date ranges</p>
         {presets.map(p => <button type="button" data-preset data-from={p.from} data-to={p.to} aria-pressed={p.from === from && p.to === to ? 'true' : 'false'}>{p.label}</button>)}
+        <button type="button" data-custom aria-pressed={!selected ? "true" : "false"}>Custom range</button>
       </aside>
       <div class="range-main">
         <div class="calendar-nav" data-calendar-nav hidden>
@@ -33,6 +36,7 @@ const selected = from && to ? presets.find(p => p.from === from && p.to === to)?
           <label>Start date <input type="date" name="from" value={from} max={today} required /></label>
           <label>End date <input type="date" name="to" value={to} max={today} required /></label>
         </div>
+        {compare !== undefined && <div class="compare-control"><input type="hidden" name="compare" value={compare ? "1" : "0"} /><label><input type="checkbox" data-compare checked={compare} /> Compare with previous period</label><p class="muted" data-compare-hint aria-live="polite"></p></div>}
         <p class="muted" data-range-hint aria-live="polite">Dates are shown in Dhaka time. Both dates are included (up to 1,100 days).</p>
       </div>
     </div>
@@ -44,7 +48,7 @@ const selected = from && to ? presets.find(p => p.from === from && p.to === to)?
   </form>
 </details>
 <script>
-  import { shiftDay, shiftMonth, lastDay } from '../../domain/admin-period';
+  import { shiftDay, shiftMonth, lastDay, previousPeriod } from '../../domain/admin-period';
   document.querySelectorAll<HTMLDetailsElement>('[data-range]').forEach(root => {
     const form = root.querySelector<HTMLFormElement>('form')!;
     const from = form.querySelector<HTMLInputElement>('[name=from]')!;
@@ -56,9 +60,15 @@ const selected = from && to ? presets.find(p => p.from === from && p.to === to)?
     const jump = root.querySelector<HTMLInputElement>('[data-jump]')!;
     const presets = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-preset]'));
     const hint = root.querySelector<HTMLElement>('[data-range-hint]')!;
-    let anchor = shiftMonth((to.value || today).slice(0, 7), -1);
+    const custom = root.querySelector<HTMLButtonElement>('[data-custom]')!;
+    const compare = root.querySelector<HTMLInputElement>('[data-compare]');
+    const compareValue = form.querySelector<HTMLInputElement>('[name=compare]');
+    const compareHint = root.querySelector<HTMLElement>('[data-compare-hint]');
+    let manual = !presets.some(p => p.dataset.from === from.value && p.dataset.to === to.value);
+    const firstMonth = () => { const m = (from.value || today).slice(0, 7); return m >= today.slice(0, 7) ? shiftMonth(m, -1) : m; };
+    let anchor = firstMonth();
     let choosingEnd = false;
-    const setMonth = () => { anchor = shiftMonth((to.value || today).slice(0, 7), -1); };
+    const setMonth = () => { anchor = firstMonth(); };
     function render(focusDay?: string) {
       calendar.replaceChildren();
       next.disabled = shiftMonth(anchor, 1) >= today.slice(0, 7);
@@ -88,6 +98,7 @@ const selected = from && to ? presets.find(p => p.from === from && p.to === to)?
           button.setAttribute('aria-pressed', String(included));
           if (value === from.value || value === to.value) button.dataset.edge = 'true';
           button.addEventListener('click', () => {
+            manual = true;
             if (!choosingEnd) { from.value = value; to.value = value; choosingEnd = true; }
             else { const a = from.value; from.value = a <= value ? a : value; to.value = a <= value ? value : a; choosingEnd = false; }
             render(value);
@@ -99,25 +110,37 @@ const selected = from && to ? presets.find(p => p.from === from && p.to === to)?
       const days = from.value && to.value ? (Date.parse(to.value) - Date.parse(from.value)) / 86400000 + 1 : 0;
       to.setCustomValidity(days < 1 || days > 1100 ? 'Choose an ordered range of 1 to 1,100 days.' : '');
       hint.textContent = choosingEnd ? 'Start selected. Choose the end date.' : days > 0 ? days + ' days selected · Dhaka time · both dates included' : 'Choose start and end dates · Dhaka time';
-      presets.forEach(p => p.setAttribute('aria-pressed', String(p.dataset.from === from.value && p.dataset.to === to.value)));
+      presets.forEach(p => p.setAttribute('aria-pressed', String(!manual && p.dataset.from === from.value && p.dataset.to === to.value)));
+      custom.setAttribute('aria-pressed', String(manual));
+      if (compare && compareValue && compareHint) {
+        compareValue.value = compare.checked ? '1' : '0';
+        compareHint.textContent = compare.checked && days > 0 && days <= 1100 ? (() => { const p = previousPeriod(from.value, to.value); return `${p.from} – ${p.to}`; })() : '';
+      }
       if (focusDay) calendar.querySelector<HTMLButtonElement>('[data-day="' + focusDay + '"]')?.focus();
     }
     nav.hidden = false; calendar.hidden = false;
     root.querySelector('[data-prev]')!.addEventListener('click', () => { anchor = shiftMonth(anchor, -1); render(); });
     next.addEventListener('click', () => { anchor = shiftMonth(anchor, 1); render(); });
     jump.addEventListener('change', () => { if (jump.value && jump.value <= today.slice(0, 7)) { anchor = shiftMonth(jump.value, -1); render(); } });
-    presets.forEach(p => p.addEventListener('click', () => { from.value = p.dataset.from!; to.value = p.dataset.to!; choosingEnd = false; setMonth(); render(); }));
-    [from, to].forEach(input => input.addEventListener('change', () => { choosingEnd = false; if (from.value && to.value && from.value > to.value) { const a = from.value; from.value = to.value; to.value = a; } setMonth(); render(); }));
-    function cancel() { form.reset(); choosingEnd = false; setMonth(); render(); root.open = false; root.querySelector('summary')?.focus(); }
+    custom.addEventListener('click', () => { manual = true; choosingEnd = false; render(); from.focus(); });
+    compare?.addEventListener('change', () => render());
+    presets.forEach(p => p.addEventListener('click', () => { manual = false; from.value = p.dataset.from!; to.value = p.dataset.to!; choosingEnd = false; setMonth(); render(); }));
+    [from, to].forEach(input => input.addEventListener('change', () => { manual = true; choosingEnd = false; if (from.value && to.value && from.value > to.value) { const a = from.value; from.value = to.value; to.value = a; } setMonth(); render(); }));
+    function cancel() { form.reset(); manual = !presets.some(p => p.dataset.from === from.value && p.dataset.to === to.value); choosingEnd = false; setMonth(); render(); root.open = false; root.querySelector('summary')?.focus(); }
     root.querySelector('[data-cancel]')!.addEventListener('click', cancel);
     root.addEventListener('keydown', e => { if (e.key === 'Escape' && root.open) { e.preventDefault(); cancel(); } });
-    root.addEventListener('toggle', () => { if (!root.open) { form.reset(); choosingEnd = false; setMonth(); render(); } });
+    root.addEventListener('toggle', () => { if (!root.open) { form.reset(); manual = !presets.some(p => p.dataset.from === from.value && p.dataset.to === to.value); choosingEnd = false; setMonth(); render(); } });
     render();
   });
 </script>
 <style>
   .date-range { position: relative; width: fit-content; max-width: 100%; }
-  summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; cursor: pointer; border: 1px solid var(--color-line); padding: .7rem 1rem; border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); }
+  summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; cursor: pointer; border: 1px solid var(--color-line); padding: .7rem 1rem; border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); border-color:var(--gold-400); }
+  .date-range--end .range-pop { left:auto; right:0; }
+  .compare-control { display:grid; gap:.35rem; font-size:var(--text-sm); }
+  .compare-control label { display:flex; align-items:center; gap:.5rem; }
+  .compare-control input[type=checkbox] { accent-color:var(--gold-300); width:1rem; height:1rem; }
+  .compare-control p:empty { display:none; }
   summary::-webkit-details-marker { display:none; }
   .range-pop { position: absolute; top: calc(100% + .5rem); left: 0; z-index: 15; width: min(48rem, calc(100vw - 3rem)); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: 0 12px 36px #0007; overflow: hidden; }
   .range-body { display: grid; grid-template-columns: 10rem minmax(0, 1fr); }

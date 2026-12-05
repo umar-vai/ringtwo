@@ -20,5 +20,12 @@ export function datePresets(today: string) {
     { label: 'This month', from: month + '-01', to: today },
     { label: 'Last month', from: prev + '-01', to: lastDay(prev) },
     { label: 'This year', from: today.slice(0, 4) + '-01-01', to: today },
+    { label: 'Last year', from: (Number(today.slice(0, 4)) - 1) + '-01-01', to: (Number(today.slice(0, 4)) - 1) + '-12-31' },
   ];
+}
+
+/** Previous equally long inclusive calendar period. */
+export function previousPeriod(from: string, to: string) {
+  const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+  return { from: shiftDay(from, -days), to: shiftDay(from, -1) };
 }

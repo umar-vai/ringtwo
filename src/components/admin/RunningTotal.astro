@@ -14,6 +14,7 @@ const { title, labels, current, previous, format, tick } = Astro.props;
 const sum = (xs: number[]) => xs.reduce<number[]>((acc, v) => [...acc, (acc.at(-1) ?? 0) + v], []);
 const cur = sum(current);
 const prev = sum(previous.slice(0, labels.length));
+const compare = previous.length > 0;
 const W = 720;
 const H = 220;
 const left = 52;
@@ -39,7 +40,7 @@ const labelEvery = Math.ceil(labels.length / 8);
 const end = cur.at(-1) ?? 0;
 const endBefore = prev.at(-1) ?? 0;
 const diff = endBefore ? Math.round(((end - endBefore) / endBefore) * 1000) / 10 : null;
-const points = labels.map((l, i) => ({ l, tip: `${l}: ${format(cur[i] ?? 0)} so far (before: ${format(prev[i] ?? 0)})`, x: x(i) }));
+const points = labels.map((l, i) => ({ l, tip: `${l}: ${format(cur[i] ?? 0)} so far${compare ? ` (before: ${format(prev[i] ?? 0)})` : ''}`, x: x(i) }));
 const slot = plotW / Math.max(labels.length - 1, 1);
 ---
 
@@ -48,7 +49,7 @@ const slot = plotW / Math.max(labels.length - 1, 1);
     <span>{title}</span>
     <span class="rt__legend">
       <span><i class="rt__key" />This period</span>
-      <span><i class="rt__key rt__key--prev" />Period before</span>
+      {compare && <span><i class="rt__key rt__key--prev" />Period before</span>}
     </span>
   </figcaption>
   <p class="rt__sum muted">
@@ -65,7 +66,7 @@ const slot = plotW / Math.max(labels.length - 1, 1);
           </g>
         ))
       }
-      <path class="line line--prev" d={path(prev)} />
+      {compare && <path class="line line--prev" d={path(prev)} />}
       <path class="area" d={`${path(cur)} L${x(cur.length - 1)},${top + plotH} L${x(0)},${top + plotH} Z`} />
       <path class="line" d={path(cur)} />
       <line class="cross" x1="0" x2="0" y1={top} y2={top + plotH} />
@@ -83,8 +84,8 @@ const slot = plotW / Math.max(labels.length - 1, 1);
   <details class="rt__table">
     <summary>Table view</summary>
     <table>
-      <thead><tr><th>Day</th><th>This period</th><th>Period before</th></tr></thead>
-      <tbody>{labels.map((l, i) => <tr><td>{l}</td><td>{format(cur[i] ?? 0)}</td><td>{format(prev[i] ?? 0)}</td></tr>)}</tbody>
+      <thead><tr><th>Day</th><th>This period</th>{compare && <th>Period before</th>}</tr></thead>
+      <tbody>{labels.map((l, i) => <tr><td>{l}</td><td>{format(cur[i] ?? 0)}</td>{compare && <td>{format(prev[i] ?? 0)}</td>}</tr>)}</tbody>
     </table>
   </details>
 </figure>

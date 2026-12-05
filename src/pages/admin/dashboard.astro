@@ -27,6 +27,7 @@ const RANGES = [
   { days: 730, label: '2Y' },
 ] as const;
 const query = Astro.url.searchParams;
+const compare = query.get('compare') === '1';
 const asked = Number(query.get('days'));
 // A picked month or a from/to range wins over the quick buttons.
 const picked = monthBounds(query.get('month')) ?? { from: query.get('from'), to: query.get('to') };
@@ -36,7 +37,7 @@ const quickDays = RANGES.some((r) => r.days === asked) ? asked : 30;
 const activePeriod = custom ?? rangeForDays(quickDays);
 const fromDay = activePeriod.days[0]!;
 const toDay = activePeriod.days.at(-1)!;
-const reportLink = (metric: string, from = fromDay, to = toDay) => `/admin/dashboard/report?${new URLSearchParams({ metric, from, to })}`;
+const reportLink = (metric: string, from = fromDay, to = toDay) => `/admin/dashboard/report?${new URLSearchParams({ metric, from, to, compare: compare ? '1' : '0' })}`;
 const [d, recent, low, toSwitch] = await Promise.all([dashboard(env.DB, activePeriod), listOrders(env.DB, '', 1), lowStock(env.DB, 7), ringsLeftToSwitch(env.DB)]);
 const days = d.days;
 const recentOrders = recent.orders.slice(0, 7);
@@ -221,11 +222,8 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
 
   <div class="period-bar">
     <h2>Performance <span class="muted">· {periodText}</span></h2>
-    <nav class="seg" aria-label="Period">
-      {RANGES.map((r) => <a href={`?days=${r.days}`} aria-current={!custom && r.days === days ? 'true' : undefined}>{r.label}</a>)}
-    </nav>
+    <DateRange from={fromDay} to={toDay} today={todayDay} action="/admin/dashboard" clearHref="/admin/dashboard" alignEnd compare={compare} />
   </div>
-  <DateRange from={fromDay} to={toDay} today={todayDay} action="/admin/dashboard" clearHref="/admin/dashboard" />
 
   <section class="tiles" aria-label="Key numbers">
     {
@@ -239,9 +237,9 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
             </div>
             <p class="tile__value">{t.value}</p>
             <div class="tile__foot">
-              <span class:list={['delta', { 'delta--good': good === true, 'delta--bad': good === false }]}>
+              {compare && <span class:list={['delta', { 'delta--good': good === true, 'delta--bad': good === false }]}>
                 {t.delta === null ? 'New' : t.delta === 0 ? '0%' : `${t.delta > 0 ? '▲' : '▼'} ${Math.abs(t.delta)}${'points' in t ? ' pts' : '%'}`}
-              </span>
+              </span>}
               <span class="muted">{t.sub}</span>
             </div>
             {'spark' in t && <Sparkline values={t.spark} />}
@@ -251,7 +249,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
       })
     }
   </section>
-  <p class="muted note">Arrows compare with the {days} days before. Sales (booked) leaves out cancelled and returned orders.</p>
+  <p class="muted note">{compare && <>Arrows compare with the {days} days before. </>}Sales (booked) leaves out cancelled and returned orders.</p>
 
   <section class="panel chart-panel" data-chart-tabs>
     <div class="panel__head">
@@ -267,7 +265,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
         title={d.bucket === 'month' ? 'Sales per month (Tk)' : 'Sales per day (Tk)'}
         points={d.series.map((p) => ({ label: label(p.day), value: p.revenue, display: formatBdt(p.revenue) }))}
         tick={(v) => compact(v)}
-        compare={{ label: 'Period before', values: d.previousSeries.map((p) => p.revenue), display: (v) => formatBdt(v) }}
+        compare={compare ? { label: 'Period before', values: d.previousSeries.map((p) => p.revenue), display: (v) => formatBdt(v) } : undefined}
       />
     </div>
     <div data-pane="orders" hidden>
@@ -275,7 +273,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
         title={d.bucket === 'month' ? 'Orders per month' : 'Orders per day'}
         points={d.series.map((p) => ({ label: label(p.day), value: p.orders, display: `${p.orders} orders${p.cancelled ? `, ${p.cancelled} cancelled` : ''}` }))}
         tick={(v) => String(v)}
-        compare={{ label: 'Period before', values: d.previousSeries.map((p) => p.orders), display: (v) => `${v} orders` }}
+        compare={compare ? { label: 'Period before', values: d.previousSeries.map((p) => p.orders), display: (v) => `${v} orders` } : undefined}
       />
     </div>
     <div data-pane="running" hidden>
@@ -283,7 +281,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
         title="Sales added up through the period (Tk)"
         labels={d.series.map((p) => label(p.day))}
         current={d.series.map((p) => p.revenue)}
-        previous={d.previousSeries.map((p) => p.revenue)}
+        previous={compare ? d.previousSeries.map((p) => p.revenue) : []}
         format={(v) => formatBdt(v)}
         tick={(v) => compact(v)}
       />
