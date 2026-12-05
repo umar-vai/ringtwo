@@ -160,3 +160,8 @@ Public pages and `/img/*` photos go through the Cloudflare edge cache (`src/serv
 ## Dashboard reports and date ranges (30 Nov 2026)
 
 The dashboard KPI and today-strip cards link to protected read-only reports with the same Dhaka calendar range. Booked and delivered order values use current statuses and order creation dates; cash reports use invoice issuance dates and net verified payment events. Open orders remain a live workflow queue. The shared date picker has presets, two calendars, manual date inputs, explicit Update/Cancel and a 1,100-day limit. Reports include paginated records and relevant breakdowns; customer groups do not expose phone hashes. CI and authenticated preview acceptance are required before production deployment.
+
+
+## Unified dashboard date range (5 Dec 2026)
+
+The Performance header uses one right-aligned date range control instead of separate quick buttons. Presets now include Last year and Custom range; the comparison checkbox controls the previous-period indicators and trend series. Comparison defaults off and is retained in detail report links and pagination. Existing days/month/from/to URLs remain valid. Dates use inclusive Dhaka calendar days, up to 1,100 days. Live operational queues remain live regardless of date range. Release requires CI and authenticated preview verification; use the existing manually confirmed production workflow. No database or deployment configuration changes.
