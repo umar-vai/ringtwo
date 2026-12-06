@@ -126,9 +126,11 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
 <Admin title={product.title}>
   <p><a href="/admin/products">← Products</a> · <a href={`/product/${product.slug}`} target="_blank">View in shop</a></p>
   <h1>{product.title}</h1>
-  {error && <p class="pill pill--warn" role="alert">{error}</p>}
-  {Astro.url.searchParams.has('size-deleted') && <p class="pill pill--good" role="status">Size deleted.</p>}
-  {Astro.url.searchParams.has('size-removed') && <p class="pill pill--good" role="status">Size removed from the shop. It had past orders, so those orders still show it.</p>}
+  <div data-flash>
+    {error && <p class="pill pill--warn" role="alert">{error}</p>}
+    {Astro.url.searchParams.has('size-deleted') && <p class="pill pill--good" role="status">Size deleted.</p>}
+    {Astro.url.searchParams.has('size-removed') && <p class="pill pill--good" role="status">Size removed from the shop. It had past orders, so those orders still show it.</p>}
+  </div>
 
   <section class="card" data-photo-drop>
     <h2 class="label">Photos</h2>
@@ -182,6 +184,7 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
     </fieldset>
 
     <h2 class="label">Sizes, prices and stock</h2>
+    <div data-sizes class="sizes">
     {
       product.variants.length ? (
         <>
@@ -223,6 +226,7 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
         <p class="muted">No sizes yet. Add them below, then make the product active.</p>
       )
     }
+    </div>
     <p class="muted">Stock changes are logged with your email. If an order arrives while you edit, its sale is kept.</p>
     <button class="button" type="submit">Save</button>
   </form>
@@ -241,9 +245,11 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
     </form>
   </details>
 
-  {product.variants.map((v) => <form id={`del-${v.id}`} method="post" hidden><input type="hidden" name="action" value="delete-size" /><input type="hidden" name="variant" value={v.id} /></form>)}
+  <div data-del-forms>
+    {product.variants.map((v) => <form id={`del-${v.id}`} method="post" hidden><input type="hidden" name="action" value="delete-size" /><input type="hidden" name="variant" value={v.id} /></form>)}
+  </div>
 
-  <form method="post" class="card add-sizes">
+  <form method="post" class="card add-sizes" data-add-sizes>
     <input type="hidden" name="action" value="add-sizes" />
     <h2 class="label">Add sizes</h2>
     <div class="size-picks">
@@ -366,6 +372,10 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
   .upload:focus-within {
     outline: 2px solid var(--color-focus);
   }
+  .sizes {
+    display: grid;
+    gap: var(--space-4);
+  }
   .bulk {
     padding: var(--space-3);
     border: 1px dashed var(--color-line);
@@ -447,22 +457,53 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
   window.addEventListener('dragover', (e) => hasFiles(e) && e.preventDefault());
   window.addEventListener('drop', (e) => hasFiles(e) && e.preventDefault());
 
+  // Shows the new state of a region without reloading, so unsaved edits stay.
+  const swap = (doc: Document, sel: string) => {
+    const fresh = doc.querySelector<HTMLElement>(sel);
+    const old = document.querySelector<HTMLElement>(sel);
+    if (!fresh || !old) return;
+    old.innerHTML = fresh.innerHTML;
+    old.hidden = fresh.hidden;
+  };
+  const syncFrom = (doc: Document) => {
+    // Typed values in the size table survive; hidden "shown" stock values come from the server.
+    const typed = new Map<string, string>();
+    document.querySelectorAll<HTMLInputElement>('[data-sizes] input:not([type=hidden])').forEach((i) => typed.set(i.name, i.value));
+    for (const sel of ['ul.photos', '[data-photos-hint]', '[data-sizes]', '[data-del-forms]', '[data-add-sizes]', '[data-flash]']) swap(doc, sel);
+    document.querySelectorAll<HTMLInputElement>('[data-sizes] input:not([type=hidden])').forEach((i) => {
+      if (typed.has(i.name)) i.value = typed.get(i.name)!;
+    });
+  };
+
+  // Add size, delete size and remove photo run in the background and never reload the page.
+  const quick = ['add-sizes', 'delete-size', 'image-delete'];
+  document.addEventListener('submit', async (e) => {
+    const form = e.target as HTMLFormElement;
+    const submitter = (e as SubmitEvent).submitter as HTMLElement | null;
+    const data = new FormData(form, submitter);
+    if (!quick.includes(String(data.get('action')))) return;
+    e.preventDefault();
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-sizes] button, [data-add-sizes] button, ul.photos button');
+    buttons.forEach((b) => (b.disabled = true));
+    try {
+      const res = await fetch(location.pathname, { method: 'POST', body: data });
+      syncFrom(new DOMParser().parseFromString(await res.text(), 'text/html'));
+    } catch {
+      const flash = document.querySelector('[data-flash]');
+      if (flash) flash.innerHTML = '<p class="pill pill--warn" role="alert">No connection. Nothing was changed. Try again.</p>';
+    } finally {
+      document.querySelectorAll<HTMLButtonElement>('[data-sizes] button, [data-add-sizes] button, ul.photos button').forEach((b) => (b.disabled = false));
+    }
+  });
+
   class PhotoUpload extends HTMLElement {
     busy = false;
     connectedCallback() {
       const input = this.querySelector('input')!;
       const status = this.querySelector<HTMLElement>('[data-status]')!;
       const zone = this.closest<HTMLElement>('[data-photo-drop]')!;
-      // Shows the new photos without reloading, so unsaved edits stay.
       const refresh = async () => {
-        const doc = new DOMParser().parseFromString(await (await fetch(location.pathname)).text(), 'text/html');
-        for (const sel of ['ul.photos', '[data-photos-hint]']) {
-          const fresh = doc.querySelector(sel);
-          const old = zone.querySelector(sel);
-          if (!fresh || !old) continue;
-          old.innerHTML = fresh.innerHTML;
-          (old as HTMLElement).hidden = (fresh as HTMLElement).hidden;
-        }
+        syncFrom(new DOMParser().parseFromString(await (await fetch(location.pathname)).text(), 'text/html'));
       };
       const upload = async (list: File[]) => {
         const files = list.filter((f) => f.type.startsWith('image/'));
