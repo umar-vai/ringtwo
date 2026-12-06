@@ -130,9 +130,9 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
   {Astro.url.searchParams.has('size-deleted') && <p class="pill pill--good" role="status">Size deleted.</p>}
   {Astro.url.searchParams.has('size-removed') && <p class="pill pill--good" role="status">Size removed from the shop. It had past orders, so those orders still show it.</p>}
 
-  <section class="card">
+  <section class="card" data-photo-drop>
     <h2 class="label">Photos</h2>
-    {product.images.length > 1 && <p class="muted">Drag a photo to change its place. The first photo is the main one.</p>}
+    <p class="muted" data-photos-hint hidden={product.images.length < 2}>Drag a photo to change its place. The first photo is the main one.</p>
     <ul class="photos" data-sortable>
       {
         product.images.map((img) => (
@@ -150,7 +150,7 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
     <photo-upload data-product={product.id} data-alt={product.title}>
       <label class="upload">
         <input type="file" accept="image/*" multiple />
-        <span>+ Add photos</span>
+        <span>+ Add photos<small>Drop photos anywhere in this box, or click to choose. Nothing else on the page is lost.</small></span>
       </label>
       <p class="muted" data-status>Pick one or more photos. They are resized in your browser before upload.</p>
     </photo-upload>
@@ -338,13 +338,25 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
     display: none;
   }
   .upload {
-    display: inline-grid;
+    display: grid;
     place-items: center;
-    width: 7.5rem;
-    aspect-ratio: 4 / 5;
+    min-height: 9rem;
+    margin-top: var(--space-3);
+    padding: var(--space-4);
+    text-align: center;
     border: 1px dashed var(--silver-500);
     cursor: pointer;
     font-weight: 600;
+  }
+  .upload small {
+    display: block;
+    margin-top: var(--space-1);
+    font-weight: 400;
+    color: var(--silver-300);
+  }
+  .card.is-over .upload {
+    border-color: var(--color-focus);
+    background: var(--color-surface);
   }
   .upload input {
     position: absolute;
@@ -429,24 +441,56 @@ const haveSizes = new Set(product.variants.map((v) => v.ringSize));
     if (btn && !confirm(btn.dataset.confirm!)) e.preventDefault();
   });
 
+  // A file dropped outside a drop box makes the browser open the photo and
+  // leave this page, losing everything not saved. Stop that everywhere.
+  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+  window.addEventListener('dragover', (e) => hasFiles(e) && e.preventDefault());
+  window.addEventListener('drop', (e) => hasFiles(e) && e.preventDefault());
+
   class PhotoUpload extends HTMLElement {
+    busy = false;
     connectedCallback() {
       const input = this.querySelector('input')!;
       const status = this.querySelector<HTMLElement>('[data-status]')!;
-      input.addEventListener('change', async () => {
-        const files = [...(input.files ?? [])].filter((f) => f.type.startsWith('image/'));
-        if (!files.length) return;
-        input.disabled = true;
+      const zone = this.closest<HTMLElement>('[data-photo-drop]')!;
+      // Shows the new photos without reloading, so unsaved edits stay.
+      const refresh = async () => {
+        const doc = new DOMParser().parseFromString(await (await fetch(location.pathname)).text(), 'text/html');
+        for (const sel of ['ul.photos', '[data-photos-hint]']) {
+          const fresh = doc.querySelector(sel);
+          const old = zone.querySelector(sel);
+          if (!fresh || !old) continue;
+          old.innerHTML = fresh.innerHTML;
+          (old as HTMLElement).hidden = (fresh as HTMLElement).hidden;
+        }
+      };
+      const upload = async (list: File[]) => {
+        const files = list.filter((f) => f.type.startsWith('image/'));
+        if (!files.length || this.busy) return;
+        this.busy = true;
         try {
           for (const [i, file] of files.entries()) {
             status.textContent = `Uploading ${i + 1} of ${files.length}…`;
             await uploadPhoto(file, { kind: 'product', product: this.dataset.product!, alt: this.dataset.alt! });
+            await refresh();
           }
-          location.reload();
+          status.textContent = `${files.length} photo${files.length > 1 ? 's' : ''} added.`;
         } catch (err) {
           status.textContent = `Upload failed: ${(err as Error).message}`;
-          input.disabled = false;
+        } finally {
+          this.busy = false;
+          input.value = '';
         }
+      };
+      input.addEventListener('change', () => upload([...(input.files ?? [])]));
+      let depth = 0;
+      zone.addEventListener('dragenter', (e) => { if (hasFiles(e)) { depth++; zone.classList.add('is-over'); } });
+      zone.addEventListener('dragleave', (e) => { if (hasFiles(e) && --depth <= 0) { depth = 0; zone.classList.remove('is-over'); } });
+      zone.addEventListener('drop', (e) => {
+        if (!hasFiles(e)) return;
+        depth = 0;
+        zone.classList.remove('is-over');
+        upload([...(e.dataTransfer?.files ?? [])]);
       });
     }
   }
