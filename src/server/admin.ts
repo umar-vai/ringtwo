@@ -25,7 +25,7 @@ export type OrderFilters = {
 const dhakaDayStart = (day: string) => new Date(`${day}T00:00:00+06:00`).toISOString();
 const isDay = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
 
-export async function listOrders(db: D1Database, status: OrderStatus | '' = '', page = 1, f: OrderFilters = {}) {
+export async function listOrders(db: D1Database, status: OrderStatus | '' = '', page = 1, f: OrderFilters = {}, customerKey?: string) {
   const per = 30;
   const where: string[] = [];
   const binds: unknown[] = [];
@@ -51,18 +51,30 @@ export async function listOrders(db: D1Database, status: OrderStatus | '' = '', 
   const order = `${ORDER_SORT[f.sort ?? 'date']} ${f.dir === 'asc' ? 'ASC' : 'DESC'}${f.sort && f.sort !== 'date' ? ', created_at DESC' : ''}`;
   const { results } = await db
     .prepare(
-      `SELECT id, reference, status, source, total_minor AS totalMinor, district_code AS districtCode, created_at AS createdAt, items
+      `SELECT id, reference, status, source, total_minor AS totalMinor, district_code AS districtCode, created_at AS createdAt, items, customer_cipher AS cipher
        FROM (SELECT o.*, (SELECT SUM(quantity) FROM all_order_lines l WHERE l.order_id = o.id) AS items FROM all_orders o ${sql(listWhere)})
        ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
     .bind(...listBinds, per, (page - 1) * per)
-    .all<{ id: string; reference: string; status: OrderStatus; source: string; totalMinor: number; districtCode: DistrictCode; createdAt: string; items: number }>();
+    .all<{ id: string; reference: string; status: OrderStatus; source: string; totalMinor: number; districtCode: DistrictCode; createdAt: string; items: number; cipher: string }>();
+  // Customer names are encrypted, so open them for this page only (30 rows at most).
+  const orders = await Promise.all(
+    results.map(async ({ cipher, ...o }) => {
+      let customerName: string | null = null;
+      try {
+        customerName = (await openCustomer(cipher, o.id, customerKey)).name || null;
+      } catch {
+        // An unreadable row still shows its order.
+      }
+      return { ...o, customerName };
+    }),
+  );
   // Counts per status follow the other filters, so the tabs match the list.
   const counts = await db
     .prepare(`SELECT status, COUNT(*) AS n FROM all_orders ${sql(where)} GROUP BY status`)
     .bind(...binds)
     .all<{ status: OrderStatus; n: number }>();
-  return { orders: results, per, counts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])) as Record<string, number> };
+  return { orders, per, counts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])) as Record<string, number> };
 }
 
 export async function getOrder(db: D1Database, reference: string, customerKey: string | undefined) {

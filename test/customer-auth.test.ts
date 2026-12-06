@@ -154,6 +154,10 @@ describe('old order import', () => {
     // Old orders show up with this shop's orders, read through the same views.
     const list = await listOrders(db, 'delivered');
     expect(list.orders.map((o) => [o.reference, o.source, o.items])).toEqual([['WC901', 'old site', 1]]);
+    const named = await listOrders(db, 'delivered', 1, {}, env.CUSTOMER_DATA_KEY);
+    expect(named.orders[0]).toMatchObject({ customerName: 'Sample Buyer' });
+    expect(named.orders[0]).not.toHaveProperty('cipher');
+    expect(list.orders[0]!.customerName).toBeNull();
     const detail = (await getOrder(db, 'WC901', env.CUSTOMER_DATA_KEY))!;
     expect(detail).toMatchObject({ oldSite: true, subtotalMinor: 320000, totalMinor: 327000 });
     expect(detail.customer?.name).toBe('Sample Buyer');

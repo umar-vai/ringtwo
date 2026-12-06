@@ -26,7 +26,7 @@ const district = isDistrictCode(districtRaw) ? districtRaw : undefined;
 const SOURCES = { website: 'Website', whatsapp: 'WhatsApp', messenger: 'Messenger', direct: 'Direct', 'old site': 'Old site' } as const;
 const sourceRaw = sp.get('source') ?? '';
 const source = sourceRaw in SOURCES ? sourceRaw : undefined;
-const { orders, counts, per } = await listOrders(env.DB, status, page, { sort, dir, from, to, district, source });
+const { orders, counts, per } = await listOrders(env.DB, status, page, { sort, dir, from, to, district, source }, env.CUSTOMER_DATA_KEY);
 const filtered = Boolean(from || to || district || source);
 const today = rangeForDays(1).days[0]!;
 const dateFields = { status:status||'all', sort, dir, district:district??'', source:source??'' };
@@ -106,6 +106,7 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
         <table>
           <thead>
             <tr>
+              <th>Customer</th>
               <th>Order</th>
               <SortTh label="Placed (Dhaka time)" col="date" sort={sort} dir={dir} first="desc" />
               <SortTh label="District" col="district" sort={sort} dir={dir} />
@@ -117,6 +118,7 @@ const dhaka = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone:
           <tbody>
             {orders.map((o) => (
               <tr>
+                <td>{o.customerName ?? <span class="muted">Name unavailable</span>}</td>
                 <td><a href={`/admin/orders/${o.reference}`}><strong>{o.reference}</strong></a>{o.source === 'old site' && <span class="muted"> · old site</span>}</td>
                 <td>{dhaka(o.createdAt)}</td>
                 <td>{DISTRICTS[o.districtCode] ?? o.districtCode}</td>
