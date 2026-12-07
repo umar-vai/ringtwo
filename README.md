@@ -165,3 +165,7 @@ The dashboard KPI and today-strip cards link to protected read-only reports with
 ## Unified dashboard date range (5 Dec 2026)
 
 The Performance header uses one right-aligned date range control instead of separate quick buttons. Presets now include Last year and Custom range; the comparison checkbox controls the previous-period indicators and trend series. Comparison defaults off and is retained in detail report links and pagination. Existing days/month/from/to URLs remain valid. Dates use inclusive Dhaka calendar days, up to 1,100 days. Live operational queues remain live regardless of date range. Release requires CI and authenticated preview verification; use the existing manually confirmed production workflow. No database or deployment configuration changes.
+
+## Storefront copy update (7 Dec 2026)
+
+Retired the advertised seven-day size exchange offer at the owner's request. Removed the banner default (including previously saved matching banner lines at read time), homepage band and policy/FAQ references. Existing return/refund eligibility and operational records are unchanged. Added banner regression coverage; CI and preview verification remain release gates. No production workflow or database schema changes.

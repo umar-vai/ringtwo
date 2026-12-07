@@ -42,7 +42,7 @@ export async function saveAnalyticsField(db: D1Database, key: AnalyticsKey, raw:
 
 // The scrolling banner at the top of every shop page. One message per line;
 // with no lines saved yet the shop shows these.
-export const DEFAULT_ANNOUNCEMENTS = ['ক্যাশ অন ডেলিভারি', 'সারা বাংলাদেশে হোম ডেলিভারি', 'আসল ৯২৫ স্টার্লিং সিলভার', '৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ'];
+export const DEFAULT_ANNOUNCEMENTS = ['ক্যাশ অন ডেলিভারি', 'সারা বাংলাদেশে হোম ডেলিভারি', 'আসল ৯২৫ স্টার্লিং সিলভার'];
 export const ANNOUNCE_LIMITS = { lines: 8, chars: 120 };
 let announceCache: { at: number; value: string[] } | null = null;
 
@@ -50,7 +50,10 @@ let announceCache: { at: number; value: string[] } | null = null;
 export async function getAnnouncements(db: D1Database): Promise<string[]> {
   if (announceCache && Date.now() - announceCache.at < 60_000) return announceCache.value;
   const raw = await getSetting(db, 'announcements');
-  const value = raw === null ? DEFAULT_ANNOUNCEMENTS : (JSON.parse(raw) as string[]);
+  // Hide the retired announcement even when it was previously saved in D1.
+  const value = raw === null ? DEFAULT_ANNOUNCEMENTS : (JSON.parse(raw) as string[]).filter(
+    (line) => !/^(?:৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ|7[ -]days? size exchange)$/i.test(line.trim().replace(/\s+/g, ' ')),
+  );
   announceCache = { at: Date.now(), value };
   return value;
 }

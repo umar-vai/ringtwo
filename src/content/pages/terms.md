@@ -28,9 +28,9 @@ These terms apply when you order from Ringhut at ringhutbd.com. By placing an or
 
 We deliver across Bangladesh through courier services. Delivery charges are listed on our [delivery page](/delivery). Delivery times depend on the courier and your location.
 
-## 5. Returns, exchanges and refunds
+## 5. Returns and refunds
 
-Returns, size exchanges and refunds follow our [Return & Refund Policy](/returns).
+Returns and refunds follow our [Return & Refund Policy](/returns).
 
 ## 6. Coupons
 

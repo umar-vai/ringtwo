@@ -165,6 +165,12 @@ describe('top banner messages', () => {
     expect(await getAnnouncements(db)).toEqual(['Eid sale 20% off', 'ফ্রি ডেলিভারি']);
   });
 
+  it('does not display the retired size exchange promise from saved announcements', async () => {
+    expect(await saveAnnouncements(db, 'Cash on Delivery\n৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ\n7 day size exchange')).toBeNull();
+    expect(await getAnnouncements(db)).toEqual(['Cash on Delivery']);
+    expect(DEFAULT_ANNOUNCEMENTS).not.toContain('৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ');
+  });
+
   it('refuses too many or too long messages', async () => {
     expect(await saveAnnouncements(db, Array.from({ length: 9 }, (_, i) => `m${i}`).join('\n'))).toMatch(/Up to 8/);
     expect(await saveAnnouncements(db, 'x'.repeat(121))).toMatch(/120/);
