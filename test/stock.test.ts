@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { listOrders, listProductsAdmin } from '../src/server/admin';
-import { applyStockCounts, checkStockCsv, parseCsv, stockCsv, stockSheet, stockSizes } from '../src/server/stock';
+import { applyStockCounts, checkStockCsv, parseCsv, stockCsv, stockSheet, stockSheetTotals, stockSizes } from '../src/server/stock';
 import { createOrder } from '../src/server/orders';
 
 const db = env.DB;
@@ -80,6 +80,19 @@ describe('batch stock', () => {
     expect((await stockSheet(db, { q: 'Stock Test', size: 'US 8' })).map((r) => r.sku)).toEqual(['ST-US8']);
   });
 
+  it('pages the stock sheet and counts the same sizes as the pages', async () => {
+    const all = await stockSheet(db, { q: 'ST-US' });
+    const totals = await stockSheetTotals(db, { q: 'ST-US' });
+    expect(totals.sizes).toBe(all.length);
+    expect(totals.rings).toBe(all.reduce((n, r) => n + r.stock, 0));
+    const first = await stockSheet(db, { q: 'ST-US', limit: 1, offset: 0 });
+    const second = await stockSheet(db, { q: 'ST-US', limit: 1, offset: 1 });
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(second[0]!.variantId).not.toBe(first[0]!.variantId);
+    expect(first[0]!.variantId).toBe(all[0]!.variantId);
+  });
+
   it('sorts sizes by number and lists them for the size picker', async () => {
     await db.prepare("INSERT OR IGNORE INTO variants (id, product_id, sku, ring_size, price_minor, stock, position) VALUES ('sv3','sp1','ST-US10','US 10',300000,1,2)").run();
     expect((await stockSheet(db, { q: 'Stock Test', sort: 'size' })).map((r) => r.size)).toEqual(['US 7', 'US 8', 'US 10']);
@@ -106,5 +119,30 @@ describe('list search and sort', () => {
     const none = await listOrders(db, '', 1, { from: '2001-01-01', to: '2001-01-02' });
     expect(none.orders).toEqual([]);
     expect(none.counts).toEqual({});
+  });
+});
+
+describe('bestsellers ranking', () => {
+  it('ranks by units in recent orders and ignores cancelled ones', async () => {
+    const { bestsellers, getDb } = await import('../src/server/catalog');
+    const now = new Date().toISOString();
+    const stmts: D1PreparedStatement[] = [];
+    // bp1 sells 5, bp2 sells 4, bp3 sells 3, bp4 sells 2; bp5 sells 9 but all cancelled.
+    const sales: [string, number, string][] = [['bp1', 5, 'confirmed'], ['bp2', 4, 'delivered'], ['bp3', 3, 'pending'], ['bp4', 2, 'shipped'], ['bp5', 9, 'cancelled']];
+    for (const [id, qty, status] of sales) {
+      stmts.push(
+        db.prepare(`INSERT OR IGNORE INTO products (id, slug, title, status, in_stock) VALUES ('${id}','${id}-ring','${id} Ring','active',1)`),
+        db.prepare(`INSERT OR IGNORE INTO variants (id, product_id, sku, ring_size, price_minor, stock, position) VALUES ('${id}v','${id}','${id.toUpperCase()}-1','US 7',100000,50,0)`),
+        db.prepare(`INSERT INTO orders (id, reference, status, subtotal_minor, shipping_minor, total_minor, shipping_zone, district_code, customer_cipher, phone_hash, created_at, updated_at)
+                    VALUES ('bo-${id}','BO-${id}','${status}',${qty * 100000},0,${qty * 100000},'inside-dhaka','BD-13','x','ph-${id}','${now}','${now}')`),
+        db.prepare(`INSERT INTO order_lines (order_id, line_no, variant_id, sku, title, ring_size, quantity, unit_price_minor, line_total_minor)
+                    VALUES ('bo-${id}',1,'${id}v','${id.toUpperCase()}-1','${id} Ring','US 7',${qty},100000,${qty * 100000})`),
+      );
+    }
+    await db.batch(stmts);
+    const { items, fromOrders } = await bestsellers(getDb(db), 8);
+    expect(fromOrders).toBe(true);
+    expect(items.map((i) => i.id).slice(0, 4)).toEqual(['bp1', 'bp2', 'bp3', 'bp4']);
+    expect(items.map((i) => i.id)).not.toContain('bp5');
   });
 });

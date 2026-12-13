@@ -41,7 +41,12 @@ if (Astro.request.method === 'POST') {
 const show = Astro.url.searchParams.get('show') === 'all' ? 'all' : 'stock';
 const all = await sizeSwitchList(env.DB);
 const withStock = all.filter((p) => p.sizes.some((s) => s.stock > 0));
-const list = show === 'all' ? all : withStock;
+const shown = show === 'all' ? all : withStock;
+// 40 rings a page keeps the page light; sizes left on "Choose" are skipped, so doing it in parts is fine.
+const PER_PAGE = 40;
+const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
+const page = Math.min(Math.max(Number(Astro.url.searchParams.get('page')) || 1, 1), pages);
+const list = shown.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 const moved = Astro.url.searchParams.get('moved');
 const skipped = Number(Astro.url.searchParams.get('skipped') ?? 0);
 const cleared = Astro.url.searchParams.get('cleared');
@@ -144,6 +149,15 @@ const emptyOld = all.reduce((n, p) => n + p.sizes.filter((s) => s.stock === 0).l
           <button class="button" type="submit">Save sizes</button>
         </div>
       </form>
+    )
+  }
+  {
+    pages > 1 && (
+      <nav class="tabs" aria-label="Pages">
+        {page > 1 && <a href={`?show=${show}&page=${page - 1}`}>Previous</a>}
+        <span class="muted">Page {page} of {pages} ({shown.length} rings). Save this page before moving on.</span>
+        {page < pages && <a href={`?show=${show}&page=${page + 1}`}>Next</a>}
+      </nav>
     )
   }
 </Admin>
