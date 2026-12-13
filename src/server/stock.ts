@@ -39,7 +39,7 @@ export async function stockSizes(db: D1Database): Promise<string[]> {
 /** Every size that is still sold, with its product. Draft and active products both. */
 export async function stockSheet(
   db: D1Database,
-  opts: { q?: string; category?: string; size?: string; only?: 'all' | 'zero' | 'active'; sort?: StockSort; dir?: 'asc' | 'desc' } = {},
+  opts: { q?: string; category?: string; size?: string; only?: 'all' | 'zero' | 'active'; sort?: StockSort; dir?: 'asc' | 'desc'; limit?: number; offset?: number } = {},
 ): Promise<StockRow[]> {
   const where = ['v.retired = 0', "p.status != 'archived'"];
   const binds: unknown[] = [];
@@ -57,16 +57,46 @@ export async function stockSheet(
   }
   if (opts.only === 'zero') where.push('v.stock = 0');
   if (opts.only === 'active') where.push("p.status = 'active'");
+  const paging = opts.limit ? ' LIMIT ? OFFSET ?' : '';
+  if (opts.limit) binds.push(opts.limit, opts.offset ?? 0);
   const { results } = await db
     .prepare(
       `SELECT v.id AS variantId, p.id AS productId, p.title, p.status, v.sku, v.ring_size AS size, v.stock,
               (SELECT r2_key FROM product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image
        FROM variants v JOIN products p ON p.id = v.product_id
-       WHERE ${where.join(' AND ')} ORDER BY ${SORT_SQL[opts.sort ?? 'product']} ${opts.dir === 'desc' ? 'DESC' : 'ASC'}, p.title COLLATE NOCASE, v.position`,
+       WHERE ${where.join(' AND ')} ORDER BY ${SORT_SQL[opts.sort ?? 'product']} ${opts.dir === 'desc' ? 'DESC' : 'ASC'}, p.title COLLATE NOCASE, v.position${paging}`,
     )
     .bind(...binds)
     .all<StockRow>();
   return results;
+}
+
+/** How many sizes match the same filters, and how many rings are in them. For paging. */
+export async function stockSheetTotals(
+  db: D1Database,
+  opts: { q?: string; category?: string; size?: string; only?: 'all' | 'zero' | 'active' } = {},
+): Promise<{ sizes: number; rings: number }> {
+  const where = ['v.retired = 0', "p.status != 'archived'"];
+  const binds: unknown[] = [];
+  if (opts.q) {
+    where.push('(p.title LIKE ? OR v.sku LIKE ?)');
+    binds.push(`%${opts.q}%`, `%${opts.q}%`);
+  }
+  if (opts.category) {
+    where.push('p.id IN (SELECT product_id FROM product_categories WHERE category_id = ?)');
+    binds.push(opts.category);
+  }
+  if (opts.size) {
+    where.push('v.ring_size = ?');
+    binds.push(opts.size);
+  }
+  if (opts.only === 'zero') where.push('v.stock = 0');
+  if (opts.only === 'active') where.push("p.status = 'active'");
+  const row = await db
+    .prepare(`SELECT COUNT(*) AS sizes, COALESCE(SUM(v.stock), 0) AS rings FROM variants v JOIN products p ON p.id = v.product_id WHERE ${where.join(' AND ')}`)
+    .bind(...binds)
+    .first<{ sizes: number; rings: number }>();
+  return row ?? { sizes: 0, rings: 0 };
 }
 
 /** The sheet as CSV for Excel. A BOM so Excel reads Bangla and other text as UTF-8. */

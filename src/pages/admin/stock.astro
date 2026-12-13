@@ -4,7 +4,7 @@ import Admin from '../../layouts/Admin.astro';
 import ProductThumb from '../../components/admin/ProductThumb.astro';
 import SortTh from '../../components/admin/SortTh.astro';
 import { listCategoriesAdmin } from '../../server/admin';
-import { applyStockCounts, checkStockCsv, stockSheet, stockSizes, STOCK_MAX, type CsvCheck, type StockSort } from '../../server/stock';
+import { applyStockCounts, checkStockCsv, stockSheet, stockSheetTotals, stockSizes, STOCK_MAX, type CsvCheck, type StockSort } from '../../server/stock';
 
 // Stock for many sizes at once: type the counted numbers in the table, or
 // download the file, change it in Excel and upload it back.
@@ -53,19 +53,22 @@ const p = Astro.url.searchParams;
 const q = p.get('q')?.trim().slice(0, 40) ?? '';
 const category = p.get('category') ?? '';
 const onlyRaw = p.get('only');
-const only = onlyRaw === 'zero' || onlyRaw === 'active' ? onlyRaw : 'all';
+const only: 'all' | 'zero' | 'active' = onlyRaw === 'zero' || onlyRaw === 'active' ? onlyRaw : 'all';
 const sortRaw = p.get('sort');
 const sort: StockSort = sortRaw === 'sku' || sortRaw === 'stock' || sortRaw === 'size' ? sortRaw : 'product';
 const size = p.get('size') ?? '';
 const dir = p.get('dir') === 'desc' ? 'desc' : 'asc';
-const [rows, categories, sizes] = await Promise.all([
-  stockSheet(env.DB, { q, category: category || undefined, size: size || undefined, only, sort, dir }),
-  listCategoriesAdmin(env.DB),
-  stockSizes(env.DB),
-]);
-const total = rows.reduce((n, r) => n + r.stock, 0);
+// Pages of 200 sizes: with a big catalogue the whole sheet is megabytes of HTML.
+const PER_PAGE = 200;
+const filter = { q, category: category || undefined, size: size || undefined, only };
+const [totals, categories, sizes] = await Promise.all([stockSheetTotals(env.DB, filter), listCategoriesAdmin(env.DB), stockSizes(env.DB)]);
+const pages = Math.max(1, Math.ceil(totals.sizes / PER_PAGE));
+const page = Math.min(Math.max(Number(p.get('page')) || 1, 1), pages);
+const rows = await stockSheet(env.DB, { ...filter, sort, dir, limit: PER_PAGE, offset: (page - 1) * PER_PAGE });
+const total = totals.rings;
 const keep = (extra: Record<string, string>) => {
   const u = new URLSearchParams(p);
+  u.delete('page');
   for (const [k, v] of Object.entries(extra)) u.set(k, v);
   return `?${u}`;
 };
@@ -160,7 +163,7 @@ const keep = (extra: Record<string, string>) => {
   <form method="post" data-stock>
     <input type="hidden" name="action" value="save" />
     <div class="bar">
-      <p class="muted">{rows.length} sizes · {total} rings in stock. Type the number you counted; it replaces the old number.</p>
+      <p class="muted">{totals.sizes} sizes · {total} rings in stock{pages > 1 ? `, page ${page} of ${pages}` : ''}. Type the number you counted; it replaces the old number.</p>
       <button class="button" type="submit" data-save>Save changes</button>
     </div>
     <div class="table-wrap">
@@ -201,6 +204,15 @@ const keep = (extra: Record<string, string>) => {
     </div>
     <button class="button" type="submit">Save changes</button>
   </form>
+  {
+    pages > 1 && (
+      <nav class="tabs" aria-label="Pages">
+        {page > 1 && <a href={keep({ page: String(page - 1) })}>Previous</a>}
+        <span class="muted">Page {page} of {pages}</span>
+        {page < pages && <a href={keep({ page: String(page + 1) })}>Next</a>}
+      </nav>
+    )
+  }
 </Admin>
 
 <script>
