@@ -173,6 +173,7 @@ export const orders = sqliteTable(
   },
   (t) => [
     index('orders_status_created_idx').on(t.status, t.createdAt),
+    index('orders_created_idx').on(t.createdAt),
     index('orders_phone_idx').on(t.phoneHash),
     index('orders_customer_idx').on(t.customerId, t.createdAt),
     check(

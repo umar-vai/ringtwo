@@ -355,14 +355,19 @@ export async function customers(
   }[opts.sort ?? 'recent'];
   const { results } = await db
     .prepare(
-      `SELECT o.phone_hash AS phoneHash, COUNT(*) AS orders,
-              SUM(o.status NOT IN ('cancelled','returned')) AS booked,
-              COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','returned') THEN o.total_minor END), 0) AS spent,
-              SUM(o.status = 'cancelled') AS cancelled,
-              MIN(o.created_at) AS firstOrder, MAX(o.created_at) AS lastOrder,
-              (SELECT x.id FROM all_orders x WHERE x.phone_hash = o.phone_hash ORDER BY x.created_at DESC LIMIT 1) AS lastId
-       FROM all_orders o ${opts.phoneHash ? 'WHERE o.phone_hash = ?' : ''}
-       GROUP BY o.phone_hash ORDER BY ${order} LIMIT ?`,
+      // The last order is looked up only for the rows that survive LIMIT, not for every customer.
+      `SELECT g.*,
+              (SELECT x.id FROM all_orders x WHERE x.phone_hash = g.phoneHash ORDER BY x.created_at DESC LIMIT 1) AS lastId
+       FROM (
+         SELECT o.phone_hash AS phoneHash, COUNT(*) AS orders,
+                SUM(o.status NOT IN ('cancelled','returned')) AS booked,
+                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','returned') THEN o.total_minor END), 0) AS spent,
+                SUM(o.status = 'cancelled') AS cancelled,
+                MIN(o.created_at) AS firstOrder, MAX(o.created_at) AS lastOrder
+         FROM all_orders o ${opts.phoneHash ? 'WHERE o.phone_hash = ?' : ''}
+         GROUP BY o.phone_hash ORDER BY ${order} LIMIT ?
+       ) g
+       ORDER BY ${order}`,
     )
     .bind(...(opts.phoneHash ? [opts.phoneHash] : []), opts.limit ?? 100)
     .all<Omit<CustomerRow, 'name' | 'phone' | 'district' | 'lastReference'> & { lastId: string }>();

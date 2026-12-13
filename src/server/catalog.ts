@@ -197,18 +197,30 @@ export async function getProductBySlug(db: Db, slug: string) {
  * rank (before launch), falls back to products marked featured, and says so,
  * so the page never claims sales that did not happen.
  */
+const RECENT_ORDERS_FOR_RANKING = 3000;
+
 export async function bestsellers(db: Db, limit = 8): Promise<{ items: ProductCard[]; fromOrders: boolean }> {
   const since = new Date(Date.now() - 90 * 86400000).toISOString();
-  const ranked = await db
-    .select({ id: s.products.id, sold: sql<number>`sum(${s.orderLines.quantity})` })
-    .from(s.orderLines)
-    .innerJoin(s.orders, eq(s.orders.id, s.orderLines.orderId))
-    .innerJoin(s.variants, eq(s.variants.id, s.orderLines.variantId))
-    .innerJoin(s.products, eq(s.products.id, s.variants.productId))
-    .where(and(gte(s.orders.createdAt, since), sql`${s.orders.status} NOT IN ('cancelled','returned')`, eq(s.products.status, 'active')))
-    .groupBy(s.products.id)
-    .orderBy(desc(sql`sum(${s.orderLines.quantity})`))
-    .limit(limit);
+  // Reads only the newest RECENT_ORDERS_FOR_RANKING orders (orders_created_idx),
+  // then walks their lines by primary key, so the cost stays flat however many
+  // orders the shop has. CROSS JOIN pins the join order: left alone, SQLite
+  // starts from products and scans every order line ever sold.
+  const { results } = await db.$client
+    .prepare(
+      `WITH recent AS MATERIALIZED (
+         SELECT id, status FROM orders WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?
+       )
+       SELECT v.product_id AS id, SUM(ol.quantity) AS sold
+       FROM recent r
+       CROSS JOIN order_lines ol ON ol.order_id = r.id
+       CROSS JOIN variants v ON v.id = ol.variant_id
+       CROSS JOIN products p ON p.id = v.product_id
+       WHERE r.status NOT IN ('cancelled', 'returned') AND p.status = 'active'
+       GROUP BY v.product_id ORDER BY sold DESC LIMIT ?`,
+    )
+    .bind(since, RECENT_ORDERS_FOR_RANKING, limit)
+    .all<{ id: string; sold: number }>();
+  const ranked = results;
   if (ranked.length >= 4) {
     const rows = await db
       .select(cardColumns)
