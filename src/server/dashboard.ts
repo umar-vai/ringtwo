@@ -6,6 +6,29 @@ import { DISTRICTS, type DistrictCode } from '../domain/bd';
 
 const DHAKA = "'+6 hours'";
 const BOOKED = "o.status NOT IN ('cancelled','returned')";
+// Old shop statuses that all_orders maps to a booked order (everything but cancelled and returned).
+const LEGACY_BOOKED = "('completed','processing','on-hold','pending')";
+
+/**
+ * Lines of booked orders created between ?1 and ?2, from the real tables.
+ * Going through the all_order_lines view makes SQLite read and index every
+ * line ever sold on each dashboard load; this starts from the orders in the
+ * range (created_at indexes) and walks their lines by primary key instead.
+ * Columns: title, ring_size, quantity, line_total_minor.
+ */
+const LINES_IN_RANGE = `(
+  SELECT l.title, l.ring_size, l.quantity, l.line_total_minor
+    FROM orders o JOIN order_lines l ON l.order_id = o.id
+    WHERE ${BOOKED} AND o.created_at >= ?1 AND o.created_at < ?2
+  UNION ALL
+  SELECT m.title, m.ring_size, m.quantity, m.line_total_minor
+    FROM orders o JOIN order_manual_lines m ON m.order_id = o.id
+    WHERE ${BOOKED} AND o.created_at >= ?1 AND o.created_at < ?2
+  UNION ALL
+  SELECT ll.title, ll.ring_size, ll.quantity, ll.line_total_minor
+    FROM legacy_orders lo JOIN legacy_order_lines ll ON ll.woo_id = lo.woo_id
+    WHERE lo.status IN ${LEGACY_BOOKED} AND lo.created_at >= ?1 AND lo.created_at < ?2
+)`;
 
 export type Range = { from: string; to: string }; // ISO instants, to exclusive
 
@@ -102,12 +125,22 @@ export async function kpis(db: D1Database, r: Range): Promise<Kpis> {
   const extra = await db
     .prepare(
       `SELECT
-         (SELECT COALESCE(SUM(l.quantity), 0) FROM all_order_lines l JOIN all_orders o ON o.id = l.order_id
-            WHERE ${BOOKED} AND o.created_at >= ?1 AND o.created_at < ?2) AS items,
-         (SELECT COUNT(DISTINCT o.phone_hash) FROM all_orders o
-            WHERE ${BOOKED} AND o.created_at >= ?1 AND o.created_at < ?2
-              AND EXISTS (SELECT 1 FROM all_orders p WHERE p.phone_hash = o.phone_hash AND p.created_at < o.created_at
-                          AND p.status NOT IN ('cancelled','returned'))) AS repeatCustomers`,
+         (SELECT COALESCE(SUM(quantity), 0) FROM ${LINES_IN_RANGE}) AS items,
+         (SELECT COUNT(*) FROM (
+            SELECT o.phone_hash FROM orders o
+             WHERE ${BOOKED} AND o.created_at >= ?1 AND o.created_at < ?2
+               AND (EXISTS (SELECT 1 FROM orders p WHERE p.phone_hash = o.phone_hash AND p.created_at < o.created_at
+                              AND p.status NOT IN ('cancelled','returned'))
+                    OR EXISTS (SELECT 1 FROM legacy_orders q WHERE q.phone_hash = o.phone_hash AND q.created_at < o.created_at
+                                 AND q.status IN ${LEGACY_BOOKED}))
+            UNION
+            SELECT COALESCE(lo.phone_hash, 'no-phone:' || lo.woo_id) FROM legacy_orders lo
+             WHERE lo.status IN ${LEGACY_BOOKED} AND lo.created_at >= ?1 AND lo.created_at < ?2
+               AND (EXISTS (SELECT 1 FROM orders p WHERE p.phone_hash = lo.phone_hash AND p.created_at < lo.created_at
+                              AND p.status NOT IN ('cancelled','returned'))
+                    OR EXISTS (SELECT 1 FROM legacy_orders q WHERE q.phone_hash = lo.phone_hash AND q.created_at < lo.created_at
+                                 AND q.status IN ${LEGACY_BOOKED}))
+          )) AS repeatCustomers`,
     )
     .bind(r.from, r.to)
     .first<{ items: number; repeatCustomers: number }>();
@@ -142,19 +175,15 @@ export async function dashboard(db: D1Database, spec: number | Period) {
     db.prepare('SELECT o.status, COUNT(*) AS n FROM all_orders o WHERE o.created_at >= ? AND o.created_at < ? GROUP BY o.status').bind(...b).all<{ status: string; n: number }>(),
     db
       .prepare(
-        `SELECT l.title, SUM(l.quantity) AS qty, SUM(l.line_total_minor) AS revenue
-         FROM all_order_lines l JOIN all_orders o ON o.id = l.order_id
-         WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
-         GROUP BY l.title ORDER BY qty DESC, revenue DESC LIMIT 8`,
+        `SELECT title, SUM(quantity) AS qty, SUM(line_total_minor) AS revenue
+         FROM ${LINES_IN_RANGE} GROUP BY title ORDER BY qty DESC, revenue DESC LIMIT 8`,
       )
       .bind(...b)
       .all<{ title: string; qty: number; revenue: number }>(),
     db
       .prepare(
-        `SELECT COALESCE(l.ring_size, 'One size') AS size, SUM(l.quantity) AS qty
-         FROM all_order_lines l JOIN all_orders o ON o.id = l.order_id
-         WHERE ${BOOKED} AND o.created_at >= ? AND o.created_at < ?
-         GROUP BY size ORDER BY qty DESC LIMIT 40`,
+        `SELECT COALESCE(ring_size, 'One size') AS size, SUM(quantity) AS qty
+         FROM ${LINES_IN_RANGE} GROUP BY size ORDER BY qty DESC LIMIT 40`,
       )
       .bind(...b)
       .all<{ size: string; qty: number }>(),
