@@ -98,9 +98,11 @@ const level = (n: number) => (n === 0 || max === 0 ? 0 : Math.max(1, Math.ceil((
     border-radius: 4px;
     background: var(--ink-800);
   }
-  .heat__cell:hover {
-    outline: 2px solid var(--color-text);
-    outline-offset: -1px;
+  @media (hover: hover) {
+    .heat__cell:hover {
+      outline: 2px solid var(--color-text);
+      outline-offset: -1px;
+    }
   }
   [data-l='1'] {
     background: color-mix(in srgb, var(--gold-400) 20%, var(--ink-800));

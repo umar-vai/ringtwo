@@ -19,7 +19,6 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
 {
   items.length > 1 && (
     <spotlight-slider class:list={['spot', { 'spot--flip': flip }]} aria-roledescription="carousel" aria-label={title}>
-      <div class="spot__glow" aria-hidden="true" />
       <div class="container spot__inner">
         <div class="spot__head">
           <p class="label">{title}</p>
@@ -75,23 +74,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     display: block;
     overflow: hidden;
     padding-block: var(--section-gap);
-    background: radial-gradient(120% 80% at 80% 20%, var(--ink-800), var(--ink-950) 60%);
-  }
-  .spot__glow {
-    position: absolute;
-    width: 60vmax;
-    height: 60vmax;
-    right: -20vmax;
-    top: -20vmax;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgb(212 169 86 / 0.18), transparent 60%);
-    animation: drift 14s ease-in-out infinite alternate;
-    pointer-events: none;
-  }
-  @keyframes drift {
-    to {
-      transform: translate(-12vmax, 10vmax) scale(1.1);
-    }
+    background: var(--color-surface);
   }
   /* Heading on top; below it the ring on show and, beside it, a column of
      the five rings with a bar that fills while each one is on show. */
@@ -115,13 +98,13 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     opacity: 0;
     visibility: hidden;
     transition:
-      opacity 700ms var(--ease),
-      visibility 0s linear 700ms;
+      opacity var(--duration-slide) var(--ease),
+      visibility 0s linear var(--duration-slide);
   }
   .spot__slide[data-active] {
     opacity: 1;
     visibility: visible;
-    transition: opacity 700ms var(--ease);
+    transition: opacity var(--duration-slide) var(--ease);
   }
   .spot__stage {
     cursor: grab;
@@ -135,17 +118,12 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     max-height: 55svh;
     overflow: hidden;
     background: var(--color-photo);
-    box-shadow: 0 30px 80px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(226 192 124 / 0.25);
+    border-radius: var(--radius-sm);
   }
   .spot__media img {
     width: 100%;
     height: 100%;
     object-fit: contain;
-    transform: scale(1.12) translateX(4%);
-    transition: transform 1600ms var(--ease);
-  }
-  .spot__slide[data-active] .spot__media img {
-    transform: none;
   }
   .spot__copy {
     position: relative;
@@ -159,14 +137,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     font-size: clamp(6rem, 4rem + 10vw, 13rem);
     font-weight: 600;
     line-height: 0.75;
-    color: transparent;
-    -webkit-text-stroke: 1.5px var(--gold-400);
-    opacity: 0.9;
-    transform: translateY(30%);
-    transition: transform 900ms var(--ease);
-  }
-  .spot__slide[data-active] .spot__rank {
-    transform: none;
+    color: var(--ink-700);
   }
   .spot__name {
     font-family: var(--font-display);
@@ -191,36 +162,33 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
   }
   .spot__off {
     padding: 0.15rem 0.6rem 0.05rem;
-    border-radius: 2rem;
-    background: var(--gradient-gold);
-    color: var(--ink-950);
+    border: 1px solid var(--gold-600);
+    border-radius: var(--radius-sm);
+    color: var(--gold-200);
     font-size: var(--text-sm);
     font-weight: 600;
-    animation: pulse 2.4s var(--ease) infinite;
-  }
-  @keyframes pulse {
-    50% {
-      box-shadow: 0 0 0 6px rgb(226 192 124 / 0.18);
-    }
   }
   .spot__name,
   .spot__price,
   .spot__sizes,
   .spot__copy .button {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(8px);
     transition:
-      opacity 600ms var(--ease),
-      transform 600ms var(--ease);
+      opacity var(--duration-enter) var(--ease),
+      transform var(--duration-enter) var(--ease),
+      background-color var(--duration) var(--ease),
+      border-color var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
   }
   .spot__slide[data-active] :is(.spot__name, .spot__price, .spot__sizes, .button) {
     opacity: 1;
     transform: none;
   }
-  .spot__slide[data-active] .spot__name { transition-delay: 150ms; }
-  .spot__slide[data-active] .spot__price { transition-delay: 250ms; }
-  .spot__slide[data-active] .spot__sizes { transition-delay: 330ms; }
-  .spot__slide[data-active] .button { transition-delay: 420ms; }
+  .spot__slide[data-active] .spot__name { transition-delay: 40ms; }
+  .spot__slide[data-active] .spot__price { transition-delay: 80ms; }
+  .spot__slide[data-active] .spot__sizes { transition-delay: 120ms; }
+  .spot__slide[data-active] .button { transition-delay: 160ms, 160ms, 0ms, 0ms, 0ms; }
 
   .spot__thumbs {
     display: flex;
@@ -231,10 +199,12 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     flex: none;
     display: grid;
     grid-template-columns: 3px 1fr;
-    gap: 6px;
+    gap: var(--space-1);
     width: 3.6rem;
     opacity: 0.5;
-    transition: opacity var(--duration) var(--ease);
+    transition:
+      opacity var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
   }
   .spot__thumbs button[aria-current='true'],
   .spot__thumbs button:hover {
@@ -255,7 +225,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     display: block;
     height: 100%;
     border-radius: 2px;
-    background: var(--gradient-gold);
+    background: var(--color-accent);
     transform: scaleY(0);
     transform-origin: top;
   }
@@ -271,10 +241,6 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     }
   }
 
-  .spot--flip .spot__glow {
-    right: auto;
-    left: -20vmax;
-  }
   @media (min-width: 48rem) {
     .spot__thumbs {
       align-self: center;
@@ -313,13 +279,7 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .spot__glow,
-    .spot__off {
-      animation: none;
-    }
     .spot__slide,
-    .spot__media img,
-    .spot__rank,
     .spot__copy > * {
       transition: none !important;
       transform: none !important;
@@ -366,17 +326,24 @@ const items = products.filter((p) => p.images[0]).slice(0, 5);
         clearTimeout(this.timer);
         if (!reduce && !this.held) this.timer = window.setTimeout(() => go(this.index + 1), 5000);
       };
+      let seen = false;
       const hold = (on: boolean) => {
         this.held = on;
         this.toggleAttribute('data-paused', on);
         on ? clearTimeout(this.timer) : schedule();
       };
       thumbs.forEach((t) => t.addEventListener('click', () => go(Number(t.dataset.go))));
+      // Holds still while someone is looking or typing, so a ring never changes under the mouse.
+      this.addEventListener('mouseenter', () => hold(true));
+      this.addEventListener('mouseleave', () => hold(!seen));
       this.addEventListener('focusin', () => hold(true));
-      this.addEventListener('focusout', () => hold(false));
+      this.addEventListener('focusout', () => hold(!seen));
       onSwipe(this.querySelector<HTMLElement>('.spot__stage') ?? this, (dir) => go(this.index + dir));
       // Start turning only once the section is on screen.
-      new IntersectionObserver(([entry]) => hold(!entry!.isIntersecting), { threshold: 0.3 }).observe(this);
+      new IntersectionObserver(([entry]) => {
+        seen = entry!.isIntersecting;
+        hold(!seen);
+      }, { threshold: 0.3 }).observe(this);
     }
   }
   customElements.define('spotlight-slider', SpotlightSlider);

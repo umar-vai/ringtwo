@@ -17,7 +17,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       validRef ? (
         <>
           <p class="label">Order placed</p>
-          <h1 class="display display-lg">Thank you.</h1>
+          <h1 class="display display-lg">Thank you</h1>
           <p class="done__ref">
             Order number <strong>{ref}</strong>
           </p>
@@ -57,6 +57,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 </style>
 
 <script>
+  import { celebrate } from '../../client/celebrate';
   import { taka, track } from '../../client/track';
 
   // Report the purchase once per order number (reloading the page does not count twice).
@@ -74,6 +75,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       if (!sessionStorage.getItem(`rh-tracked-${ref}`)) {
         track('purchase', { transaction_id: ref, value: taka(total), items });
         sessionStorage.setItem(`rh-tracked-${ref}`, '1');
+        celebrate(document.querySelector('h1')!);
       }
     } catch {
       track('purchase', { transaction_id: ref, value: taka(total), items });

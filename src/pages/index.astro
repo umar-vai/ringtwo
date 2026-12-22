@@ -7,7 +7,7 @@ import ProductTabs from '../components/ProductTabs.astro';
 import { PRODUCT_TABS } from '../lib/product-tabs';
 import HeroSlider from '../components/HeroSlider.astro';
 import Spotlight from '../components/Spotlight.astro';
-import KineticBand from '../components/KineticBand.astro';
+import FactBand from '../components/FactBand.astro';
 import ReviewStrip from '../components/ReviewStrip.astro';
 import { listGallery, listReviews } from '../server/reviews';
 import { imgSrcset, imgUrl } from '../lib/img';
@@ -26,7 +26,7 @@ const [stones, newIn, best, spots, reviews, gallery, tabNew, tabTop, tabSale] = 
   listProducts(db, { ...PRODUCT_TABS.sale.query, perPage: 8 }),
 ]);
 
-// Each stone tile glows in its stone's colour.
+// Each stone tile carries a small dot in its stone's colour.
 const STONE_COLOR: Record<string, string> = {
   aqeeq: 'var(--stone-aqeeq)',
   'black-onyx': 'var(--stone-onyx)',
@@ -59,11 +59,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     </ul>
   </section>
 
-  <Spotlight title="Top 5 bestsellers" heading="Most loved." products={spots.bestsellers} />
+  <Spotlight title="Top 5 bestsellers" heading="Most loved" products={spots.bestsellers} />
 
   <section class="section container" aria-labelledby="stones-title">
     <div class="section-head">
-      <h2 id="stones-title" class="display display-md" data-reveal>Choose the<br />stone first.</h2>
+      <h2 id="stones-title" class="display display-md" data-reveal>Choose the<br />stone first</h2>
     </div>
     <ul class="stones" data-reveal-stagger>
       {
@@ -82,21 +82,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     </ul>
   </section>
 
-  <Spotlight title="Top 5 on sale" heading="On sale now." products={spots.onSale} flip />
+  <Spotlight title="Top 5 on sale" heading="On sale now" products={spots.onSale} flip />
 
-  <KineticBand />
+  <FactBand />
 
-  <ProductRail id="new-in" title="New in" products={newIn.items} href="/shop?sort=new" moving />
+  <ProductRail id="new-in" title="New in" products={newIn.items} href="/shop?sort=new" />
 
   <ProductTabs lists={{ new: tabNew, top: tabTop, sale: tabSale }} />
 
-  <Spotlight title="Top 5 finest" heading="The finest five." products={spots.finest} />
+  <Spotlight title="Top 5 finest" heading="The finest five" products={spots.finest} />
 
   <ReviewStrip reviews={reviews} gallery={gallery} />
 
   <section class="statement">
     <div class="container statement__inner" data-reveal>
-      <h2 class="display display-lg">Heritage<br />in silver.</h2>
+      <h2 class="display display-lg">Heritage<br />in silver</h2>
       <p>Ottoman and Seljuk patterns, cut stones and heavy bands. Every ring is solid 925 sterling silver, sized in US sizes 7 to 13.</p>
       <a class="button button--ghost" href="/shop">Explore the collection</a>
     </div>
@@ -107,7 +107,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   <section class="section container size-help" aria-labelledby="size-title" data-reveal>
     <div>
       <p class="label">Size help</p>
-      <h2 id="size-title" class="display display-md">Find your size.</h2>
+      <h2 id="size-title" class="display display-md">Find your size</h2>
       <p class="size-help__bn" lang="bn">
         আমাদের রিং US সাইজে, ৭ থেকে ১৩ পর্যন্ত, আর কিছু ডিজাইন Free Size। আঙুলের মাপ না জানলে সাইজ গাইড দেখুন, অথবা অর্ডারের আগে আমাদের মেসেজ দিন, আমরা মাপ বুঝিয়ে দেব।
       </p>
@@ -173,41 +173,25 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     display: block;
     aspect-ratio: 3 / 4;
     overflow: hidden;
+    border-radius: var(--radius-sm);
     background: var(--color-photo);
   }
   .stone img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform calc(var(--duration) * 3) var(--ease);
   }
   .stone::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(to top, color-mix(in srgb, var(--stone) 70%, var(--ink-950)) 0%, color-mix(in srgb, var(--stone) 35%, transparent) 38%, transparent 62%);
-    transition: opacity calc(var(--duration) * 2) var(--ease);
+    /* Keeps the name readable on a light photo without tinting the ring. */
+    background: linear-gradient(to top, rgb(10 10 11 / 0.92), rgb(10 10 11 / 0.6) 24%, transparent 48%);
   }
-  .stone::before {
-    /* A thin line of the stone's colour that grows on hover. */
-    content: '';
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    z-index: 2;
-    width: 100%;
-    height: 3px;
-    background: var(--gradient-gold);
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform calc(var(--duration) * 2) var(--ease);
-  }
-  .stone:hover::before,
-  .stone:focus-visible::before {
-    transform: scaleX(1);
-  }
-  .stone:hover img {
-    transform: scale(1.05);
+  @media (hover: hover) {
+    .stone:hover .stone__cta :global(svg) {
+      transform: translateX(3px);
+    }
   }
   .stone__name,
   .stone__cta {
@@ -217,7 +201,23 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   }
   .stone__name {
     bottom: 2.1rem;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     font-size: var(--display-sm);
+  }
+  .stone__name::before {
+    content: '';
+    flex: none;
+    width: 0.75rem;
+    height: 0.75rem;
+    margin-top: -0.15em;
+    border: 1px solid rgb(255 255 255 / 0.45);
+    border-radius: 50%;
+    background: var(--stone);
+  }
+  .stone__cta :global(svg) {
+    transition: transform var(--duration) var(--ease);
   }
   .stone__cta {
     bottom: var(--space-3);
@@ -248,9 +248,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     color: var(--ink-950);
     border-color: var(--ink-950);
   }
-  .statement .button--ghost:hover {
-    background: var(--ink-950);
-    color: var(--silver-50);
+  @media (hover: hover) {
+    .statement .button--ghost:hover {
+      background: var(--ink-950);
+      color: var(--silver-50);
+    }
   }
   @media (min-width: 48rem) {
     .statement__inner {
@@ -293,7 +295,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     font-family: var(--font-display);
     font-size: 1.5rem;
     color: var(--silver-300);
-    transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+    transition:
+      border-color var(--duration) var(--ease),
+      color var(--duration) var(--ease);
   }
   .size-scale a {
     display: grid;
@@ -311,7 +315,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     color: var(--silver-100);
   }
   .size-scale__free {
-    background: var(--gradient-gold);
+    background: var(--color-accent);
     color: var(--ink-950) !important;
   }
   @media (min-width: 48rem) {

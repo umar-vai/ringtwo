@@ -36,8 +36,8 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
         )
       }
       {
-        // The other photos load only when the card starts showing them.
-        more.map((img) => (
+        // A second photo shows under the mouse, and loads only then.
+        more.slice(0, 1).map((img) => (
           <img
             class="card__img card__img--alt"
             data-src={imgUrl(img.key, 400)}
@@ -120,11 +120,8 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     position: relative;
     aspect-ratio: 3 / 4;
     overflow: hidden;
+    border-radius: var(--radius-sm);
     background: var(--color-photo);
-    transition: transform 400ms var(--ease), box-shadow 400ms var(--ease);
-  }
-  .card__media[data-tilt] {
-    box-shadow: 0 18px 40px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(226 192 124 / 0.35);
   }
   .card__img {
     position: absolute;
@@ -132,9 +129,6 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition:
-      opacity calc(var(--duration) * 2) var(--ease),
-      transform calc(var(--duration) * 3) var(--ease);
   }
   .card__img--empty {
     display: grid;
@@ -145,17 +139,12 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
   .card__img--alt {
     opacity: 0;
   }
-  /* The photo on show; the card fades through all of its photos in turn. */
-  .card__img[data-show] {
-    opacity: 1;
-  }
-  .card__img--alt,
-  .card__img[data-show] {
-    transition: opacity 900ms var(--ease);
+  .card__img--alt {
+    transition: opacity var(--duration-enter) var(--ease);
   }
   @media (hover: hover) {
-    .card:hover .card__img:only-child {
-      transform: scale(1.04);
+    .card:hover .card__img--alt[data-ready] {
+      opacity: 1;
     }
   }
 
@@ -168,8 +157,7 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     color: var(--silver-100);
     font-size: var(--text-xs);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    border-radius: var(--radius-sm);
   }
   .card__badge--sale {
     background: var(--color-sale);
@@ -192,10 +180,9 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     border-radius: 50%;
     background: var(--ink-950);
     color: var(--silver-50);
-    transition: transform var(--duration) var(--ease);
-  }
-  .card__add[aria-expanded='true'] + .card__sizes {
-    display: block;
+    transition:
+      transform var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
   }
   .card__add[aria-expanded='true'] {
     transform: rotate(45deg);
@@ -206,6 +193,24 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     padding: var(--space-3);
     padding-right: 3.5rem;
     background: rgb(10 10 11 / 0.94);
+    /* Rises a few pixels from the edge it sits on. */
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity var(--duration) var(--ease),
+      transform var(--duration) var(--ease),
+      display var(--duration) allow-discrete;
+  }
+  .card__add[aria-expanded='true'] + .card__sizes {
+    display: block;
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    .card__add[aria-expanded='true'] + .card__sizes {
+      opacity: 0;
+      transform: translateY(8px);
+    }
   }
   .card__sizes .label {
     margin-bottom: var(--space-2);
@@ -221,13 +226,16 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     height: 2.25rem;
     padding: 0 var(--space-2);
     border: 1px solid var(--ink-700);
+    border-radius: var(--radius-sm);
     color: var(--silver-50);
     font-size: var(--text-sm);
     font-weight: 600;
   }
-  .size:hover:not(:disabled) {
-    background: var(--silver-50);
-    color: var(--ink-950);
+  @media (hover: hover) {
+    .size:hover:not(:disabled) {
+      background: var(--silver-50);
+      color: var(--ink-950);
+    }
   }
   .size:disabled {
     color: var(--silver-600);
@@ -240,6 +248,15 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     .card:hover .card__sizes,
     .card:focus-within .card__sizes {
       display: block;
+      opacity: 1;
+      transform: none;
+    }
+    @starting-style {
+      .card:hover .card__sizes,
+      .card:focus-within .card__sizes {
+        opacity: 0;
+        transform: translateY(8px);
+      }
     }
     .card:hover .card__add:has(+ .card__sizes) {
       display: none;
@@ -286,21 +303,24 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     padding: var(--space-2) 0;
     border: 1px solid var(--gold-600);
     color: var(--gold-200);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    transition: background var(--duration) var(--ease), color var(--duration) var(--ease);
+    border-radius: var(--radius-sm);
+    transition:
+      background-color var(--duration) var(--ease),
+      color var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
   }
-  .card__buy:hover {
-    background: var(--gradient-gold);
-    color: var(--ink-950);
+  @media (hover: hover) {
+    .card__buy:hover {
+      background: var(--color-accent);
+      color: var(--ink-950);
+    }
   }
 </style>
 
 <script>
   import { cart } from '../client/cart';
-  import { celebrate } from '../client/celebrate';
 
   class QuickAdd extends HTMLElement {
     connectedCallback() {
@@ -321,7 +341,7 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
         ?.addEventListener('click', (e) => {
           e.preventDefault();
           if (panel) openPanel(true, 'buy');
-          else if (toggle?.dataset.variant) cart.buyNow(this.item(toggle), e.currentTarget as Element);
+          else if (toggle?.dataset.variant) cart.buyNow(this.item(toggle));
         });
       this.addEventListener('click', (e) => {
         const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
@@ -332,10 +352,10 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
           return;
         }
         if (!btn.dataset.variant) return;
-        if (mode === 'buy') return cart.buyNow(this.item(btn), btn);
+        if (mode === 'buy') return cart.buyNow(this.item(btn));
         cart.add(this.item(btn));
         openPanel(false);
-        celebrate(btn).then(() => document.dispatchEvent(new CustomEvent('cart:added')));
+        document.dispatchEvent(new CustomEvent('cart:added'));
       });
     }
     item(btn: HTMLButtonElement) {
@@ -351,61 +371,16 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
   }
   customElements.define('quick-add', QuickAdd);
 
-  // Cards with more than one photo fade from one to the next while on screen.
-  // Each card keeps its own rhythm, so a grid never changes all at once.
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const visible = new Set<HTMLElement>();
-    const watch = new IntersectionObserver((entries) => {
-      for (const e of entries) e.isIntersecting ? visible.add(e.target as HTMLElement) : visible.delete(e.target as HTMLElement);
-    });
-    const next = new WeakMap<HTMLElement, number>();
-    const track = () =>
-      document.querySelectorAll<HTMLElement>('.card__media').forEach((m) => {
-        if (next.has(m) || m.querySelectorAll('img').length < 2) return;
-        next.set(m, performance.now() + 2500 + Math.random() * 2500);
-        watch.observe(m);
-      });
-    track();
-    // Cards added later ("View more") join in too.
-    new MutationObserver(track).observe(document.body, { childList: true, subtree: true });
-    setInterval(() => {
-      const now = performance.now();
-      for (const m of visible) {
-        if (now < (next.get(m) ?? 0)) continue;
-        next.set(m, now + 3200);
-        const imgs = [...m.querySelectorAll<HTMLImageElement>('img')];
-        const at = Math.max(0, imgs.findIndex((i) => i.hasAttribute('data-show')));
-        const to = imgs[(at + 1) % imgs.length]!;
-        if (to.dataset.src) {
-          to.srcset = to.dataset.srcset ?? '';
-          to.src = to.dataset.src;
-          delete to.dataset.src;
-        }
-        const swap = () => {
-          imgs.forEach((i) => i.removeAttribute('data-show'));
-          if (to !== imgs[0]) to.setAttribute('data-show', '');
-        };
-        to.complete ? swap() : to.addEventListener('load', swap, { once: true });
-      }
-    }, 400);
-  }
-
-  // A slight 3D tilt that follows the mouse, on devices that hover.
-  if (matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
-    document.addEventListener('pointermove', (e) => {
-      const media = (e.target as HTMLElement).closest?.<HTMLElement>('.card__media');
-      document.querySelectorAll<HTMLElement>('.card__media[data-tilt]').forEach((m) => {
-        if (m !== media) {
-          m.style.transform = '';
-          m.removeAttribute('data-tilt');
-        }
-      });
-      if (!media) return;
-      const r = media.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width - 0.5;
-      const y = (e.clientY - r.top) / r.height - 0.5;
-      media.setAttribute('data-tilt', '');
-      media.style.transform = `perspective(700px) rotateY(${x * 6}deg) rotateX(${-y * 6}deg)`;
+  // The second photo is fetched the first time the mouse reaches a card. Listens
+  // on the document, so cards added later ("View more") work too.
+  if (matchMedia('(hover: hover)').matches) {
+    document.addEventListener('pointerover', (e) => {
+      const img = (e.target as HTMLElement).closest?.('.card')?.querySelector<HTMLImageElement>('.card__img--alt[data-src]');
+      if (!img) return;
+      img.addEventListener('load', () => img.setAttribute('data-ready', ''), { once: true });
+      img.srcset = img.dataset.srcset ?? '';
+      img.src = img.dataset.src!;
+      delete img.dataset.src;
     });
   }
 </script>

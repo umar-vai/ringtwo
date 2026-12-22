@@ -114,7 +114,7 @@ const capiLive = capiToken && Boolean(analytics.meta_pixel_id) && (env.ENVIRONME
     <input type="hidden" name="action" value="announce" />
     <h2 class="label">Top scrolling banner</h2>
     <p class="muted">The gold strip that scrolls across the top of every shop page. Write one message per line, in Bangla or English. Leave it empty to hide the banner.</p>
-    <div class="announce-preview" aria-hidden="true"><span data-preview>{announcements.join('  ✦  ') || 'Banner hidden'}</span></div>
+    <div class="announce-preview" aria-hidden="true"><span data-preview>{announcements.join('  ·  ') || 'Banner hidden'}</span></div>
     <label>
       Messages (up to {ANNOUNCE_LIMITS.lines}, one per line)
       <textarea name="messages" rows="6" maxlength="1000" data-announce>{announcements.join('\n')}</textarea>
@@ -126,7 +126,7 @@ const capiLive = capiToken && Boolean(analytics.meta_pixel_id) && (env.ENVIRONME
     const out = document.querySelector<HTMLElement>('[data-preview]');
     box?.addEventListener('input', () => {
       const lines = box.value.split('\n').map((l) => l.trim()).filter(Boolean);
-      out!.textContent = lines.join('  ✦  ') || 'Banner hidden';
+      out!.textContent = lines.join('  ·  ') || 'Banner hidden';
     });
   </script>
 
@@ -290,7 +290,7 @@ const capiLive = capiToken && Boolean(analytics.meta_pixel_id) && (env.ENVIRONME
   .announce-preview {
     overflow: hidden;
     padding: var(--space-2) var(--space-3);
-    background: var(--gradient-gold);
+    background: var(--color-accent);
     color: var(--ink-950);
     font-size: var(--text-xs);
     font-weight: 600;

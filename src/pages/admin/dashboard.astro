@@ -8,7 +8,6 @@ import Donut from '../../components/admin/Donut.astro';
 import Heatmap from '../../components/admin/Heatmap.astro';
 import RunningTotal from '../../components/admin/RunningTotal.astro';
 import SizeDemand from '../../components/admin/SizeDemand.astro';
-import Sparkline from '../../components/admin/Sparkline.astro';
 import StatusPill from '../../components/admin/StatusPill.astro';
 import Icon from '../../components/Icon.astro';
 import { formatBdt } from '../../domain/money';
@@ -68,8 +67,6 @@ const ago = (iso: string) => {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Dhaka' });
 };
 const now = new Date();
-const hour = Number(now.toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Dhaka' }));
-const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 const today = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka' });
 const fullDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const periodText = custom
@@ -85,15 +82,15 @@ const aovBefore = d.before.booked ? d.before.revenue / d.before.booked : 0;
 const cancelRate = pct(d.now.cancelled, d.now.orders);
 const cancelBefore = pct(d.before.cancelled, d.before.orders);
 
-// Each tile: value, change vs previous period, whether "up" is good, and an
-// optional trend line from the chart series.
+// Each tile: value, change vs previous period and whether "up" is good. The
+// Trend chart below shows the shape over time.
 const tiles = [
-  { icon: 'cash', metric: 'sales', label: 'Sales (booked)', value: formatBdt(d.now.revenue), delta: growth(d.now.revenue, d.before.revenue), upGood: true, sub: `${d.now.booked} orders kept`, spark: d.series.map((p) => p.revenue) },
-  { icon: 'bag', metric: 'orders', label: 'Orders placed', value: String(d.now.orders), delta: growth(d.now.orders, d.before.orders), upGood: true, sub: `${d.now.items} rings`, spark: d.series.map((p) => p.orders) },
-  { icon: 'truck', metric: 'delivered', label: 'Delivered order value', value: formatBdt(d.now.delivered), delta: growth(d.now.delivered, d.before.delivered), upGood: true, sub: `${d.now.deliveredOrders} delivered · not verified cash` },
-  { icon: 'ring', metric: 'average', label: 'Average order', value: formatBdt(Math.round(aov / 100) * 100), delta: growth(aov, aovBefore), upGood: true, sub: 'per kept order' },
-  { icon: 'user', metric: 'customers', label: 'Customers', value: String(d.now.customers), delta: growth(d.now.customers, d.before.customers), upGood: true, sub: `${d.now.repeatCustomers} came back` },
-  { icon: 'close', metric: 'cancelled', label: 'Cancel rate', value: `${cancelRate}%`, delta: Math.round((cancelRate - cancelBefore) * 10) / 10, upGood: false, sub: `${d.now.cancelled} of ${d.now.orders} orders`, points: true },
+  { metric: 'sales', label: 'Sales (booked)', value: formatBdt(d.now.revenue), delta: growth(d.now.revenue, d.before.revenue), upGood: true, sub: `${d.now.booked} orders kept` },
+  { metric: 'orders', label: 'Orders placed', value: String(d.now.orders), delta: growth(d.now.orders, d.before.orders), upGood: true, sub: `${d.now.items} rings` },
+  { metric: 'delivered', label: 'Delivered order value', value: formatBdt(d.now.delivered), delta: growth(d.now.delivered, d.before.delivered), upGood: true, sub: `${d.now.deliveredOrders} delivered · not verified cash` },
+  { metric: 'average', label: 'Average order', value: formatBdt(Math.round(aov / 100) * 100), delta: growth(aov, aovBefore), upGood: true, sub: 'per kept order' },
+  { metric: 'customers', label: 'Customers', value: String(d.now.customers), delta: growth(d.now.customers, d.before.customers), upGood: true, sub: `${d.now.repeatCustomers} came back` },
+  { metric: 'cancelled', label: 'Cancel rate', value: `${cancelRate}%`, delta: Math.round((cancelRate - cancelBefore) * 10) / 10, upGood: false, sub: `${d.now.cancelled} of ${d.now.orders} orders`, points: true },
 ] as const;
 
 const STATUS_ORDER = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled', 'returned'];
@@ -154,7 +151,6 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
 <Admin title="Dashboard">
   <header class="dash-head">
     <div>
-      <p class="dash-head__hello">{greeting}</p>
       <h1>Dashboard</h1>
       <p class="muted">{today}</p>
     </div>
@@ -231,10 +227,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
         const good = t.delta === null || t.delta === 0 ? null : (t.delta > 0) === t.upGood;
         return (
           <a class="tile" href={reportLink(t.metric)} aria-label={`${t.label}: ${t.value}. View detailed report`}>
-            <div class="tile__top">
-              <p class="tile__label">{t.label}</p>
-              <span class="tile__icon"><Icon name={t.icon} size={18} /></span>
-            </div>
+            <p class="tile__label">{t.label}</p>
             <p class="tile__value">{t.value}</p>
             <div class="tile__foot">
               {compare && <span class:list={['delta', { 'delta--good': good === true, 'delta--bad': good === false }]}>
@@ -242,7 +235,6 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
               </span>}
               <span class="muted">{t.sub}</span>
             </div>
-            {'spark' in t && <Sparkline values={t.spark} />}
             <span class="tile__detail">View details <Icon name="arrow" size={14} /></span>
           </a>
         );
@@ -416,7 +408,9 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
 <style>
   .receipt-split { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:var(--space-2); }
   .receipt-split > * { display:grid; gap:2px; border:1px solid var(--color-line); border-radius:var(--radius-md); padding:var(--space-2) var(--space-3); font-size:var(--text-sm); }
-  .receipt-split > :hover { border-color: var(--gold-400); }
+  @media (hover: hover) {
+    .receipt-split > :hover { border-color: var(--gold-400); }
+  }
   .receipt-split strong { font-size:var(--text-lg); color:var(--color-text); }
   .dash-head {
     display: flex;
@@ -428,10 +422,6 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
   .dash-head > div:first-child {
     display: grid;
     gap: var(--space-1);
-  }
-  .dash-head__hello {
-    color: var(--gold-300);
-    font-weight: 600;
   }
   .dash-head__actions {
     display: flex;
@@ -525,13 +515,12 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
     border-top: 3px solid var(--c);
     border-radius: var(--radius-lg);
     background: var(--ink-850);
-    transition:
-      border-color var(--duration) var(--ease),
-      transform var(--duration) var(--ease);
+    transition: border-color var(--duration) var(--ease);
   }
-  .step:hover {
-    border-color: var(--c);
-    transform: translateY(-2px);
+  @media (hover: hover) {
+    .step:hover {
+      border-color: var(--c);
+    }
   }
   .step__icon {
     grid-row: span 2;
@@ -545,7 +534,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
   }
   .step__n {
     font-size: 1.6rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
@@ -565,10 +554,10 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
   .step--empty .step__n {
     color: var(--silver-500);
   }
-  /* An order waiting too long in a step: the card glows until it moves on. */
+  /* An order waiting too long in a step: the card is outlined until it moves on. */
   .step--late {
     border-color: var(--c);
-    box-shadow: 0 0 0 1px var(--c), 0 0 24px color-mix(in srgb, var(--c) 25%, transparent);
+    box-shadow: 0 0 0 1px var(--c);
   }
 
   .period-bar {
@@ -609,7 +598,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
   }
   .money__big {
     font-size: 1.5rem;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .money__big .muted {
@@ -626,7 +615,7 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
     display: block;
     height: 100%;
     border-radius: 5px;
-    background: var(--gradient-gold);
+    background: var(--color-accent);
   }
   .money__rows {
     display: grid;
@@ -662,32 +651,21 @@ const dayChange = growth(d.today.sales, d.today.yesterdaySales);
     padding: var(--space-4);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-lg);
-    background: linear-gradient(160deg, var(--ink-850), var(--ink-900));
+    background: var(--color-surface);
+    transition:
+      background-color var(--duration) var(--ease),
+      border-color var(--duration) var(--ease);
   }
   .tile:hover, .tile:focus-visible { border-color: var(--gold-400); background: var(--ink-850); }
   .tile:focus-visible, .today a:focus-visible { outline: 2px solid var(--gold-300); outline-offset: 2px; }
   .tile__detail { display: flex; gap: 4px; align-items: center; color: var(--gold-200); font-size: var(--text-xs); margin-top: auto; }
-  .tile__top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
   .tile__label {
     color: var(--silver-300);
     font-weight: 600;
   }
-  .tile__icon {
-    display: grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: 8px;
-    background: rgb(226 192 124 / 0.12);
-    color: var(--gold-300);
-  }
   .tile__value {
     font-size: 1.85rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
   }

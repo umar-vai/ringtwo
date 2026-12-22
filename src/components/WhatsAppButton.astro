@@ -33,11 +33,18 @@ const { message = 'আসসালামু আলাইকুম, Ring Hut থ�
     background: #25d366;
     color: #06240f;
     font-weight: 600;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
-    transition: transform var(--duration) var(--ease);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+    transition:
+      background-color var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
   }
-  .wa:hover {
-    transform: translateY(-2px);
+  @media (hover: hover) {
+    .wa:hover {
+      background: #3fe07d;
+    }
+  }
+  .wa:active {
+    scale: 0.97;
   }
   .wa__label {
     display: none;
