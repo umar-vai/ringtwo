@@ -8,7 +8,7 @@ import Icon from './Icon.astro';
     <button class="icon-btn" type="button" data-close aria-label="Close cart"><Icon name="close" /></button>
   </div>
   <cart-drawer class="cart">
-    <p class="cart__yay" data-yay lang="bn" hidden>🎉 দারুণ পছন্দ! রিংটা আপনার কার্টে যোগ হয়েছে।</p>
+    <p class="cart__yay" data-yay lang="bn" hidden>রিংটা আপনার কার্টে যোগ হয়েছে।</p>
     <ul class="cart__lines" data-lines></ul>
     <div class="cart__empty" data-empty hidden>
       <p>আপনার কার্ট এখন খালি।</p>
@@ -28,7 +28,7 @@ import Icon from './Icon.astro';
     <form class="search__form" action="/shop" role="search">
       <label class="visually-hidden" for="search-input">Search rings</label>
       <Icon name="search" />
-      <input id="search-input" name="q" type="search" placeholder="Search rings, stones..." autocomplete="off" />
+      <input id="search-input" name="q" type="search" placeholder="Search rings and stones" autocomplete="off" />
       <button class="icon-btn" type="button" data-close aria-label="Close search"><Icon name="close" /></button>
     </form>
     <ul class="search__results" data-results aria-live="polite"></ul>
@@ -49,6 +49,13 @@ import Icon from './Icon.astro';
     /* Long content still scrolls, without a visible scroll bar. */
     overflow-y: auto;
     scrollbar-width: none;
+    /* Slides in from its own edge and leaves the same way, a little faster.
+       Transitions, not keyframes, so closing halfway just turns around. */
+    transition:
+      transform var(--duration-exit) var(--ease-drawer),
+      opacity var(--duration-exit) var(--ease),
+      overlay var(--duration-exit) allow-discrete,
+      display var(--duration-exit) allow-discrete;
   }
   .drawer::-webkit-scrollbar {
     display: none;
@@ -56,6 +63,8 @@ import Icon from './Icon.astro';
   .drawer[open] {
     display: flex;
     flex-direction: column;
+    transform: none;
+    transition-duration: var(--duration-enter);
   }
   /* The page behind an open drawer stays still. */
   html:has(.drawer[open]) {
@@ -63,6 +72,15 @@ import Icon from './Icon.astro';
   }
   .drawer::backdrop {
     background: rgb(0 0 0 / 0.65);
+    opacity: 0;
+    transition:
+      opacity var(--duration-exit) var(--ease),
+      overlay var(--duration-exit) allow-discrete,
+      display var(--duration-exit) allow-discrete;
+  }
+  .drawer[open]::backdrop {
+    opacity: 1;
+    transition-duration: var(--duration-enter);
   }
   .drawer--left,
   .drawer--right {
@@ -74,33 +92,48 @@ import Icon from './Icon.astro';
   .drawer--left {
     left: 0;
     right: auto;
+    transform: translateX(-100%);
   }
   .drawer--right {
     right: 0;
     left: auto;
+    transform: translateX(100%);
   }
   .drawer--top {
     top: 0;
     width: 100vw;
     max-height: 85dvh;
+    transform: translateY(-100%);
   }
-  .drawer[open].drawer--left {
-    animation: slide-left var(--duration) var(--ease);
+  @starting-style {
+    .drawer[open]::backdrop {
+      opacity: 0;
+    }
+    .drawer--left[open] {
+      transform: translateX(-100%);
+    }
+    .drawer--right[open] {
+      transform: translateX(100%);
+    }
+    .drawer--top[open] {
+      transform: translateY(-100%);
+    }
   }
-  .drawer[open].drawer--right {
-    animation: slide-right var(--duration) var(--ease);
-  }
-  .drawer[open].drawer--top {
-    animation: slide-top var(--duration) var(--ease);
-  }
-  @keyframes slide-left {
-    from { transform: translateX(-100%); }
-  }
-  @keyframes slide-right {
-    from { transform: translateX(100%); }
-  }
-  @keyframes slide-top {
-    from { transform: translateY(-100%); }
+  /* Reduced motion: the drawer fades where it stands. */
+  @media (prefers-reduced-motion: reduce) {
+    .drawer {
+      transform: none;
+      opacity: 0;
+    }
+    .drawer[open] {
+      opacity: 1;
+    }
+    @starting-style {
+      .drawer[open].drawer {
+        transform: none;
+        opacity: 0;
+      }
+    }
   }
   .drawer__head {
     display: flex;
@@ -117,22 +150,10 @@ import Icon from './Icon.astro';
 <style>
   .cart__yay {
     padding: var(--space-3) var(--space-4);
-    background: var(--gradient-gold);
+    background: var(--color-accent);
     color: var(--ink-950);
     font-weight: 600;
     font-size: var(--text-sm);
-    animation: yay-in 500ms var(--ease) both;
-  }
-  @keyframes yay-in {
-    from {
-      opacity: 0;
-      transform: translateY(-8px) scale(0.98);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .cart__yay {
-      animation: none;
-    }
   }
   .cart {
     display: flex;
@@ -154,6 +175,7 @@ import Icon from './Icon.astro';
   }
   .cart__lines :global(img) {
     width: 5rem;
+    border-radius: var(--radius-sm);
     aspect-ratio: 4 / 5;
     object-fit: cover;
     background: var(--color-photo);
@@ -167,6 +189,7 @@ import Icon from './Icon.astro';
     align-items: center;
     margin-top: var(--space-2);
     border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
   }
   .cart__lines :global(.qty button) {
     width: 2.25rem;
@@ -175,6 +198,7 @@ import Icon from './Icon.astro';
     place-items: center;
   }
   .cart__lines :global(.qty span) {
+    font-variant-numeric: tabular-nums;
     min-width: 1.75rem;
     text-align: center;
   }
@@ -197,6 +221,7 @@ import Icon from './Icon.astro';
     border-top: 1px solid var(--color-line);
   }
   .cart__total {
+    font-variant-numeric: tabular-nums;
     display: flex;
     justify-content: space-between;
     font-size: var(--text-lg);
@@ -241,6 +266,7 @@ import Icon from './Icon.astro';
   .search__results :global(img) {
     aspect-ratio: 4 / 5;
     object-fit: cover;
+    border-radius: var(--radius-sm);
     background: var(--color-photo);
     margin-bottom: var(--space-2);
   }
@@ -278,10 +304,15 @@ import Icon from './Icon.astro';
       const yay = this.querySelector<HTMLElement>('[data-yay]')!;
       document.addEventListener('cart:added', () => {
         yay.hidden = false;
-        (this.closest('dialog') as HTMLDialogElement).showModal();
+        const dialog = this.closest('dialog') as HTMLDialogElement;
+        if (!dialog.open) dialog.showModal();
       });
-      // The cheer is only for the moment a ring was just added.
-      this.closest('dialog')!.addEventListener('close', () => (yay.hidden = true));
+      // The message is only for the moment a ring was just added. It goes once
+      // the drawer has slid out, so nothing jumps on the way.
+      this.closest('dialog')!.addEventListener('close', (e) => {
+        const dialog = e.currentTarget as HTMLDialogElement;
+        setTimeout(() => !dialog.open && (yay.hidden = true), 250);
+      });
       this.closest('dialog')!.addEventListener('toggle', (e) => {
         if ((e as ToggleEvent).newState === 'open') this.refreshPrices();
       });

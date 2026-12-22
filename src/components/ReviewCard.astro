@@ -30,17 +30,19 @@ const { review: r, compact = false } = Astro.props;
     margin: 0;
     padding: var(--space-5);
     border: 1px solid var(--color-line);
-    background: linear-gradient(160deg, var(--ink-850), var(--ink-900));
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
     break-inside: avoid;
   }
   .review__photo {
     width: 100%;
     height: auto;
+    border-radius: var(--radius-sm);
     background: var(--color-photo);
   }
   .review__stars {
     color: var(--gold-300);
-    letter-spacing: 0.15em;
+    letter-spacing: 0.1em;
   }
   .review__stars span {
     color: var(--ink-700);

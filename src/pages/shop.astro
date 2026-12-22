@@ -263,7 +263,7 @@ if (q) Astro.response.headers.set('X-Robots-Tag', 'noindex');
   }
   input[type='radio'],
   input[type='checkbox'] {
-    accent-color: var(--silver-100);
+    accent-color: var(--color-accent);
     width: 1.1rem;
     height: 1.1rem;
   }
@@ -283,9 +283,24 @@ if (q) Astro.response.headers.set('X-Robots-Tag', 'noindex');
     height: 2.5rem;
     padding: 0 var(--space-2);
     border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
     font-size: var(--text-sm);
     font-weight: 600;
     cursor: pointer;
+    transition:
+      background-color var(--duration) var(--ease),
+      border-color var(--duration) var(--ease),
+      color var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
+  }
+  @media (hover: hover) {
+    .chip:hover input:not(:checked) + span,
+    .active a:hover {
+      border-color: var(--silver-500);
+    }
+  }
+  .chip:active span {
+    scale: 0.97;
   }
   .chip input:checked + span {
     background: var(--silver-100);
@@ -306,8 +321,10 @@ if (q) Astro.response.headers.set('X-Robots-Tag', 'noindex');
     gap: var(--space-3);
     justify-items: center;
     position: sticky;
-    bottom: 0;
-    padding-block: var(--space-3);
+    /* Covers the form's own bottom padding, so no option shows under the button. */
+    bottom: calc(var(--space-5) * -1);
+    margin-bottom: calc(var(--space-5) * -1);
+    padding-block: var(--space-3) var(--space-5);
     background: var(--color-surface);
   }
   .filters__clear {
@@ -384,6 +401,9 @@ if (q) Astro.response.headers.set('X-Robots-Tag', 'noindex');
       box-shadow: none;
       inset: auto;
       z-index: auto;
+      transform: none;
+      opacity: 1;
+      transition: none;
     }
     .filters .drawer__head {
       display: none;
@@ -396,6 +416,8 @@ if (q) Astro.response.headers.set('X-Robots-Tag', 'noindex');
     }
     .filters__actions:has(.filters__clear) {
       display: grid;
+      position: static;
+      margin-bottom: 0;
       background: none;
     }
     .filters__actions .button {

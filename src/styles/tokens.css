@@ -24,11 +24,11 @@
   --gold-400: #d4a956;
   --gold-600: #9c7633;
 
-  /* Stone colours, only as soft glows behind the shop-by-stone tiles. */
-  --stone-aqeeq: #8f1d22;
-  --stone-onyx: #3a3a42;
-  --stone-zircon: #1f3f8f;
-  --stone-band: #6d6f75;
+  /* Stone colours, only for the small dot beside each stone's name. */
+  --stone-aqeeq: #b3262d;
+  --stone-onyx: #121214;
+  --stone-zircon: #3a63c8;
+  --stone-band: #c3c5c8;
 
   --color-bg: var(--ink-950);
   --color-surface: var(--ink-900);
@@ -38,8 +38,6 @@
   --color-text-muted: var(--silver-500);
   --color-accent: var(--gold-300);
   --color-accent-ink: var(--ink-950);
-  --color-highlight: var(--gold-300);
-  --gradient-gold: linear-gradient(100deg, var(--gold-200) 0%, var(--gold-400) 45%, var(--gold-200) 100%);
   /* Product photos are shot on light backgrounds; their tiles sit on this. */
   --color-photo: #eeedea;
   --color-sale: var(--gold-300);
@@ -83,7 +81,6 @@
 
   --leading-display: 0.88;
   --tracking-display: 0.01em;
-  --tracking-label: 0.14em;
 
   /* Space (4px base) */
   --space-1: 0.25rem;
@@ -101,17 +98,30 @@
   --section-gap: clamp(3.5rem, 2.5rem + 4vw, 6.5rem);
 
   /* Shape and motion */
-  --radius-sm: 2px;
-  --radius-md: 4px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
   --radius-lg: 12px;
   --header-height: 3.75rem;
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --duration: 220ms;
+  /* One curve for everything; drawers get their own, iOS like curve. Things
+     leave faster than they arrive. Animate only opacity, transform and scale,
+     and never loop anything that is only decoration. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 140ms;
+  --duration: 180ms;
+  --duration-exit: 200ms;
+  --duration-enter: 320ms;
+  --duration-slide: 500ms;
   --shadow-drawer: 0 0 0 1px var(--color-line), 0 24px 80px rgb(0 0 0 / 0.6);
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
+    /* Movement goes; the enter and exit times stay for plain fades. */
+    --duration-press: 0ms;
     --duration: 0ms;
+    --duration-exit: 120ms;
+    --duration-enter: 160ms;
+    --duration-slide: 0ms;
   }
 }

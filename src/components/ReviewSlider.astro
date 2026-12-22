@@ -1,11 +1,11 @@
 ---
 import type { Review } from '../server/reviews';
 import { imgUrl } from '../lib/img';
+import Icon from './Icon.astro';
 
-// Real customer reviews as a 3D carousel: the chosen review sits large in the
-// middle, its neighbours tilt away on each side. Moves on its own, by swipe or
-// drag, by the arrows and by the dots. Stars fill and the quote rises when a
-// review comes to the front.
+// Real customer reviews, one at a time: the chosen review sits in the middle,
+// its neighbours wait smaller and dimmer on each side. Moves on its own, by
+// swipe or drag, by the arrows and by the dots.
 interface Props {
   reviews: Review[];
 }
@@ -20,7 +20,6 @@ const initials = (name: string) =>
 ---
 
 <review-slider class="rs" aria-roledescription="carousel" aria-label="Customer reviews">
-  <div class="rs__glow" aria-hidden="true"></div>
   <ul class="rs__stage">
     {
       reviews.map((r, i) => (
@@ -37,8 +36,8 @@ const initials = (name: string) =>
                 <strong>{r.name}</strong>
                 {r.location && <span>{r.location}</span>}
                 {r.rating && (
-                  <span class="rs__stars" aria-label={`${r.rating} out of 5`} style={`--n:${r.rating}`}>
-                    {[1, 2, 3, 4, 5].map((n) => <i class:list={{ on: n <= r.rating! }} style={`--d:${n}`}>★</i>)}
+                  <span class="rs__stars" aria-label={`${r.rating} out of 5`}>
+                    {[1, 2, 3, 4, 5].map((n) => <i class:list={{ on: n <= r.rating! }}>★</i>)}
                   </span>
                 )}
               </div>
@@ -46,7 +45,7 @@ const initials = (name: string) =>
             <blockquote class="rs__body">{r.body}</blockquote>
             {r.productSlug && (
               <a class="rs__ring" href={`/product/${r.productSlug}`}>
-                {r.productTitle} <span aria-hidden="true">→</span>
+                {r.productTitle} <Icon name="arrow" size={14} />
               </a>
             )}
           </article>
@@ -58,7 +57,7 @@ const initials = (name: string) =>
   {
     reviews.length > 1 && (
       <div class="rs__controls container">
-        <button type="button" class="rs__arrow" data-step="-1" aria-label="Previous review">‹</button>
+        <button type="button" class="rs__arrow" data-step="-1" aria-label="Previous review"><Icon name="arrow" size={18} /></button>
         <div class="rs__dots" role="group" aria-label="Choose review">
           {reviews.map((r, i) => (
             <button type="button" class="rs__dot" data-go={i} aria-label={`Review from ${r.name}`}>
@@ -66,7 +65,7 @@ const initials = (name: string) =>
             </button>
           ))}
         </div>
-        <button type="button" class="rs__arrow" data-step="1" aria-label="Next review">›</button>
+        <button type="button" class="rs__arrow" data-step="1" aria-label="Next review"><Icon name="arrow" size={18} /></button>
       </div>
     )
   }
@@ -83,32 +82,9 @@ const initials = (name: string) =>
     touch-action: pan-y;
     user-select: none;
   }
-  /* A slow gold light behind the front card. */
-  .rs__glow {
-    position: absolute;
-    left: 50%;
-    top: 45%;
-    width: min(46rem, 120vw);
-    aspect-ratio: 1;
-    translate: -50% -50%;
-    background: radial-gradient(circle, rgb(226 192 124 / 0.22), transparent 62%);
-    animation: rs-breathe 7s ease-in-out infinite alternate;
-    pointer-events: none;
-  }
-  @keyframes rs-breathe {
-    from {
-      transform: scale(0.85);
-      opacity: 0.6;
-    }
-    to {
-      transform: scale(1.1);
-      opacity: 1;
-    }
-  }
   .rs__stage {
     position: relative;
     display: grid;
-    perspective: 1400px;
     min-height: 22rem;
   }
   .rs__card {
@@ -117,15 +93,13 @@ const initials = (name: string) =>
     justify-self: center;
     align-self: center;
     width: min(30rem, 82vw);
-    transform: translateX(calc(var(--off) * var(--rs-shift))) rotateY(calc(var(--off) * -24deg)) scale(calc(1 - min(1, abs(var(--off))) * 0.16));
-    opacity: calc(1 - min(2, abs(var(--off))) * 0.45);
-    filter: brightness(calc(1 - min(1, abs(var(--off))) * 0.45)) blur(calc(min(1, abs(var(--off))) * 2px));
+    transform: translateX(calc(var(--off) * var(--rs-shift))) scale(calc(1 - min(1, abs(var(--off))) * 0.08));
+    opacity: calc(1 - min(2, abs(var(--off))) * 0.5);
     z-index: calc(10 - abs(var(--off)));
     transition:
-      transform 800ms var(--ease),
-      opacity 800ms var(--ease),
-      filter 800ms var(--ease);
-    --rs-shift: 70%;
+      transform var(--duration-slide) var(--ease),
+      opacity var(--duration-slide) var(--ease);
+    --rs-shift: 96%;
   }
   .rs__card[data-far] {
     visibility: hidden;
@@ -135,7 +109,7 @@ const initials = (name: string) =>
   }
   @media (min-width: 48rem) {
     .rs__card {
-      --rs-shift: 78%;
+      --rs-shift: 98%;
     }
   }
   .rs__inner {
@@ -143,29 +117,10 @@ const initials = (name: string) =>
     display: grid;
     gap: var(--space-4);
     padding: var(--space-6) var(--space-5) var(--space-5);
-    border: 1px solid rgb(226 192 124 / 0.25);
-    background:
-      linear-gradient(160deg, rgb(255 255 255 / 0.06), transparent 40%),
-      linear-gradient(160deg, var(--ink-850), var(--ink-950));
-    box-shadow: 0 30px 80px rgb(0 0 0 / 0.55);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-raised);
     overflow: hidden;
-  }
-  /* A shine sweeps across the front card when it arrives. */
-  .rs__inner::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(110deg, transparent 35%, rgb(241 220 171 / 0.16) 50%, transparent 65%);
-    transform: translateX(-120%);
-    pointer-events: none;
-  }
-  .rs__card[data-active] .rs__inner::after {
-    animation: rs-sweep 1.4s var(--ease) 300ms both;
-  }
-  @keyframes rs-sweep {
-    to {
-      transform: translateX(120%);
-    }
   }
   .rs__mark {
     position: absolute;
@@ -174,11 +129,7 @@ const initials = (name: string) =>
     font-family: var(--font-display);
     font-size: 9rem;
     line-height: 1;
-    background: var(--gradient-gold);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    opacity: 0.35;
+    color: var(--ink-700);
   }
   .rs__top {
     display: flex;
@@ -191,15 +142,15 @@ const initials = (name: string) =>
     width: 4rem;
     height: 4rem;
     border-radius: 50%;
-    border: 2px solid var(--gold-300);
+    border: 1px solid var(--color-line);
     object-fit: cover;
   }
   .rs__avatar {
     display: grid;
     place-items: center;
-    background: var(--gradient-gold);
-    color: var(--ink-950);
-    font-weight: 700;
+    background: var(--ink-700);
+    color: var(--silver-100);
+    font-weight: 600;
     font-size: var(--text-lg);
   }
   .rs__who {
@@ -223,20 +174,6 @@ const initials = (name: string) =>
   }
   .rs__stars i.on {
     color: var(--gold-300);
-    text-shadow: 0 0 10px rgb(226 192 124 / 0.6);
-  }
-  /* Stars pop in one by one on the front card. */
-  .rs__card[data-active] .rs__stars i {
-    animation: rs-star 500ms var(--ease) calc(250ms + var(--d) * 110ms) both;
-  }
-  @keyframes rs-star {
-    from {
-      transform: scale(0) rotate(-90deg);
-      opacity: 0;
-    }
-    60% {
-      transform: scale(1.35) rotate(10deg);
-    }
   }
   .rs__body {
     margin: 0;
@@ -248,17 +185,11 @@ const initials = (name: string) =>
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .rs__card[data-active] .rs__body {
-    animation: rs-rise 800ms var(--ease) 200ms both;
-  }
-  @keyframes rs-rise {
-    from {
-      opacity: 0;
-      transform: translateY(16px);
-    }
-  }
   .rs__ring {
     justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
     padding: var(--space-1) var(--space-3);
     border: 1px solid rgb(226 192 124 / 0.4);
     border-radius: 2rem;
@@ -266,8 +197,10 @@ const initials = (name: string) =>
     font-weight: 600;
     color: var(--gold-200);
   }
-  .rs__ring:hover {
-    background: rgb(226 192 124 / 0.12);
+  @media (hover: hover) {
+    .rs__ring:hover {
+      background: rgb(226 192 124 / 0.12);
+    }
   }
 
   .rs__controls {
@@ -286,15 +219,19 @@ const initials = (name: string) =>
     border: 1px solid var(--color-line);
     border-radius: 50%;
     color: var(--gold-200);
-    font-size: 1.6rem;
-    line-height: 1;
     transition:
       border-color var(--duration) var(--ease),
-      background var(--duration) var(--ease);
+      background-color var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
   }
-  .rs__arrow:hover {
-    border-color: var(--gold-300);
-    background: rgb(226 192 124 / 0.1);
+  .rs__arrow[data-step='-1'] :global(svg) {
+    transform: scaleX(-1);
+  }
+  @media (hover: hover) {
+    .rs__arrow:hover {
+      border-color: var(--gold-300);
+      background: rgb(226 192 124 / 0.1);
+    }
   }
   .rs__dots {
     display: flex;
@@ -318,7 +255,7 @@ const initials = (name: string) =>
     content: '';
     position: absolute;
     inset: 0;
-    background: var(--gradient-gold);
+    background: var(--color-accent);
     transform: scaleX(0);
     transform-origin: left;
   }
@@ -338,12 +275,6 @@ const initials = (name: string) =>
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .rs__glow,
-    .rs__card[data-active] .rs__inner::after,
-    .rs__card[data-active] .rs__stars i,
-    .rs__card[data-active] .rs__body {
-      animation: none;
-    }
     .rs__card {
       transition: none;
     }
@@ -374,6 +305,11 @@ const initials = (name: string) =>
         if (step) this.go(this.index + Number(step.dataset.step));
         if (dot) this.go(Number(dot.dataset.go));
       });
+      // Holds still under the mouse and while a control has focus.
+      this.addEventListener('mouseenter', () => this.stop());
+      this.addEventListener('mouseleave', () => this.schedule());
+      this.addEventListener('focusin', () => this.stop());
+      this.addEventListener('focusout', () => this.schedule());
       if (this.cards.length > 1) onSwipe(this, (dir) => this.go(this.index + dir));
       document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.schedule()));
       // Only runs on its own while on screen.
@@ -407,8 +343,6 @@ const initials = (name: string) =>
         card.style.setProperty('--off', String(off));
         card.toggleAttribute('data-far', Math.abs(off) > 1);
         const on = off === 0;
-        // Restart the arrival animations on the new front card.
-        if (on && !card.hasAttribute('data-active')) void card.offsetWidth;
         card.toggleAttribute('data-active', on);
         card.toggleAttribute('aria-hidden', !on);
         card.querySelectorAll('a').forEach((a) => (a.tabIndex = on ? 0 : -1));
@@ -420,7 +354,8 @@ const initials = (name: string) =>
           d.setAttribute('aria-current', 'true');
         }
       });
-      this.schedule();
+      // Under the mouse or with focus inside, wait until the person leaves.
+      this.matches(':hover, :focus-within') ? this.stop() : this.schedule();
     }
   }
   customElements.define('review-slider', ReviewSlider);

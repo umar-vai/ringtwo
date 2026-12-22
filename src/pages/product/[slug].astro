@@ -117,7 +117,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
       <div class="info">
         <h1 class="info__title">{product.title}</h1>
         <p class="info__price">
-          <span class="price price--hero" data-price-display>{preselected ? formatBdt(preselected.priceMinor) : priceLabel}</span>
+          <span class="price" data-price-display>{preselected ? formatBdt(preselected.priceMinor) : priceLabel}</span>
           {onSale && <s class="muted">{formatBdt(product.compareAtMinor!)}</s>}
         </p>
         <p class="muted info__material">925 sterling silver</p>
@@ -219,8 +219,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
   .crumbs {
     margin-bottom: var(--space-4);
   }
-  .crumbs a:hover {
-    color: var(--color-text);
+  @media (hover: hover) {
+    .crumbs a:hover {
+      color: var(--color-text);
+    }
   }
   .pdp__layout {
     display: grid;
@@ -282,8 +284,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     width: 11rem;
     height: 11rem;
     border-radius: 50%;
-    border: 2px solid var(--gold-300);
-    box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+    border: 1px solid var(--silver-300);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
     background-color: var(--color-photo);
     background-repeat: no-repeat;
     pointer-events: none;
@@ -334,7 +336,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     width: 4rem;
     opacity: 0.55;
     border: 1px solid transparent;
-    transition: opacity var(--duration) var(--ease);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    transition:
+      opacity var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
   }
   .gallery__thumbs button[aria-current='true'] {
     opacity: 1;
@@ -363,7 +369,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     gap: var(--space-3);
     align-items: baseline;
     font-size: 2rem;
-    font-weight: 700;
+    font-weight: 600;
   }
   .info__material {
     font-size: var(--text-sm);
@@ -409,8 +415,22 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
     place-items: center;
     height: 3rem;
     border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
     font-weight: 600;
     cursor: pointer;
+    transition:
+      background-color var(--duration) var(--ease),
+      border-color var(--duration) var(--ease),
+      color var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
+  }
+  @media (hover: hover) {
+    .size-opt:hover input:not(:disabled, :checked) + span {
+      border-color: var(--silver-500);
+    }
+  }
+  .size-opt:active input:not(:disabled) + span {
+    scale: 0.97;
   }
   .size-opt input:checked + span {
     background: var(--silver-100);
@@ -483,35 +503,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
 
 <script>
   import { cart, formatBdt } from '../../client/cart';
-  import { celebrate } from '../../client/celebrate';
   import { taka, track } from '../../client/track';
 
   class ProductGallery extends HTMLElement {
     connectedCallback() {
       const track = this.querySelector('ul')!;
       const thumbs = [...this.querySelectorAll<HTMLButtonElement>('[data-index]')];
-      const count = track.children.length;
-      const show = (i: number) => track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const show = (i: number) => track.scrollTo({ left: i * track.clientWidth, behavior: reduce ? 'auto' : 'smooth' });
       const current = () => Math.round(track.scrollLeft / track.clientWidth);
 
-      // The photos turn by themselves until the shopper picks one.
-      let manual = false;
-      let hovering = false;
-      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (count > 1 && !reduce) {
-        setInterval(() => {
-          if (!manual && !hovering && !document.hidden) show((current() + 1) % count);
-        }, 4000);
-      }
-      const stop = () => (manual = true);
       thumbs.forEach((t) =>
         t.addEventListener('click', () => {
-          stop();
           show(Number(t.dataset.index));
         }),
       );
-      track.addEventListener('pointerdown', stop);
-      track.addEventListener('touchstart', stop, { passive: true });
       track.addEventListener(
         'scroll',
         () => {
@@ -525,11 +531,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
       const lens = this.querySelector<HTMLElement>('.gallery__lens');
       if (!lens || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
       const ZOOM = 2.6;
-      track.addEventListener('mouseenter', () => (hovering = true));
-      track.addEventListener('mouseleave', () => {
-        hovering = false;
-        lens.hidden = true;
-      });
+      track.addEventListener('mouseleave', () => (lens.hidden = true));
       track.addEventListener('mousemove', (e) => {
         const img = track.children[current()]?.querySelector('img');
         if (!img) return;
@@ -578,16 +580,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
           priceMinor: Number(chosen.dataset.price),
         };
       };
-      this.querySelector('[data-add]')?.addEventListener('click', async (e) => {
+      this.querySelector('[data-add]')?.addEventListener('click', () => {
         const item = chosenItem();
         if (!item) return;
         cart.add(item);
-        await celebrate(e.currentTarget as Element);
         document.dispatchEvent(new CustomEvent('cart:added'));
       });
-      this.querySelector('[data-buy]')?.addEventListener('click', (e) => {
+      this.querySelector('[data-buy]')?.addEventListener('click', () => {
         const item = chosenItem();
-        if (item) cart.buyNow(item, e.currentTarget as Element);
+        if (item) cart.buyNow(item);
       });
     }
   }

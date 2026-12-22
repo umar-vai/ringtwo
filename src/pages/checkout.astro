@@ -151,7 +151,8 @@ const google = googleConfigured(env);
     gap: var(--space-3);
     justify-items: start;
     padding: var(--space-4);
-    border: 1px solid var(--gold-600);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
     font-size: var(--text-sm);
     line-height: 1.6;
   }
@@ -165,6 +166,7 @@ const google = googleConfigured(env);
     padding: var(--space-4);
     background: var(--color-surface-raised);
     border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
     font-size: var(--text-sm);
   }
   .field {
@@ -188,12 +190,16 @@ const google = googleConfigured(env);
     font: inherit;
     /* 16px avoids iOS zoom on focus */
     font-size: 1rem;
+    transition:
+      border-color var(--duration) var(--ease),
+      box-shadow var(--duration) var(--ease);
   }
   .field input:focus,
   .field select:focus,
   .field textarea:focus {
     outline: none;
-    border-color: var(--silver-300);
+    border-color: var(--gold-300);
+    box-shadow: 0 0 0 3px rgb(226 192 124 / 0.2);
   }
   .field [aria-invalid='true'] {
     border-color: var(--color-error);
@@ -209,6 +215,7 @@ const google = googleConfigured(env);
   .form__problem {
     padding: var(--space-3);
     border: 1px solid var(--color-error);
+    border-radius: var(--radius-md);
     color: var(--color-error);
     font-size: var(--text-sm);
   }
@@ -224,6 +231,7 @@ const google = googleConfigured(env);
     padding: var(--space-5);
     background: var(--color-surface);
     border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
   }
   .summary__lines {
     margin-block: var(--space-3);
@@ -239,6 +247,7 @@ const google = googleConfigured(env);
   }
   .summary__lines :global(img) {
     aspect-ratio: 4 / 5;
+    border-radius: var(--radius-sm);
     object-fit: cover;
     background: var(--color-photo);
   }
@@ -291,6 +300,7 @@ const google = googleConfigured(env);
     justify-content: space-between;
   }
   .summary__totals dd {
+    font-variant-numeric: tabular-nums;
     margin: 0;
   }
   .summary__total {

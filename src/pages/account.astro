@@ -44,7 +44,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZon
     {
       me ? (
         <>
-          <h1 class="display display-lg">Hi{me.name ? `, ${me.name.split(' ')[0]}` : ''}.</h1>
+          <h1 class="display display-lg">Your account</h1>
           <p class="muted">Signed in as {me.email}</p>
 
           <h2 class="display display-sm">Your orders</h2>
@@ -82,7 +82,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZon
         </>
       ) : (
         <>
-          <h1 class="display display-lg">Your account.</h1>
+          <h1 class="display display-lg">Your account</h1>
           <p lang="bn" class="account__lead">
             Google দিয়ে লগইন করলে আপনার সব অর্ডার এক জায়গায় দেখতে পাবেন, আর চেকআউটে নাম ও ইমেইল নিজে থেকেই বসে যাবে। অর্ডার করতে লগইন লাগবে না।
           </p>

@@ -18,7 +18,7 @@ const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].
       <div class="container">
         <div class="ptabs__head" data-reveal>
           <p class="label">The collection</p>
-          <h2 id="ptabs-title" class="ptabs__title">Find your ring.</h2>
+          <h2 id="ptabs-title" class="ptabs__title">Find your ring</h2>
         </div>
         <product-tabs>
           <div class="ptabs__list" role="tablist" aria-label="Ring lists">
@@ -97,10 +97,9 @@ const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].
     padding: var(--space-3) 0;
     color: var(--silver-500);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    font-size: var(--text-sm);
-    transition: color var(--duration) var(--ease);
+    transition:
+      color var(--duration) var(--ease),
+      scale var(--duration-press) var(--ease);
   }
   .ptabs__list button:hover,
   .ptabs__list button[aria-selected='true'] {
@@ -112,12 +111,12 @@ const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].
     bottom: 0;
     left: 0;
     height: 2px;
-    width: var(--ink-w, 0);
-    transform: translateX(var(--ink-x, 0));
-    background: var(--gradient-gold);
-    transition:
-      transform 350ms var(--ease),
-      width 350ms var(--ease);
+    /* One pixel wide and scaled, so the line never animates its width. */
+    width: 1px;
+    transform-origin: left;
+    transform: translateX(var(--ink-x, 0)) scaleX(var(--ink-w, 0));
+    background: var(--color-accent);
+    transition: transform var(--duration-enter) var(--ease);
   }
   .ptabs__grid {
     display: grid;
@@ -135,17 +134,12 @@ const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
-  .ptabs__panel[data-entering] li {
-    animation: ptabs-in 450ms var(--ease) both;
+  /* Changing tabs is quick: the whole list fades in once, no card by card. */
+  .ptabs__panel[data-entering] {
+    animation: ptabs-fade var(--duration) var(--ease);
   }
-  .ptabs__panel[data-entering] li:nth-child(4n + 2) {
-    animation-delay: 60ms;
-  }
-  .ptabs__panel[data-entering] li:nth-child(4n + 3) {
-    animation-delay: 120ms;
-  }
-  .ptabs__panel[data-entering] li:nth-child(4n + 4) {
-    animation-delay: 180ms;
+  .ptabs__grid > :global(.is-new) {
+    animation: ptabs-in var(--duration-enter) var(--ease) var(--delay, 0ms) both;
   }
   .ptabs__more {
     display: flex;
@@ -156,7 +150,8 @@ const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].
     .ptabs__ink {
       transition: none;
     }
-    .ptabs__panel[data-entering] li {
+    .ptabs__panel[data-entering],
+    .ptabs__grid > :global(.is-new) {
       animation: none;
     }
   }
@@ -166,7 +161,12 @@ const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].
   @keyframes ptabs-in {
     from {
       opacity: 0;
-      transform: translateY(14px);
+      transform: translateY(8px);
+    }
+  }
+  @keyframes ptabs-fade {
+    from {
+      opacity: 0;
     }
   }
 </style>
@@ -179,7 +179,7 @@ const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].
       const current = () => tabs.find((t) => t.getAttribute('aria-selected') === 'true')!;
       const moveInk = (tab: HTMLElement) => {
         ink.style.setProperty('--ink-x', `${tab.offsetLeft}px`);
-        ink.style.setProperty('--ink-w', `${tab.offsetWidth}px`);
+        ink.style.setProperty('--ink-w', `${tab.offsetWidth}`);
       };
       const select = (tab: HTMLButtonElement) => {
         for (const t of tabs) {
@@ -224,7 +224,8 @@ const tabs = (Object.keys(PRODUCT_TABS) as ProductTab[]).filter((t) => lists[t].
           const items = [...html.body.querySelectorAll(':scope > li')];
           items.forEach((li, i) => {
             const node = document.importNode(li, true) as HTMLElement;
-            node.style.animation = `ptabs-in 450ms ${i * 50}ms both`;
+            node.classList.add('is-new');
+            node.style.setProperty('--delay', `${Math.min(i, 5) * 40}ms`);
             list.appendChild(node);
           });
           panel.dataset.page = String(page);

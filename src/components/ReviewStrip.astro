@@ -3,7 +3,7 @@ import type { GalleryItem, Review } from '../server/reviews';
 import { imgSrcset, imgUrl } from '../lib/img';
 import ReviewSlider from './ReviewSlider.astro';
 
-// Real reviews in a 3D slider, then a row of customer photos.
+// Real reviews in a slider, then a row of customer photos.
 // Each part shows only when it has content; with neither, a short line still
 // points people to the reviews page.
 interface Props {
@@ -16,7 +16,7 @@ const photos = gallery.slice(0, 8);
 
 <section class="section strip" aria-labelledby="strip-title">
   <div class="container section-head" data-reveal>
-    <h2 id="strip-title" class="display display-md">Worn and loved.</h2>
+    <h2 id="strip-title" class="display display-md">Worn and loved</h2>
     <a href="/reviews">All reviews</a>
   </div>
   {reviews.length > 0 && <ReviewSlider reviews={reviews} />}
@@ -67,16 +67,19 @@ const photos = gallery.slice(0, 8);
   .photos__grid a {
     display: block;
     overflow: hidden;
+    border-radius: var(--radius-sm);
     background: var(--color-photo);
   }
   .photos__grid img {
     width: 100%;
     aspect-ratio: 1;
     object-fit: cover;
-    transition: transform calc(var(--duration) * 3) var(--ease);
+    transition: opacity var(--duration) var(--ease);
   }
-  .photos__grid a:hover img {
-    transform: scale(1.06);
+  @media (hover: hover) {
+    .photos__grid a:hover img {
+      opacity: 0.85;
+    }
   }
   .photos__more {
     font-size: var(--text-sm);

@@ -77,8 +77,10 @@ const year = new Date().getFullYear();
   .footer li + li {
     margin-top: var(--space-2);
   }
-  .footer a:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .footer a:hover {
+      text-decoration: underline;
+    }
   }
   .footer__base {
     display: flex;

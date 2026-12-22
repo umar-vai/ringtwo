@@ -1,0 +1,31 @@
+---
+// Four plain facts about every ring, set large. Still on purpose: it is there to be read.
+const facts = ['925 sterling silver', 'Turkish craft', 'Aqeeq, onyx, zircon', 'US sizes 7 to 13'];
+---
+
+<section class="section container" aria-label="About our rings">
+  <ul class="facts display display-md" data-reveal>
+    {facts.map((f) => <li>{f}</li>)}
+  </ul>
+</section>
+
+<style>
+  .facts {
+    display: grid;
+    border-top: 1px solid var(--color-line);
+    color: var(--silver-200);
+  }
+  .facts li {
+    padding-block: var(--space-4) var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+  }
+  @media (min-width: 48rem) {
+    .facts {
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-7);
+    }
+    .facts li {
+      padding-block: var(--space-5) var(--space-4);
+    }
+  }
+</style>

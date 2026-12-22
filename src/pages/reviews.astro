@@ -1,6 +1,7 @@
 ---
 import { env } from 'cloudflare:workers';
 import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
 import ReviewCard from '../components/ReviewCard.astro';
 import { imgSrcset, imgUrl } from '../lib/img';
 import { whatsappUrl } from '../lib/shop';
@@ -14,7 +15,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
 <Base title="Customer Reviews | Ring Hut BD" description="What Ring Hut customers say about their 925 silver rings, with their photos.">
   <section class="container head">
     <p class="label"><a href="/">Home</a> / Reviews</p>
-    <h1 class="display display-lg" data-reveal>Happy customers.</h1>
+    <h1 class="display display-lg" data-reveal>Happy customers</h1>
     <p class="muted" lang="bn">যারা Ring Hut থেকে রিং নিয়েছেন, তাদের নিজেদের কথা আর ছবি।</p>
     <nav class="jump" aria-label="On this page">
       <a href="#reviews">Reviews{reviews.length > 0 && ` (${reviews.length})`}</a>
@@ -35,7 +36,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
   }
 
   <section class="container gallery-wrap" id="gallery" aria-labelledby="gallery-title">
-    <h2 id="gallery-title" class="display display-md" data-reveal>Worn by you.</h2>
+    <h2 id="gallery-title" class="display display-md" data-reveal>Worn by you</h2>
     {gallery.length === 0 && <p class="empty" lang="bn">কাস্টমারদের ছবি শিগগিরই যোগ হবে।</p>}
   {
     gallery.length > 0 && (
@@ -60,13 +61,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
   {
     gallery.length > 0 && (
       <dialog class="viewer" id="viewer" aria-label="Customer photo">
-        <button type="button" class="viewer__close" data-close aria-label="Close">✕</button>
-        <button type="button" class="viewer__nav" data-step="-1" aria-label="Previous photo">‹</button>
+        <button type="button" class="viewer__close" data-close aria-label="Close"><Icon name="close" /></button>
+        <button type="button" class="viewer__nav" data-step="-1" aria-label="Previous photo"><Icon name="arrow" /></button>
         <figure>
           <img data-full alt="" />
           <figcaption data-caption />
         </figure>
-        <button type="button" class="viewer__nav" data-step="1" aria-label="Next photo">›</button>
+        <button type="button" class="viewer__nav" data-step="1" aria-label="Next photo"><Icon name="arrow" /></button>
         <script type="application/json" data-photos set:html={jsonForScript(gallery.map((g) => ({ src: imgUrl(g.imageKey, 1200), caption: g.caption })))} />
       </dialog>
     )
@@ -93,8 +94,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
     font-weight: 600;
     color: var(--gold-200);
   }
-  .jump a:hover {
-    border-color: var(--gold-300);
+  @media (hover: hover) {
+    .jump a:hover {
+      border-color: var(--gold-300);
+    }
   }
   #reviews,
   #gallery {
@@ -141,16 +144,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
     display: block;
     width: 100%;
     overflow: hidden;
+    border-radius: var(--radius-sm);
     background: var(--color-photo);
   }
   .shot img {
     width: 100%;
     aspect-ratio: 4 / 5;
     object-fit: cover;
-    transition: transform calc(var(--duration) * 3) var(--ease);
+    transition: opacity var(--duration) var(--ease);
   }
-  .shot:hover img {
-    transform: scale(1.06);
+  @media (hover: hover) {
+    .shot:hover img {
+      opacity: 0.85;
+    }
   }
   .share {
     display: grid;
@@ -172,10 +178,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
     border: 0;
     background: rgb(5 5 6 / 0.96);
     color: var(--color-text);
+    opacity: 0;
+    transition:
+      opacity var(--duration-exit) var(--ease),
+      overlay var(--duration-exit) allow-discrete,
+      display var(--duration-exit) allow-discrete;
+  }
+  @starting-style {
+    .viewer[open] {
+      opacity: 0;
+    }
   }
   .viewer[open] {
+    opacity: 1;
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem;
     align-items: center;
   }
   .viewer figure {
@@ -186,23 +203,45 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
     padding: var(--space-6) 0;
   }
   .viewer img {
-    max-width: min(90vw, 60rem);
+    max-width: min(100%, 60rem);
     max-height: 80dvh;
     object-fit: contain;
   }
+  /* Phones: the photo takes the full width and the arrows sit below it. */
+  @media (max-width: 47.99rem) {
+    .viewer[open] {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    .viewer figure {
+      grid-column: 1 / -1;
+      grid-row: 1;
+    }
+    .viewer__nav {
+      grid-row: 2;
+      justify-self: center;
+      margin-bottom: var(--space-4);
+    }
+  }
   .viewer__close {
+    z-index: 1;
     position: absolute;
     top: var(--space-3);
     right: var(--space-3);
     width: 3rem;
     height: 3rem;
-    font-size: 1.5rem;
+    display: grid;
+    place-items: center;
   }
   .viewer__nav {
     width: 3.5rem;
     height: 5rem;
-    font-size: 3rem;
+    display: grid;
+    place-items: center;
     color: var(--gold-300);
+  }
+  .viewer__nav[data-step='-1'] :global(svg) {
+    transform: scaleX(-1);
   }
 </style>
 
