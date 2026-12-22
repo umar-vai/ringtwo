@@ -177,9 +177,11 @@ const sized = p.variants.length > 1 || p.variants[0]?.ringSize;
     place-items: center;
     width: 2.5rem;
     height: 2.5rem;
+    /* Light disc for dark photos, dark edge for light ones. */
+    border: 1px solid var(--ink-950);
     border-radius: 50%;
-    background: var(--ink-950);
-    color: var(--silver-50);
+    background: var(--silver-50);
+    color: var(--ink-950);
     transition:
       transform var(--duration) var(--ease),
       scale var(--duration-press) var(--ease);
