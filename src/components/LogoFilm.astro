@@ -40,6 +40,10 @@ const { fit = { width: 82, x: 50.5, y: 50 }, class: className } = Astro.props;
     mask-image: radial-gradient(closest-side, #000 86%, transparent);
     transition: opacity 200ms linear;
   }
+  /* Almost unseen, but still drawn, so the phone really gets going. */
+  logo-film > video[data-rehearse] {
+    opacity: 0.01;
+  }
   logo-film[data-film-ready] > video {
     opacity: 1;
   }
@@ -56,7 +60,7 @@ const { fit = { width: 82, x: 50.5, y: 50 }, class: className } = Astro.props;
       const video = this.querySelector('video');
       if (!video || !filmsAllowed()) return;
       await pageSettled();
-      const film = new Film(video, () => ({ full: '/hero/logo-story-mark-v2.mp4' }), 6000);
+      const film = new Film(video, { source: () => ({ full: '/hero/logo-story-mark-v2.mp4' }), gapMs: 6000 });
       let asked = false;
       // Downloads when first seen, and only runs while it is in view.
       new IntersectionObserver((entries) => {
