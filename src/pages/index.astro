@@ -9,12 +9,15 @@ import HeroSlider from '../components/HeroSlider.astro';
 import Spotlight from '../components/Spotlight.astro';
 import FactBand from '../components/FactBand.astro';
 import ReviewStrip from '../components/ReviewStrip.astro';
+import NewYearBanner from '../components/NewYearBanner.astro';
+import { bannerVisible } from '../domain/new-year';
+import { getCampaign } from '../server/new-year';
 import { listGallery, listReviews } from '../server/reviews';
 import { imgSrcset, imgUrl } from '../lib/img';
 import { bestsellers, getDb, listProducts, spotlights, stoneTiles } from '../server/catalog';
 
 const db = getDb(env.DB);
-const [stones, newIn, best, spots, reviews, gallery, tabNew, tabTop, tabSale] = await Promise.all([
+const [stones, newIn, best, spots, reviews, gallery, tabNew, tabTop, tabSale, campaign] = await Promise.all([
   stoneTiles(db),
   listProducts(db, { perPage: 12, inStockOnly: true }),
   bestsellers(db, 10),
@@ -24,6 +27,7 @@ const [stones, newIn, best, spots, reviews, gallery, tabNew, tabTop, tabSale] = 
   listProducts(db, { ...PRODUCT_TABS.new.query, perPage: 8 }),
   listProducts(db, { ...PRODUCT_TABS.top.query, perPage: 8 }),
   listProducts(db, { ...PRODUCT_TABS.sale.query, perPage: 8 }),
+  getCampaign(env.DB),
 ]);
 
 // Each stone tile carries a small dot in its stone's colour.
@@ -40,6 +44,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
 
 <Base title="Ring Hut BD | Turkish 925 Silver Rings for Men" image="/hero/seljuk-1600.webp">
+  {bannerVisible(campaign) && <NewYearBanner slot="top" campaign={campaign} />}
   <HeroSlider />
 
   <section class="trust" aria-label="Why Ring Hut">

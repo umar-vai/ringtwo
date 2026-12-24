@@ -106,6 +106,10 @@ Cloudflare secrets (`wrangler secret put …`) are never in GitHub; set them fro
 
 `https://ringhutbd.com/feed/meta.xml` lists every size of every active ring (id = size id, the same id the Pixel sends), with price and stock. In Commerce Manager add it as a scheduled feed, hourly. It cannot be edited by hand; change products in the admin and the feed follows.
 
+## New Year 2027 campaign
+
+`/new-year-2027` is a stand-alone Bangla campaign page with its own look; the yellow banner above the home page header links to it. Staff run both from `/admin/new-year`: page and banner on or off, last banner day, texts, percentages, dates and rings (saved in `settings` as `new_year_2027`). Prices, sizes and stock always come from the catalogue. Buying uses the normal cart and checkout. `campaign_picks` counts which rings visitors took to WhatsApp or checkout, without personal details. The coupon and member percentages are text only: create the codes in Coupons.
+
 ## Staging
 
 Staging is at https://preview.ringhutbd.com (admin: https://admin.ringhutbd.com). `env.staging` in `wrangler.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.

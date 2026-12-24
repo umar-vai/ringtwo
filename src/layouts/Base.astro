@@ -51,6 +51,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
   <body>
     <EnvBanner />
     <a class="skip-link" href="#main">Skip to content</a>
+    <slot name="top" />
     <Header />
     <main id="main">
       <slot />

@@ -30,6 +30,15 @@
   --stone-zircon: #3a63c8;
   --stone-band: #c3c5c8;
 
+  /* New Year 2027 campaign: the home page banner and the campaign page. */
+  --festive-ink: #17120a;
+  --festive-yellow: #f5b301;
+  --festive-green: #0e3b2e;
+  --festive-cream: #f7e7c6;
+  --festive-red: #b5121b;
+  --festive-violet: #6c4bf4;
+  --festive-sky: #bfe3f5;
+
   --color-bg: var(--ink-950);
   --color-surface: var(--ink-900);
   --color-surface-raised: var(--ink-850);

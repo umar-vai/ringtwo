@@ -1,0 +1,280 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { formatBdt } from '../../domain/money';
+import {
+  bannerVisible,
+  CAMPAIGN_LIMITS,
+  campaignProblem,
+  NEW_YEAR_PATH,
+  RING_ART,
+  RING_COLORS,
+  slugFromInput,
+  type Campaign,
+  type RingColor,
+} from '../../domain/new-year';
+import { imgUrl } from '../../lib/img';
+import { getCampaign, liveRings, pickReport, saveCampaign } from '../../server/new-year';
+
+let campaign = await getCampaign(env.DB);
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const text = (name: string) => String(form.get(name) ?? '').replace(/\s+/g, ' ').trim();
+  const all = (name: string) => form.getAll(name).map((v) => String(v).replace(/\s+/g, ' ').trim());
+  let next: Campaign = campaign;
+
+  if (form.get('action') === 'rings') {
+    const names = all('name');
+    const colors = all('color');
+    const shown = new Set(all('show'));
+    const rings = all('slug').map((slug, i) => ({ slug, name: names[i] ?? '', color: colors[i] as RingColor, show: shown.has(slug) }));
+    const added = text('add');
+    if (added) {
+      const slug = slugFromInput(added);
+      const found = slug ? (await liveRings(env.DB, [slug])).get(slug) : undefined;
+      if (!found) error = 'No product found for that link. Copy the address of the ring\'s page in the shop and paste it here.';
+      else if (rings.some((r) => r.slug === found.slug)) error = 'That ring is already in the list.';
+      else if (!found.imageKey) error = 'That product has no photo yet. Add a photo first.';
+      else rings.push({ slug: found.slug, name: text('add_name'), color: text('add_color') as RingColor, show: true });
+    }
+    next = { ...campaign, rings };
+  } else {
+    const titles = all('event_title');
+    const texts = all('event_text');
+    next = {
+      ...campaign,
+      page: form.get('page') === 'on',
+      banner: form.get('banner') === 'on',
+      bannerUntil: text('banner_until'),
+      bannerTitle: text('banner_title'),
+      bannerText: text('banner_text'),
+      bannerButton: text('banner_button'),
+      couponPercent: Number(text('coupon_percent')),
+      memberPercent: Number(text('member_percent')),
+      events: all('event_day')
+        .map((day, i) => ({ day, title: titles[i] ?? '', text: texts[i] ?? '' }))
+        .filter((e) => e.day || e.title || e.text),
+    };
+  }
+  error ||= campaignProblem(next) ?? '';
+  if (!error) {
+    await saveCampaign(env.DB, next);
+    return Astro.redirect('/admin/new-year?saved=1', 303);
+  }
+  campaign = next; // Keep what was typed on screen.
+}
+
+const [live, picks] = await Promise.all([liveRings(env.DB, campaign.rings.map((r) => r.slug)), pickReport(env.DB)]);
+const rows = campaign.rings.map((r) => {
+  const ring = live.get(r.slug);
+  const art = RING_ART.find((a) => a.slug === r.slug);
+  const inStock = ring?.active ? ring.sizes.filter((s) => s.stock > 0) : [];
+  return { ...r, ring, inStock, src: art ? `/new-year-2027/${art.art}.webp` : ring?.imageKey ? imgUrl(ring.imageKey, 400) : null };
+});
+const onPage = rows.filter((r) => r.show && r.inStock.length).length;
+const eventRows = [...campaign.events, ...Array.from({ length: Math.min(2, CAMPAIGN_LIMITS.events - campaign.events.length) }, () => ({ day: '', title: '', text: '' }))];
+// The shop's own address, not the admin's.
+const pageUrl = new URL(NEW_YEAR_PATH, Astro.url);
+pageUrl.hostname = pageUrl.hostname.replace(/^admin\./, '');
+const when = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+---
+
+<Admin title="New Year 2027">
+  <h1>New Year 2027</h1>
+  {error && <p class="pill pill--warn" role="alert">{error}</p>}
+  <p class="state">
+    <span class:list={['pill', campaign.page ? 'pill--good' : 'pill--warn']}>{campaign.page ? 'Page on' : 'Page off'}</span>
+    <span class:list={['pill', bannerVisible(campaign) ? 'pill--good' : 'pill--warn']}>{bannerVisible(campaign) ? 'Banner on' : 'Banner off'}</span>
+    <span class="pill">{onPage} rings showing</span>
+    <a class="open" href={pageUrl.href} target="_blank" rel="noopener">Open the page</a>
+  </p>
+  <p class="muted">Changes show in the shop within about two minutes.</p>
+
+  <form method="post" class="card">
+    <input type="hidden" name="action" value="settings" />
+    <h2 class="label">Banner and page</h2>
+    <label class="check"><input type="checkbox" name="page" checked={campaign.page} /> Campaign page is open (when off, visitors go to the home page and the banner hides)</label>
+    <label class="check"><input type="checkbox" name="banner" checked={campaign.banner} /> Show the yellow banner on the home page</label>
+    <div class="cols">
+      <label>Banner headline <input name="banner_title" value={campaign.bannerTitle} maxlength={CAMPAIGN_LIMITS.line} required /></label>
+      <label>Small line under it <input name="banner_text" value={campaign.bannerText} maxlength={CAMPAIGN_LIMITS.line} /></label>
+      <label>Button text <input name="banner_button" value={campaign.bannerButton} maxlength={CAMPAIGN_LIMITS.line} required /></label>
+      <label>Last day of the banner (empty: until you turn it off) <input type="date" name="banner_until" value={campaign.bannerUntil} /></label>
+    </div>
+
+    <h2 class="label">Offers on the page</h2>
+    <div class="cols">
+      <label>Coupon card, % off <input type="number" name="coupon_percent" min="1" max="90" value={campaign.couponPercent} required /></label>
+      <label>Member card, % off <input type="number" name="member_percent" min="1" max="90" value={campaign.memberPercent} required /></label>
+    </div>
+    <p class="muted">These numbers are only text on the page. The discount works at checkout after you create the code in <a class="open" href="/admin/coupons">Coupons</a>.</p>
+
+    <h2 class="label">What is coming (dates)</h2>
+    <p class="muted">Clear a row to remove it.</p>
+    {
+      eventRows.map((e, i) => (
+        <div class="event">
+          <input name="event_day" value={e.day} maxlength="10" placeholder="২৬" aria-label={`Date ${i + 1}`} />
+          <input name="event_title" value={e.title} maxlength={CAMPAIGN_LIMITS.line} placeholder="Title" aria-label={`Title ${i + 1}`} />
+          <input name="event_text" value={e.text} maxlength={CAMPAIGN_LIMITS.line} placeholder="Details" aria-label={`Details ${i + 1}`} />
+        </div>
+      ))
+    }
+    <button class="button" type="submit">Save</button>
+  </form>
+
+  <form method="post" class="card">
+    <input type="hidden" name="action" value="rings" />
+    <h2 class="label">Rings on the page</h2>
+    <p class="muted">Price, sizes and stock come from Products. A ring with no stock hides by itself and returns when stock is back.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Show</th><th>Ring</th><th>Name on the page</th><th>Colour group</th><th>Price</th><th>In stock</th></tr></thead>
+        <tbody>
+          {
+            rows.map((r) => (
+              <tr>
+                <td>
+                  <input type="checkbox" name="show" value={r.slug} checked={r.show} aria-label={`Show ${r.name}`} />
+                  <input type="hidden" name="slug" value={r.slug} />
+                </td>
+                <td>
+                  <div class="ring">
+                    {r.src && <img src={r.src} alt="" width="48" height="48" loading="lazy" />}
+                    {r.ring ? <a href={`/admin/products/${r.ring.id}`}>#{r.ring.code}</a> : <span class="pill pill--warn">Not found</span>}
+                  </div>
+                </td>
+                <td><input name="name" value={r.name} maxlength={CAMPAIGN_LIMITS.name} required aria-label="Name on the page" /></td>
+                <td>
+                  <select name="color" aria-label="Colour group">
+                    {Object.entries(RING_COLORS).map(([k, v]) => <option value={k} selected={k === r.color}>{v}</option>)}
+                  </select>
+                </td>
+                <td class="num">{r.ring?.sizes.length ? formatBdt(Math.min(...r.ring.sizes.map((s) => s.priceMinor))) : ''}</td>
+                <td>{r.inStock.length ? r.inStock.map((s) => `${s.size} (${s.stock})`).join(', ') : <span class="pill pill--warn">{r.ring && !r.ring.active ? 'Not published' : 'Sold out'}</span>}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <h2 class="label">Add a ring</h2>
+    <div class="cols">
+      <label>Product link <input name="add" placeholder="https://ringhutbd.com/product/..." autocomplete="off" /></label>
+      <label>Name on the page <input name="add_name" maxlength={CAMPAIGN_LIMITS.name} placeholder="লাল আকিক" /></label>
+      <label>Colour group
+        <select name="add_color">{Object.entries(RING_COLORS).map(([k, v]) => <option value={k}>{v}</option>)}</select>
+      </label>
+    </div>
+    <button class="button" type="submit">Save rings</button>
+  </form>
+
+  <section class="card">
+    <h2 class="label">What visitors chose</h2>
+    <p class="muted">Saved when someone goes from the page to WhatsApp or checkout. These are not orders and hold no name or phone. Orders placed on the website are in <a class="open" href="/admin/orders">Orders</a>.</p>
+    <p class="state"><span class="pill">To WhatsApp: {picks.whatsapp}</span> <span class="pill">To checkout: {picks.website}</span></p>
+    {
+      picks.latest.length > 0 && (
+        <>
+          <h2 class="label">Most chosen</h2>
+          <ol class="top">{picks.top.map((t) => <li>{t.title} <strong>{t.n}</strong></li>)}</ol>
+          <h2 class="label">Latest</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Went to</th><th>Rings</th><th>Total</th></tr></thead>
+              <tbody>
+                {picks.latest.map((p) => (
+                  <tr>
+                    <td>{when.format(new Date(p.createdAt))}</td>
+                    <td>{p.channel === 'whatsapp' ? 'WhatsApp' : 'Checkout'}</td>
+                    <td>{p.items.map((i) => <div>{i.title}{i.size && `, ${i.size}`}</div>)}</td>
+                    <td class="num">{formatBdt(p.totalMinor)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )
+    }
+  </section>
+</Admin>
+
+<style>
+  .card {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .card > .button {
+    justify-self: start;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+    gap: var(--space-4);
+    align-items: end;
+  }
+  label {
+    display: grid;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+  .check {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 400;
+  }
+  .state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .open {
+    color: var(--gold-200);
+    text-decoration: underline;
+  }
+  .event {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .event > :last-child {
+    grid-column: 1 / -1;
+  }
+  @media (min-width: 64rem) {
+    .event {
+      grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 2fr);
+    }
+    .event > :last-child {
+      grid-column: auto;
+    }
+  }
+  .ring {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .ring img {
+    width: 3rem;
+    height: 3rem;
+    object-fit: contain;
+    border-radius: var(--radius-md);
+    background: var(--festive-cream);
+  }
+  td input[name='name'] {
+    min-width: 9rem;
+  }
+  .num {
+    white-space: nowrap;
+  }
+  .top {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-left: 1.4rem;
+  }
+</style>

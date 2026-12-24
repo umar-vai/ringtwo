@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@astrojs/cloudflare": "~14.3.4",
+    "@fontsource-variable/anek-bangla": "^5.3.1",
     "@fontsource/hind-siliguri": "^5.3.0",
     "@fontsource/teko": "^5.3.0",
     "astro": "~7.3.8",
