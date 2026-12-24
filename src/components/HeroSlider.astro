@@ -411,8 +411,8 @@ const slides = [
       document.addEventListener('visibilitychange', () => this.hold(document.hidden));
 
       // Nothing moves while the banner is scrolled out of sight.
-      new IntersectionObserver(([entry]) => {
-        const visible = !!entry?.isIntersecting;
+      new IntersectionObserver((entries) => {
+        const visible = !!entries.at(-1)?.isIntersecting;
         if (visible === this.visible) return;
         this.visible = visible;
         this.hold(!visible);

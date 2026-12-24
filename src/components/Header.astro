@@ -136,8 +136,8 @@ const loop = messages.length ? Array.from({ length: Math.ceil(6 / messages.lengt
     position: sticky;
     top: 0;
     z-index: 20;
-    background: rgb(10 10 11 / 0.92);
-    backdrop-filter: blur(10px);
+    /* Solid: a blurred backdrop is redrawn for every frame of the logo film. */
+    background: var(--ink-950);
     border-bottom: 1px solid var(--color-line);
   }
   .header__bar {
