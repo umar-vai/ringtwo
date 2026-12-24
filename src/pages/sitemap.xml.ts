@@ -1,16 +1,19 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
+import { NEW_YEAR_PATH } from '../domain/new-year';
+import { getCampaign } from '../server/new-year';
 
 const STATIC = ['/', '/shop', '/size-guide', '/delivery', '/returns', '/contact', '/about', '/privacy-policy', '/reviews', '/terms'];
 
 export const GET: APIRoute = async ({ site }) => {
   const base = site!.origin;
-  const [products, categories] = await Promise.all([
+  const [products, categories, campaign] = await Promise.all([
     env.DB.prepare("SELECT slug, updated_at AS updated FROM products WHERE status = 'active' ORDER BY published_at DESC").all<{ slug: string; updated: string }>(),
     env.DB.prepare('SELECT slug FROM categories ORDER BY position').all<{ slug: string }>(),
+    getCampaign(env.DB),
   ]);
   const urls = [
-    ...STATIC.map((p) => `<url><loc>${base}${p}</loc></url>`),
+    ...[...STATIC, ...(campaign.page ? [NEW_YEAR_PATH] : [])].map((p) => `<url><loc>${base}${p}</loc></url>`),
     ...categories.results.map((c) => `<url><loc>${base}/shop?category=${encodeURIComponent(c.slug)}</loc></url>`),
     ...products.results.map((p) => `<url><loc>${base}/product/${encodeURIComponent(p.slug)}</loc><lastmod>${p.updated.slice(0, 10)}</lastmod></url>`),
   ];

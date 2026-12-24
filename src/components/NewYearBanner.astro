@@ -1,0 +1,173 @@
+---
+// The yellow festival banner above the home page header. The whole banner is
+// one link to the campaign page. Texts come from admin, New Year 2027.
+import { NEW_YEAR_PATH, type Campaign } from '../domain/new-year';
+
+interface Props {
+  campaign: Campaign;
+}
+const { campaign } = Astro.props;
+const FLAGS = 28;
+// Fixed positions, so the page is the same for everyone and can be cached.
+const paper = Array.from({ length: 26 }, (_, i) => ({
+  x: (i * 37 + 5) % 100,
+  delay: ((i * 53) % 24) / 10,
+  time: 2.6 + ((i * 29) % 16) / 10,
+  turn: (i % 2 ? 1 : -1) * (180 + ((i * 47) % 300)),
+}));
+---
+
+<a class="ny" href={NEW_YEAR_PATH} lang="bn">
+  <span class="ny__flags" aria-hidden="true">{Array.from({ length: FLAGS }, () => <i />)}</span>
+  <span class="ny__paper" aria-hidden="true">
+    {paper.map((p) => <i style={`left:${p.x}%;animation-delay:${p.delay}s;animation-duration:${p.time}s;--turn:${p.turn}deg`} />)}
+  </span>
+  <span class="container ny__in">
+    <span class="ny__year" aria-hidden="true">
+      <span>২</span><img src="/new-year-2027/235.webp" alt="" width="480" height="480" /><span>২</span><span>৭</span>
+    </span>
+    <span class="ny__copy">
+      <strong>{campaign.bannerTitle}</strong>
+      {campaign.bannerText && <span>{campaign.bannerText}</span>}
+    </span>
+    <span class="ny__go">{campaign.bannerButton}</span>
+  </span>
+</a>
+
+<style>
+  .ny {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background: var(--festive-yellow);
+    color: var(--festive-ink);
+  }
+  .ny:focus-visible {
+    outline: 4px solid var(--festive-ink);
+    outline-offset: -6px;
+  }
+  /* Party flags on a string along the top edge. */
+  .ny__flags {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    justify-content: center;
+    border-top: 3px solid var(--festive-ink);
+  }
+  .ny__flags i {
+    flex: none;
+    width: 2.6rem;
+    height: 1.7rem;
+    margin-inline: 0.2rem;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    background: var(--festive-red);
+    transform-origin: 50% 0;
+    animation: ny-sway 1.6s ease-in-out 4 alternate;
+  }
+  .ny__flags i:nth-child(4n + 2) { background: var(--festive-green); animation-delay: 0.15s; }
+  .ny__flags i:nth-child(4n + 3) { background: var(--festive-violet); animation-delay: 0.3s; }
+  .ny__flags i:nth-child(4n) { background: #fff; animation-delay: 0.45s; }
+
+  /* Paper confetti: falls a few times when the page opens, then rests. */
+  .ny__paper i {
+    position: absolute;
+    top: -1rem;
+    width: 0.5rem;
+    height: 0.85rem;
+    background: var(--festive-red);
+    opacity: 0;
+    animation: ny-fall 3s linear 3;
+  }
+  .ny__paper i:nth-child(4n + 2) { background: var(--festive-green); }
+  .ny__paper i:nth-child(4n + 3) { background: var(--festive-violet); width: 0.6rem; height: 0.6rem; border-radius: 50%; }
+  .ny__paper i:nth-child(4n) { background: #fff; }
+
+  .ny__in {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+    padding-block: 2.5rem var(--space-4);
+  }
+  .ny__year {
+    display: flex;
+    align-items: center;
+    font-size: clamp(2.6rem, 11vw, 5.5rem);
+    font-weight: 600;
+    line-height: 1.05;
+  }
+  .ny__year img {
+    width: 0.86em;
+    height: 0.86em;
+    margin-inline: 0.02em 0.06em;
+    object-fit: contain;
+    filter: drop-shadow(0 6px 5px rgb(0 0 0 / 0.35));
+    animation: ny-ring 900ms var(--ease) 1;
+  }
+  .ny__copy {
+    display: grid;
+    gap: 0.1rem;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .ny__copy strong {
+    font-size: clamp(1.15rem, 0.7rem + 2.1vw, 2.1rem);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .ny__go {
+    grid-column: 1 / -1;
+    display: grid;
+    place-items: center;
+    min-height: 3rem;
+    padding: 0.5rem 1.5rem;
+    border-radius: 3rem;
+    background: var(--festive-ink);
+    color: #fff;
+    font-weight: 600;
+    text-align: center;
+    transition: background-color var(--duration) var(--ease);
+  }
+  @media (hover: hover) {
+    .ny:hover .ny__go {
+      background: var(--festive-red);
+    }
+  }
+  .ny:active .ny__go {
+    scale: 0.98;
+  }
+  @media (min-width: 48rem) {
+    .ny__in {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: var(--space-6);
+    }
+    .ny__copy {
+      font-size: var(--text-lg);
+    }
+    .ny__go {
+      grid-column: auto;
+      min-height: 3.5rem;
+      padding-inline: 2rem;
+      font-size: var(--text-lg);
+    }
+  }
+  @keyframes ny-sway {
+    from { transform: rotate(-7deg); }
+    to { transform: rotate(7deg); }
+  }
+  @keyframes ny-fall {
+    0% { opacity: 1; transform: none; }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(16rem) rotate(var(--turn)); }
+  }
+  @keyframes ny-ring {
+    from { transform: rotate(-200deg) scale(0.2); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ny *,
+    .ny__paper i {
+      animation: none;
+    }
+  }
+</style>

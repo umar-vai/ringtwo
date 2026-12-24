@@ -484,3 +484,22 @@ export const invoiceEdits = sqliteTable('invoice_edits', {
   actor: text('actor').notNull(),
   updatedAt: timestamp('updated_at'),
 });
+
+// Rings a visitor chose on a campaign page when they went on to WhatsApp or
+// checkout. Holds no name, phone or address; real orders live in `orders`.
+export const campaignPicks = sqliteTable(
+  'campaign_picks',
+  {
+    id: text('id').primaryKey(),
+    campaign: text('campaign').notNull(),
+    channel: text('channel', { enum: ['whatsapp', 'website'] }).notNull(),
+    items: text('items').notNull(), // JSON: [{ title, size, priceMinor }]
+    itemCount: integer('item_count').notNull(),
+    totalMinor: integer('total_minor').notNull(),
+    createdAt: timestamp('created_at'),
+  },
+  (t) => [
+    index('campaign_picks_created_idx').on(t.campaign, t.createdAt),
+    check('campaign_picks_channel_check', sql`${t.channel} IN ('whatsapp', 'website')`),
+  ],
+);

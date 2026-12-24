@@ -22,6 +22,7 @@ import {
 } from '../server/customer-auth';
 import { sendOrderEmail, type MailEnv } from '../server/mail';
 import { sendPurchaseToMeta, type CapiEnv } from '../server/meta-capi';
+import { CAMPAIGN_CHANNELS, recordPick, type CampaignChannel } from '../server/new-year';
 import { createOrder, isIdempotencyKey, quoteForCheckout } from '../server/orders';
 
 export const api = new Hono<{ Bindings: Env }>();
@@ -140,6 +141,20 @@ api.post('/api/orders', async (c) => {
     case 'too_many':
       return c.json({ error: 'too_many' }, 429);
   }
+});
+
+// Notes which rings a visitor chose on the New Year page as they leave for
+// WhatsApp or checkout. No personal details; names and prices come from D1.
+api.post('/api/campaign/pick', async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: 'forbidden' }, 403);
+  const { success } = await c.env.QUOTE_LIMITER.limit({ key: 'pick:' + (c.req.header('CF-Connecting-IP') ?? 'unknown') });
+  if (!success) return c.json({ error: 'rate_limited' }, 429);
+  const body = await c.req.json().catch(() => null);
+  const ids: unknown = body?.variantIds;
+  if (!CAMPAIGN_CHANNELS.includes(body?.channel) || !Array.isArray(ids) || !ids.length || ids.length > 20 || !ids.every((i) => typeof i === 'string' && i.length <= 100)) {
+    return c.json({ error: 'invalid' }, 400);
+  }
+  return c.json({ ok: await recordPick(c.env.DB, body.channel as CampaignChannel, ids as string[]) });
 });
 
 // Shopper sign-in with Google. Checkout works the same without it.
