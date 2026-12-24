@@ -25,7 +25,7 @@ const VIEWS = {
   },
   phone: {
     w: 1200, h: 900, half: 29.5, x: 0, y: -0.03, still: true,
-    films: [['phone', '1200:900', 60, 27, '4.2'], ['phone-lite', '800:600', 30, 28, '3.1']],
+    films: [['phone-v2', '960:720', 30, 25, '3.1'], ['phone-lite', '800:600', 30, 28, '3.1']],
   },
   // The small logo itself, on the header's own dark colour.
   mark: { w: 1008, h: 720, half: 29, x: 0, y: 0, plain: 0.0092, films: [['mark-v2', '336:240', 30, 27, '3.1']] },

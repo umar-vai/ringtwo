@@ -151,6 +151,9 @@ const slides = [
     transition: opacity var(--duration) linear;
     pointer-events: none;
   }
+  .slide__media--logo video[data-rehearse] {
+    opacity: 0.01;
+  }
   .slide__media--logo video[data-ready] {
     opacity: 1;
   }
@@ -370,7 +373,7 @@ const slides = [
 </style>
 
 <script>
-  import { Film, filmsAllowed, pageSettled } from '../client/film';
+  import { expectLead, Film, filmsAllowed, pageSettled } from '../client/film';
   import { onSwipe } from '../client/swipe';
 
   const SLIDE_MS = 6000;
@@ -432,14 +435,16 @@ const slides = [
     async loadStory() {
       const video = this.querySelector<HTMLVideoElement>('[data-story]');
       if (!video || !filmsAllowed()) return;
+      expectLead();
       await pageSettled();
       const wide = matchMedia('(min-width: 48rem)');
       const source = () => {
-        const name = `/hero/logo-story-${wide.matches ? 'wide' : 'phone'}`;
-        return { full: `${name}.mp4`, lite: `${name}-lite.mp4` };
+        return wide.matches
+          ? { full: '/hero/logo-story-wide.mp4', lite: '/hero/logo-story-wide-lite.mp4' }
+          : { full: '/hero/logo-story-phone-v2.mp4', lite: '/hero/logo-story-phone-lite.mp4' };
       };
       // The slide stays long enough to see it all.
-      this.story = new Film(video, source, STORY_GAP_MS, () => this.startClock());
+      this.story = new Film(video, { source, gapMs: STORY_GAP_MS, lead: true, onStart: () => this.startClock() });
       if (this.storyActive) this.story.play();
       void this.story.load();
       wide.addEventListener('change', () => void this.story?.load());
@@ -491,7 +496,13 @@ const slides = [
     schedule() {
       clearTimeout(this.timer);
       if (this.paused || this.holding) return;
-      this.timer = window.setTimeout(() => this.go(this.index + 1), this.slideMs);
+      this.timer = window.setTimeout(() => this.next(), this.slideMs);
+    }
+
+    // The time is up, but a story that is still running is never cut off.
+    next() {
+      if (this.index === 0 && this.story?.busy) this.timer = window.setTimeout(() => this.next(), 300);
+      else this.go(this.index + 1);
     }
 
     go(next: number) {

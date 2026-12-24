@@ -115,7 +115,7 @@ Cloudflare secrets (`wrangler secret put …`) are never in GitHub; set them fro
 The logo is a 7.6 second film in 3D metal: it melts into its ring, the ring spins, a drop falls, the ring lands and silver runs back into the letters. It plays over the still logo in the header, the footer, the New Year page (`LogoFilm.astro`) and the first home page slide (`HeroSlider.astro`).
 
 - The page always loads the still logo first. The film is fetched after the page has loaded, at low priority, and is shown only while it really plays. If it fails, is refused, or the visitor has reduced motion, data saver or 2G, the still logo stays (`src/client/film.ts`).
-- The mark is one 165 KB file for all small logos. The slide has a full and a small version; slow connections and weak phones get the small one, and so does a phone that drops many frames, from the next showing on. A film that has started always runs to its end; after a decoder error it starts again, and only after several errors does the still logo stay.
+- The mark is one 165 KB file for all small logos. The slide has a full and a small version; slow connections and weak phones get the small one, and so does a phone that drops many frames, from the next showing on. Only one film runs at a time, the slide first. Its start is played unseen behind the still logo, so the decoder is warm and a weak phone is found out before anything shows. A film that has started always runs to its end; after a decoder error it starts again, and only after several errors does the still logo stay.
 - Files: `public/hero/logo-story-*`, rendered from `scripts/logo-story/scene.js` (three.js); see the top of `scripts/logo-story/render.mjs`. They are cached for a week, so give a changed film a new name.
 
 ## Staging
