@@ -1,6 +1,10 @@
 ---
-// Homepage hero: the brand's banner photos with one line and one button each.
+// Homepage hero: the logo story, then the brand's banner photos, with one line
+// and one button each. The story is a short film of the logo in 3D metal, made
+// by scripts/logo-story; its still is the finished logo, so the slide is
+// complete before (or without) the film.
 const slides = [
+  { image: null, title: ['Born', 'in silver'], href: '/shop', alt: 'Ring Hut' },
   { image: 'seljuk', title: ['Seljuk', 'legacy'], href: '/shop?category=seljuk-legacy', alt: 'Archer ring with Seljuk pattern in 925 silver' },
   { image: 'zircon', title: ['Zircon', 'edge'], href: '/shop?category=zircon', alt: 'Zircon ring in 925 silver' },
   { image: 'heritage', title: ['Heritage', 'in silver'], href: '/shop', alt: 'Turkish heritage ring in 925 silver' },
@@ -20,6 +24,15 @@ const slides = [
           data-active={i === 0 ? '' : undefined}
           aria-hidden={i === 0 ? undefined : 'true'}
         >
+          {s.image === null ? (
+          <div class="slide__media slide__media--logo">
+            <picture>
+              <source media="(min-width: 48rem)" srcset="/hero/logo-story-wide.webp" width="2240" height="1008" />
+              <img src="/hero/logo-story-phone.webp" alt={s.alt} width="1200" height="900" fetchpriority="high" decoding="async" />
+            </picture>
+            <video data-story muted playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+          </div>
+          ) : (
           <div class="slide__media">
             <img class="slide__fill" src={`/hero/${s.image}-800.webp`} alt="" aria-hidden="true" loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
             <img class="slide__photo"
@@ -34,6 +47,7 @@ const slides = [
               decoding="async"
             />
           </div>
+          )}
           <div class="slide__copy container">
             <p class="label slide__kicker">Turkish 925 sterling silver</p>
             {i === 0 ? (
@@ -122,6 +136,23 @@ const slides = [
   /* A blurred copy fills the space around the whole photo on wide screens. */
   .slide__fill {
     display: none;
+  }
+  /* The logo story: the film lies exactly over its still and fades in. */
+  .slide__media--logo img,
+  .slide__media--logo video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .slide__media--logo video {
+    opacity: 0;
+    transition: opacity var(--duration) linear;
+    pointer-events: none;
+  }
+  .slide__media--logo video[data-ready] {
+    opacity: 1;
   }
   .slide__copy {
     position: relative;
@@ -282,7 +313,25 @@ const slides = [
       -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 32%);
       mask-image: linear-gradient(to right, transparent 0%, #000 32%);
     }
-    .slide__media::after {
+    /* The logo stands right of the middle, clear of the words. */
+    .slide__media--logo img,
+    .slide__media--logo video {
+      object-position: 72% 45%;
+    }
+    .slide__media--logo::after {
+      background: linear-gradient(to top, var(--ink-950), transparent 22%);
+    }
+    /* Tablets have no room beside the logo, so it moves up and the words go under it. */
+    @media (max-width: 63.99rem) {
+      .slide__media--logo img,
+      .slide__media--logo video {
+        height: 74%;
+        object-position: 66% 45%;
+        -webkit-mask-image: linear-gradient(to top, transparent, #000 18%);
+        mask-image: linear-gradient(to top, transparent, #000 18%);
+      }
+    }
+    .slide__media:not(.slide__media--logo)::after {
       background:
         linear-gradient(to right, rgb(10 10 11 / 0.7), rgb(10 10 11 / 0.25) 45%, transparent 65%),
         linear-gradient(to top, var(--ink-950), transparent 30%);
@@ -321,7 +370,14 @@ const slides = [
 </style>
 
 <script>
+  import { Film, filmsAllowed, pageSettled } from '../client/film';
   import { onSwipe } from '../client/swipe';
+
+  const SLIDE_MS = 6000;
+  // The story runs 7.6 s; the finished logo then stays a moment.
+  const STORY_MS = 9600;
+  // When the slider is held on the logo, the story plays again after this.
+  const STORY_GAP_MS = 5000;
 
   class HeroSlider extends HTMLElement {
     index = 0;
@@ -329,6 +385,8 @@ const slides = [
     paused = false;
     slides: HTMLElement[] = [];
     dots: HTMLButtonElement[] = [];
+    story: Film | null = null;
+    visible = true;
 
     connectedCallback() {
       this.slides = [...this.querySelectorAll<HTMLElement>('.slide')];
@@ -352,8 +410,60 @@ const slides = [
       this.addEventListener('focusout', () => this.hold(false));
       document.addEventListener('visibilitychange', () => this.hold(document.hidden));
 
+      // Nothing moves while the banner is scrolled out of sight.
+      new IntersectionObserver(([entry]) => {
+        const visible = !!entry?.isIntersecting;
+        if (visible === this.visible) return;
+        this.visible = visible;
+        this.hold(!visible);
+        if (this.storyActive) this.story?.play();
+        else this.story?.pause();
+      }).observe(this);
+
       if (reduce) this.setPaused(true, false);
-      else this.schedule();
+      else {
+        this.schedule();
+        void this.loadStory();
+      }
+    }
+
+    // The film comes after the page itself; until then, and if it cannot play,
+    // the slide shows the finished logo. See src/client/film.ts.
+    async loadStory() {
+      const video = this.querySelector<HTMLVideoElement>('[data-story]');
+      if (!video || !filmsAllowed()) return;
+      await pageSettled();
+      const wide = matchMedia('(min-width: 48rem)');
+      const source = () => {
+        const name = `/hero/logo-story-${wide.matches ? 'wide' : 'phone'}`;
+        return { full: `${name}.mp4`, lite: `${name}-lite.mp4` };
+      };
+      // The slide stays long enough to see it all.
+      this.story = new Film(video, source, STORY_GAP_MS, () => this.startClock());
+      if (this.storyActive) this.story.play();
+      void this.story.load();
+      wide.addEventListener('change', () => void this.story?.load());
+    }
+
+    get storyActive() {
+      return this.index === 0 && this.visible && !this.paused;
+    }
+
+    get slideMs() {
+      return this.index === 0 && this.story?.ready ? STORY_MS : SLIDE_MS;
+    }
+
+    // Restarts the progress bar of the current dot and the time to the next slide.
+    startClock() {
+      this.style.setProperty('--slide-time', `${this.slideMs}ms`);
+      this.dots.forEach((d, i) => {
+        d.removeAttribute('aria-current');
+        if (i === this.index) {
+          void d.offsetWidth;
+          d.setAttribute('aria-current', 'true');
+        }
+      });
+      this.schedule();
     }
 
     holding = false;
@@ -369,14 +479,19 @@ const slides = [
       this.toggleAttribute('data-paused', on);
       const btn = this.querySelector<HTMLButtonElement>('[data-pause]');
       btn?.setAttribute('aria-label', on ? 'Play slideshow' : 'Pause slideshow');
-      if (on) clearTimeout(this.timer);
-      else if (user) this.schedule();
+      if (on) {
+        clearTimeout(this.timer);
+        this.story?.pause();
+      } else if (user) {
+        this.schedule();
+        if (this.storyActive) this.story?.play();
+      }
     }
 
     schedule() {
       clearTimeout(this.timer);
       if (this.paused || this.holding) return;
-      this.timer = window.setTimeout(() => this.go(this.index + 1), 6000);
+      this.timer = window.setTimeout(() => this.go(this.index + 1), this.slideMs);
     }
 
     go(next: number) {
@@ -388,15 +503,9 @@ const slides = [
         s.toggleAttribute('aria-hidden', !on);
         s.querySelector('a')?.setAttribute('tabindex', on ? '0' : '-1');
       });
-      this.dots.forEach((d, i) => {
-        // Restart the progress bar animation on the new dot.
-        d.removeAttribute('aria-current');
-        if (i === this.index) {
-          void d.offsetWidth;
-          d.setAttribute('aria-current', 'true');
-        }
-      });
-      this.schedule();
+      this.startClock();
+      if (this.storyActive) this.story?.play(true);
+      else this.story?.pause();
     }
   }
   customElements.define('hero-slider', HeroSlider);

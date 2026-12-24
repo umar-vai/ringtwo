@@ -1,5 +1,6 @@
 ---
 import Logo from './Logo.astro';
+import LogoFilm from './LogoFilm.astro';
 import { CONTACT } from '../lib/shop';
 const year = new Date().getFullYear();
 ---
@@ -7,7 +8,7 @@ const year = new Date().getFullYear();
 <footer class="footer">
   <div class="container footer__grid">
     <div>
-      <p class="footer__logo"><Logo size={96} /><span class="visually-hidden">Ring Hut BD</span></p>
+      <p class="footer__logo"><LogoFilm><Logo size={112} /></LogoFilm><span class="visually-hidden">Ring Hut BD</span></p>
       <p class="muted">Turkish style 925 sterling silver rings for men. Cash on Delivery across Bangladesh.</p>
       <p class="footer__contact">
         {CONTACT.phones.map((p) => <a href={`tel:${p.tel}`}>{p.display}</a>)}
@@ -62,7 +63,7 @@ const year = new Date().getFullYear();
     line-height: 0;
     margin-bottom: var(--space-3);
   }
-  .footer__logo span {
+  .footer__logo > span {
     color: var(--silver-500);
     margin-left: 0.18em;
   }

@@ -1,0 +1,73 @@
+---
+// Lays the small logo film exactly over a still logo given as the slot. The
+// still is always on the page and stays if the film cannot play; see
+// src/client/film.ts. Must sit on a dark background.
+interface Props {
+  /** Film width and centre, in % of the still, so both marks have one size and place. */
+  fit?: { width: number; x: number; y: number };
+  class?: string;
+}
+// The default fits Logo.astro.
+const { fit = { width: 82, x: 50.5, y: 50 }, class: className } = Astro.props;
+---
+
+<logo-film class={className} style={`--film-w:${fit.width}%;--film-x:${fit.x}%;--film-y:${fit.y}%`}>
+  <slot />
+  <video muted playsinline preload="none" tabindex="-1" aria-hidden="true" width="336" height="240"></video>
+</logo-film>
+
+<style is:global>
+  logo-film {
+    position: relative;
+    display: inline-block;
+    line-height: 0;
+  }
+  logo-film > :not(video) {
+    transition: opacity 200ms linear;
+  }
+  logo-film > video {
+    position: absolute;
+    left: var(--film-x);
+    top: var(--film-y);
+    width: var(--film-w);
+    height: auto;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    pointer-events: none;
+    /* Only what is brighter than the background shows, and the edges fade. */
+    mix-blend-mode: lighten;
+    -webkit-mask-image: radial-gradient(closest-side, #000 86%, transparent);
+    mask-image: radial-gradient(closest-side, #000 86%, transparent);
+    transition: opacity 200ms linear;
+  }
+  logo-film[data-film-ready] > video {
+    opacity: 1;
+  }
+  logo-film[data-film-ready] > :not(video) {
+    opacity: 0;
+  }
+</style>
+
+<script>
+  import { Film, filmsAllowed, pageSettled } from '../client/film';
+
+  class LogoFilm extends HTMLElement {
+    async connectedCallback() {
+      const video = this.querySelector('video');
+      if (!video || !filmsAllowed()) return;
+      await pageSettled();
+      const film = new Film(video, () => ({ full: '/hero/logo-story-mark.mp4' }), 6000);
+      let asked = false;
+      // Downloads when first seen, and only runs while it is in view.
+      new IntersectionObserver(([entry]) => {
+        if (!entry?.isIntersecting) return film.pause();
+        film.play();
+        if (!asked) {
+          asked = true;
+          void film.load();
+        }
+      }).observe(this);
+    }
+  }
+  customElements.define('logo-film', LogoFilm);
+</script>

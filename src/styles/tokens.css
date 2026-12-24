@@ -113,7 +113,8 @@
   --header-height: 3.75rem;
   /* One curve for everything; drawers get their own, iOS like curve. Things
      leave faster than they arrive. Animate only opacity, transform and scale,
-     and never loop anything that is only decoration. */
+     and never loop anything that is only decoration. The one exception, asked
+     for by the owner, is the logo film. */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --duration-press: 140ms;

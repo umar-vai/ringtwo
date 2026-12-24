@@ -110,6 +110,14 @@ Cloudflare secrets (`wrangler secret put …`) are never in GitHub; set them fro
 
 `/new-year-2027` is a stand-alone Bangla campaign page with its own look; the yellow banner above the home page header links to it. Staff run both from `/admin/new-year`: page and banner on or off, last banner day, texts, percentages, dates and rings (saved in `settings` as `new_year_2027`). Prices, sizes and stock always come from the catalogue. Buying uses the normal cart and checkout. `campaign_picks` counts which rings visitors took to WhatsApp or checkout, without personal details. The coupon and member percentages are text only: create the codes in Coupons.
 
+## Logo film
+
+The logo is a 7.6 second film in 3D metal: it melts into its ring, the ring spins, a drop falls, the ring lands and silver runs back into the letters. It plays over the still logo in the header, the footer, the New Year page (`LogoFilm.astro`) and the first home page slide (`HeroSlider.astro`).
+
+- The page always loads the still logo first. The film is fetched after the page has loaded, at low priority, and is shown only while it really plays. If it fails, is refused, or the visitor has reduced motion, data saver or 2G, the still logo stays (`src/client/film.ts`).
+- The mark is one 165 KB file for all small logos. The slide has a full and a small version; slow connections and weak phones get the small one, and a phone that still drops frames goes back to the still.
+- Files: `public/hero/logo-story-*`, rendered from `scripts/logo-story/scene.js` (three.js); see the top of `scripts/logo-story/render.mjs`. They are cached for a week, so give a changed film a new name.
+
 ## Staging
 
 Staging is at https://preview.ringhutbd.com (admin: https://admin.ringhutbd.com). `env.staging` in `wrangler.jsonc` deploys a separate Worker with its own D1 (`ringhut-staging`) and R2 (`ringhut-media-staging`). `STAGING_LOCK=1` makes every page require Cloudflare Access.
