@@ -28,7 +28,7 @@ const VIEWS = {
     films: [['phone', '1200:900', 60, 27, '4.2'], ['phone-lite', '800:600', 30, 28, '3.1']],
   },
   // The small logo itself, on the header's own dark colour.
-  mark: { w: 1008, h: 720, half: 29, x: 0, y: 0, plain: 0.0092, films: [['mark', '336:240', 60, 28, '3.1']] },
+  mark: { w: 1008, h: 720, half: 29, x: 0, y: 0, plain: 0.0092, films: [['mark-v2', '336:240', 30, 27, '3.1']] },
 };
 
 const PAGE = `<!doctype html><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>

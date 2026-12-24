@@ -56,11 +56,11 @@ const { fit = { width: 82, x: 50.5, y: 50 }, class: className } = Astro.props;
       const video = this.querySelector('video');
       if (!video || !filmsAllowed()) return;
       await pageSettled();
-      const film = new Film(video, () => ({ full: '/hero/logo-story-mark.mp4' }), 6000);
+      const film = new Film(video, () => ({ full: '/hero/logo-story-mark-v2.mp4' }), 6000);
       let asked = false;
       // Downloads when first seen, and only runs while it is in view.
-      new IntersectionObserver(([entry]) => {
-        if (!entry?.isIntersecting) return film.pause();
+      new IntersectionObserver((entries) => {
+        if (!entries.at(-1)?.isIntersecting) return film.pause();
         film.play();
         if (!asked) {
           asked = true;

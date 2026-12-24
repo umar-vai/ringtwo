@@ -11,10 +11,27 @@ export function filmsAllowed(): boolean {
   return !nav.connection?.saveData && !/2g/.test(nav.connection?.effectiveType ?? '');
 }
 
+// A phone that proved weak on one page is treated so on the next ones.
+const WEAK_KEY = 'film-weak';
+function rememberWeak(): void {
+  try {
+    sessionStorage.setItem(WEAK_KEY, '1');
+  } catch {
+    // Storage is blocked: it is found out again on the next page.
+  }
+}
+function provedWeak(): boolean {
+  try {
+    return sessionStorage.getItem(WEAK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /** Slow connection or weak phone: use the small version of a film. */
 function wantsLite(): boolean {
   const net = nav.connection;
-  return net?.effectiveType === '3g' || (net?.downlink ?? 10) < 1.5 || (nav.deviceMemory ?? 8) <= 2 || nav.hardwareConcurrency <= 2;
+  return provedWeak() || net?.effectiveType === '3g' || (net?.downlink ?? 10) < 1.5 || (nav.deviceMemory ?? 8) <= 4 || nav.hardwareConcurrency <= 4;
 }
 
 /** Resolves once the page itself has loaded and the browser has a free moment. */
@@ -56,6 +73,7 @@ export class Film {
   private dead = false;
   private replay = 0;
   private loads = 0;
+  private errors = 0;
   private counted = { dropped: 0, total: 0 };
 
   constructor(
@@ -72,28 +90,35 @@ export class Film {
       video.parentElement?.setAttribute('data-film-ready', '');
     });
     video.addEventListener('ended', () => {
+      this.errors = 0;
+      this.checkSmooth();
       clearTimeout(this.replay);
       this.replay = window.setTimeout(() => this.play(true), this.gapMs);
     });
-    video.addEventListener('timeupdate', () => this.checkSmooth());
-    video.addEventListener('error', () => this.fail());
+    video.addEventListener('error', () => this.retry());
+    // Browsers pause films in a hidden tab; carry on where it stopped.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.on && !video.ended) this.play();
+    });
   }
 
   get ready(): boolean {
     return !this.dead && this.video.hasAttribute('data-ready');
   }
 
-  async load(): Promise<void> {
+  /** `start`: play at once, or leave it to the replay that is already planned. */
+  async load(start = true): Promise<void> {
     if (this.dead) return;
     const mine = ++this.loads;
     const { full, lite } = this.source();
     const url = await getFilm(this.light && lite ? lite : full);
     if (mine !== this.loads) return;
-    if (!url) return this.fail();
+    // Without the small version the one that is there keeps playing.
+    if (!url) return start ? this.fail() : undefined;
     this.still();
     this.video.src = url;
     this.counted = { dropped: 0, total: 0 };
-    if (this.on) this.play(true);
+    if (this.on && start) this.play(true);
   }
 
   play(fromStart = false): void {
@@ -126,20 +151,27 @@ export class Film {
     this.video.pause();
   }
 
-  // A phone that cannot keep up gets the small film, and if that is still too
-  // much, the still logo.
+  // A phone that dropped many frames gets the small film from the next showing
+  // on. Never in the middle: a story that has started always runs to its end.
   private checkSmooth(): void {
     const q = this.video.getVideoPlaybackQuality?.();
-    if (!q || document.hidden) return;
+    if (!q || this.light || !this.source().lite) return;
     const total = q.totalVideoFrames - this.counted.total;
     const dropped = q.droppedVideoFrames - this.counted.dropped;
-    if (total < 90) return;
     this.counted = { dropped: q.droppedVideoFrames, total: q.totalVideoFrames };
-    if (dropped / total < 0.35) return;
-    if (this.light || !this.source().lite) return this.fail();
+    if (total < 90 || dropped / total < 0.25) return;
     this.light = true;
+    rememberWeak();
+    void this.load(false);
+  }
+
+  // Cheap phones sometimes lose the video decoder. Start again a moment later;
+  // only after several tries is the still logo left for good.
+  private retry(): void {
     this.still();
-    this.video.pause();
-    void this.load();
+    if (++this.errors > 3) return this.fail();
+    this.light = true;
+    clearTimeout(this.replay);
+    this.replay = window.setTimeout(() => void this.load(), 1000 * this.errors);
   }
 }
