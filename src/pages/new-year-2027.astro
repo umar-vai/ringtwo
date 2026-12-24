@@ -6,6 +6,7 @@ import '../styles/tokens.css';
 import { env } from 'cloudflare:workers';
 import Analytics from '../components/Analytics.astro';
 import EnvBanner from '../components/EnvBanner.astro';
+import LogoFilm from '../components/LogoFilm.astro';
 import { bn, HERO_ART } from '../domain/new-year';
 import { jsonForScript } from '../lib/html';
 import { CONTACT, whatsappUrl } from '../lib/shop';
@@ -23,6 +24,8 @@ const title = 'রিংহাট নিউ ইয়ার ২০২৭';
 const description = 'তিন চাপে আংটি খুঁজুন, আংটির লড়াই খেলুন, আঙুলের মাপ দেখুন, আর নতুন বছরের কুপন ও মেম্বার কার্ডের কথা জানুন।';
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const logo = '/new-year-2027/logo.webp';
+// This picture has no margin around the mark, so the film is wider than it.
+const logoFit = { width: 132.2, x: 49.5, y: 49.5 };
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
@@ -51,7 +54,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     <main>
       <section class="b hero" id="top" style={hero && `background:${hero.background}`}>
         <nav aria-label="পেজের অংশ">
-          <a href="/"><img src={logo} alt="Ring Hut, মূল ওয়েবসাইট" width="220" height="144" /></a>
+          <a href="/"><LogoFilm fit={logoFit}><img src={logo} alt="Ring Hut, মূল ওয়েবসাইট" width="220" height="144" /></LogoFilm></a>
           <div><a href="#khojo">আংটি খুঁজুন</a><a href="#niyom">অর্ডারের নিয়ম</a><a href="#map">আঙুলের মাপ</a><a href="#member">মেম্বার কার্ড</a></div>
         </nav>
         <div class="hg">
@@ -126,7 +129,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
             <input type="text" id="nm" maxlength="28" autocomplete="off" placeholder="আপনার নাম" />
           </div>
           <div class="mc" id="mc">
-            <div><img src={logo} alt="Ring Hut" width="220" height="144" loading="lazy" /><b>{bn(campaign.memberPercent)}%</b></div>
+            <div><LogoFilm fit={logoFit}><img src={logo} alt="Ring Hut" width="220" height="144" loading="lazy" /></LogoFilm><b>{bn(campaign.memberPercent)}%</b></div>
             <div style="align-items:flex-end"><strong id="mm2">আপনার নাম</strong><span>মেয়াদ এক বছর</span></div>
           </div>
         </div>
@@ -174,7 +177,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     </main>
 
     <footer class="b">
-      <img src={logo} alt="Ring Hut" width="220" height="144" loading="lazy" />
+      <LogoFilm fit={logoFit}><img src={logo} alt="Ring Hut" width="220" height="144" loading="lazy" /></LogoFilm>
       <p>WhatsApp আর ফোন: <a href={`tel:${CONTACT.phones[0].tel}`}>{CONTACT.phones[0].display}</a><br />ওয়েবসাইট: <a href="/">ringhutbd.com</a><br /><a href="/returns">ফেরতের নিয়ম</a> আর <a href="/delivery">ডেলিভারির নিয়ম</a></p>
       <p>স্টক প্রতিদিন বদলায়, অর্ডারের সময় সাইজ মিলিয়ে নেওয়া হবে।</p>
     </footer>
@@ -213,7 +216,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   button:disabled{opacity:.45;cursor:default}
   :focus-visible{outline:4px solid #1565d8;outline-offset:3px}
   nav{display:flex;align-items:center;justify-content:space-between;gap:16px}
-  nav img{width:92px;filter:brightness(0)}
+  /* The metal logo needs a dark ground, so on the coloured hero it gets its own. */
+  nav a:has(logo-film){background:#0a0a0b;border-radius:14px;padding:10px 20px;overflow:hidden}
+  nav img{width:92px}
   nav div{display:flex;gap:20px;font-weight:600}
   nav a{min-height:44px;display:flex;align-items:center;text-decoration:none}
   .hero{padding-top:18px;transition:background .5s;background:var(--y)}
@@ -289,7 +294,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   .mc{aspect-ratio:1.586;border-radius:24px;background:linear-gradient(120deg,#0c0d0f,#2b2e35 55%,#0c0d0f);color:#e9ebee;padding:6%;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 26px 40px rgba(0,0,0,.4);transition:filter .5s,transform .5s;filter:grayscale(1) brightness(.55);transform:rotate(-3deg)}
   .mc.on{filter:none;transform:rotate(2deg) scale(1.02)}
   .mc div{display:flex;justify-content:space-between;align-items:flex-start}
-  .mc img{width:26%}
+  .mc logo-film{width:26%}
+  .mc img{width:100%}
   .mc b{font-size:clamp(44px,7vw,76px);line-height:1;font-weight:800}
   .mc strong{font-size:clamp(20px,3.4vw,32px);line-height:1.2;overflow-wrap:anywhere}
   input[type=text]{font:17px/1.4 "Anek Bangla Variable","Noto Sans Bengali",sans-serif;min-height:50px;width:100%;padding:12px 16px 8px;border:3px solid var(--k);background:#fff;color:var(--k);border-radius:12px;margin-top:6px}

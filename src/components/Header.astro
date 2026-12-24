@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import Icon from './Icon.astro';
 import Logo from './Logo.astro';
+import LogoFilm from './LogoFilm.astro';
 import { getAnnouncements } from '../server/site-settings';
 
 const nav = [
@@ -48,7 +49,7 @@ const loop = messages.length ? Array.from({ length: Math.ceil(6 / messages.lengt
       </nav>
     </div>
 
-    <a class="logo" href="/" aria-label="Ring Hut home"><Logo size={66} /></a>
+    <a class="logo" href="/" aria-label="Ring Hut home"><LogoFilm><Logo size={88} /></LogoFilm></a>
 
     <div class="header__end">
       <a class="header__link sm-hide" href="/reviews">Reviews</a>
@@ -236,7 +237,7 @@ const loop = messages.length ? Array.from({ length: Math.ceil(6 / messages.lengt
       margin-right: var(--space-3);
     }
     .logo :global(svg) {
-      width: 80px;
+      width: 102px;
       height: auto;
     }
   }
