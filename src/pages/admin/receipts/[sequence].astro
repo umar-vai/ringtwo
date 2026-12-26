@@ -119,7 +119,8 @@ const doc = edit?.doc ?? original;
 const noteHtml = (text: string) => text
   .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
   .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-const qr = renderSVG(`${Astro.url.origin}/admin/orders/${invoice.reference}`, { border: 0, whiteColor: '#fff', blackColor: '#000' });
+// Customers scan this on the printed receipt, so it opens the shop, never the admin host this page runs on.
+const qr = renderSVG(Astro.site!.href, { ecc: 'M', border: 0, whiteColor: '#fff', blackColor: '#000' });
 const key = crypto.randomUUID().replaceAll('-', '');
 ---
 
